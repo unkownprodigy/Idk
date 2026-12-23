@@ -28,8 +28,8 @@ function speckle(g, w, h, count, colors, size) {
 }
 
 // The sky is drawn once into a panorama, then used as both backdrop and light.
-function sky(renderer, scene) {
-  const target = new THREE.WebGLRenderTarget(2048, 1024, { type: THREE.HalfFloatType });
+function sky(renderer, scene, phone) {
+  const target = new THREE.WebGLRenderTarget(phone ? 1536 : 2048, phone ? 768 : 1024, { type: THREE.HalfFloatType });
   target.texture.mapping = THREE.EquirectangularReflectionMapping;
   const material = new THREE.ShaderMaterial({
     uniforms: { sun: { value: SUN } },
@@ -115,14 +115,14 @@ function scatter(geometry, material, matrices, shadow, chunks = 14) {
   return group;
 }
 
-export function buildWorld(renderer, scene) {
-  sky(renderer, scene);
+export function buildWorld(renderer, scene, phone) {
+  sky(renderer, scene, phone);
   scene.fog = new THREE.Fog(FOG, 120, 1500);
 
   const light = new THREE.DirectionalLight('#ffb47a', 4.2);
   light.castShadow = true;
-  light.shadow.mapSize.set(2048, 2048);
-  Object.assign(light.shadow.camera, { left: -70, right: 70, top: 60, bottom: -60, near: 1, far: 420 });
+  light.shadow.mapSize.setScalar(phone ? 1024 : 2048);
+  Object.assign(light.shadow.camera, { ...(phone ? { left: -46, right: 46, top: 40, bottom: -40 } : { left: -70, right: 70, top: 60, bottom: -60 }), near: 1, far: 420 });
   light.shadow.bias = -0.0006;
   light.shadow.normalBias = 0.04;
   scene.add(light, light.target);
@@ -225,6 +225,7 @@ export function buildWorld(renderer, scene) {
   scene.add(new THREE.Mesh(city.geometry('wall'), new THREE.MeshStandardMaterial({ map: facade, emissiveMap: facade, emissive: '#ffffff', emissiveIntensity: 0.32, roughness: 0.9 })));
 
   return {
+    cheaper() { light.castShadow = false; },
     // Keep the shadow window over the rider, snapped so edges don't shimmer.
     follow(p) {
       light.target.position.set(Math.round(p.x / 4) * 4, 0, Math.round(p.z / 4) * 4);

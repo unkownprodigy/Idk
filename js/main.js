@@ -9,11 +9,13 @@ import { startAudio, updateAudio, thud, chime, setMuted, pauseAudio } from './au
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const PHONE = matchMedia('(pointer: coarse)').matches;
+let touching = false;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway';
-const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, muted: false };
+const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, muted: false, learned: false };
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || {}); } catch {}
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
@@ -25,14 +27,14 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 2600);
-const world = buildWorld(renderer, scene);
+const world = buildWorld(renderer, scene, PHONE);
 const bike = buildBike(), rider = buildRider();
 bike.root.matrixAutoUpdate = false;
 bike.root.add(rider.group);
 scene.add(bike.root);
 bike.paint.color.set(COLORS[save.color].hex);
 
-let ratio = Math.min(devicePixelRatio, 2);
+let ratio = Math.min(devicePixelRatio, PHONE ? 1.6 : 2);
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setPixelRatio(ratio);
@@ -142,6 +144,7 @@ function snapFender() {
   const old = launch(looseFender, velocity().multiplyScalar(0.55).add(V(0, 11, 0)), V(7, 3, 5));
   setTimeout(() => { loose.delete(old); scene.remove(old.object); }, 7000);
   thud(0.6, 900, 0.25);
+  buzz(80);
   toast('Fender snapped', 'hot');
 }
 bike.fender.visible = save.fender > 0;
@@ -180,6 +183,7 @@ function crash(message) {
     [V(0, 2.4, -0.6), V(1.2, 1.4, -0.8), V(-1.2, 1.4, -0.8), V(0.7, -1.9, -0.5), V(-0.7, -1.9, -0.5), V(0, 0.8, 0.5), V(0, -0.4, 0.4)]);
   emit(bikeHolder.position, v.clone().multiplyScalar(0.4), 60, 22);
   shake = 1;
+  buzz([90, 40, 140]);
   thud(0.9, 220, 0.6);
 }
 function recover() {
@@ -198,7 +202,7 @@ function recover() {
 }
 
 // ---------------------------------------------------------------- input
-const keys = {}, touch = { throttle: 0, brake: 0, left: 0, right: 0, weight: 0 };
+const keys = {}, touch = { throttle: 0, brake: 0, steer: 0, weight: 0 };
 addEventListener('keydown', e => {
   if (e.target.closest?.('button') && (e.code === 'Space' || e.code === 'Enter') && mode === 'menu') return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !paused) e.preventDefault();
@@ -210,38 +214,72 @@ addEventListener('keydown', e => {
   if (e.code === 'Enter' && mode === 'menu') begin();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
-const release = () => { for (const k in keys) keys[k] = false; for (const k in touch) touch[k] = 0; };
+const release = () => { for (const k in keys) keys[k] = false; sticks.forEach(stop => stop()); };
 addEventListener('blur', release);
-document.addEventListener('visibilitychange', () => { release(); pauseAudio(document.hidden || paused); });
-
-function hold(id, on, off) {
-  const el = $(id);
-  el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch {} el.classList.add('on'); on(e); });
-  const end = () => { el.classList.remove('on'); off(); };
-  el.addEventListener('pointerup', end);
-  el.addEventListener('pointercancel', end);
-  el.addEventListener('contextmenu', e => e.preventDefault());
-}
-hold('left', () => { touch.left = 1; }, () => { touch.left = 0; });
-hold('right', () => { touch.right = 1; }, () => { touch.right = 0; });
-hold('brake', () => { touch.brake = 1; }, () => { touch.brake = 0; });
-// Gas pad: hold for gas, slide the thumb down to lean back, up to lean forward.
-let padY = 0;
-hold('gas', e => { touch.throttle = 1; padY = e.clientY; }, () => { touch.throttle = touch.weight = 0; $('knob').style.translate = '0 0'; });
-$('gas').addEventListener('pointermove', e => {
-  if (!touch.throttle) return;
-  const pull = clamp((e.clientY - padY) / 42, -1, 1);
-  touch.weight = Math.abs(pull) < 0.2 ? 0 : pull;
-  $('knob').style.translate = `0 ${pull * 34}px`;
+// A call or an app switch pauses the ride instead of crashing it.
+document.addEventListener('visibilitychange', () => {
+  release();
+  if (document.hidden && mode !== 'menu' && !paused) garage(true);
+  else pauseAudio(document.hidden || paused);
+  if (!document.hidden && mode !== 'menu') stayAwake();
 });
-const showTouch = () => document.body.classList.add('touch');
-if (matchMedia('(pointer: coarse)').matches) showTouch();
+const stayAwake = () => { try { navigator.wakeLock?.request('screen').catch(() => {}); } catch {} };
+
+// Thumb sticks appear wherever the thumb lands: left half steers, right half rides.
+const buzz = pattern => { if (touching) try { navigator.vibrate?.(pattern); } catch {} };
+function stick(zoneId, move, end) {
+  const zone = $(zoneId), pad = zone.querySelector('.pad'), knob = zone.querySelector('.knob');
+  let id = null, x0 = 0, y0 = 0;
+  zone.addEventListener('pointerdown', e => {
+    if (id !== null || e.target.closest('button')) return;
+    e.preventDefault();
+    id = e.pointerId;
+    try { zone.setPointerCapture(id); } catch {}
+    const r = zone.getBoundingClientRect(), w = pad.offsetWidth / 2, h = pad.offsetHeight / 2;
+    x0 = e.clientX; y0 = e.clientY;
+    pad.style.left = `${clamp(x0 - r.left, w + 6, r.width - w - 6) - w}px`;
+    pad.style.top = `${clamp(y0 - r.top, h + 6, r.height - h - 6) - h}px`;
+    pad.style.right = pad.style.bottom = 'auto';
+    pad.classList.add('on');
+    knob.style.translate = move(0, 0);
+  });
+  zone.addEventListener('pointermove', e => { if (e.pointerId === id) knob.style.translate = move(e.clientX - x0, e.clientY - y0); });
+  const stop = e => {
+    if (e && e.pointerId !== id) return;
+    id = null;
+    pad.removeAttribute('style');
+    pad.classList.remove('on');
+    knob.style.translate = '0 0';
+    end();
+  };
+  zone.addEventListener('pointerup', stop);
+  zone.addEventListener('pointercancel', stop);
+  zone.addEventListener('contextmenu', e => e.preventDefault());
+  return () => stop();
+}
+const sticks = [
+  stick('steer', dx => {
+    const t = clamp(dx / 48, -1, 1);
+    touch.steer = Math.abs(t) < 0.12 ? 0 : t;
+    return `${t * 44}px 0`;
+  }, () => { touch.steer = 0; }),
+  // One thumb rides the whole wheelie: middle is gas, down lifts, up drops, top brakes.
+  stick('gas', (dx, dy) => {
+    const t = clamp(dy / 62, -1, 1);
+    touch.throttle = t > -0.35 ? 1 : 0;
+    touch.brake = t < -0.75 ? 1 : 0;
+    touch.weight = Math.abs(t) < 0.18 ? 0 : clamp(t * 1.25, -1, 1);
+    return `0 ${t * 56}px`;
+  }, () => { touch.throttle = touch.brake = touch.weight = 0; }),
+];
+const showTouch = () => { touching = true; document.body.classList.add('touch'); };
+if (PHONE) showTouch();
 addEventListener('touchstart', showTouch, { once: true, passive: true });
 
 function readInput(dt) {
   const on = (...c) => c.some(k => keys[k]) ? 1 : 0;
   let gas = Math.max(on('KeyW', 'ArrowUp'), touch.throttle), stop = Math.max(on('KeyS', 'ArrowDown'), touch.brake);
-  let steer = on('KeyD', 'ArrowRight') + touch.right - on('KeyA', 'ArrowLeft') - touch.left;
+  let steer = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + touch.steer;
   let weight = on('Space') - on('ShiftLeft', 'ShiftRight') + touch.weight;
   let pads = [];
   try { pads = navigator.getGamepads?.() || []; } catch {}
@@ -282,10 +320,11 @@ function step() {
     if (wear >= 1) {
       save.fender = Math.max(0, save.fender - 1);
       wear -= 1;
+      if (save.fender % 4 === 0) buzz(12);
       if (!save.fender) { snapFender(); store(); }
     }
   }
-  if (ride.landing > 0.5) { dip = Math.min(0.3, ride.landing * 0.14); shake = Math.max(shake, ride.landing * 0.12); thud(Math.min(0.5, ride.landing * 0.2), 180, 0.22); }
+  if (ride.landing > 0.5) { dip = Math.min(0.3, ride.landing * 0.14); shake = Math.max(shake, ride.landing * 0.12); thud(Math.min(0.5, ride.landing * 0.2), 180, 0.22); buzz(25); }
   if (ride.looped) return crash('Looped out');
 
   const done = stepScore(score, ride, STEP);
@@ -302,8 +341,8 @@ const axle = (y = 0) => { const p = place(d); return V(p.x + x * Math.cos(p.yaw)
 
 function drive(dt) {
   for (const car of cars) {
-    car.mesh.visible = save.traffic;
-    if (!save.traffic) continue;
+    car.mesh.visible = save.traffic && save.learned; // an empty road until the first wheelie is learned
+    if (!car.mesh.visible) continue;
     car.d = wrap(car.d + car.v * dt);
     const ahead = gap(d, car.d);
     if (ahead < -160 || ahead > 1300) sendCar(car, 650);
@@ -414,13 +453,32 @@ function placeCamera(dt) {
 }
 
 // ---------------------------------------------------------------- on-screen display
-let toastTimer;
+let toastTimer, toastUp = false;
 function toast(text, tone) {
   const t = $('toast');
   t.textContent = text;
   t.className = `show ${tone}`;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.className = ''; }, 1700);
+  toastUp = true;
+  toastTimer = setTimeout(() => { t.className = ''; toastUp = false; }, 1700);
+}
+// First ride: one instruction at a time, moving on when the player has done it.
+let lesson = 0;
+const LESSONS = [
+  { touch: 'Hold your right thumb down for gas', keys: 'Hold W for gas', done: () => ride.speed > 22 },
+  { touch: 'Slide that thumb down to lift the front', keys: 'Hold Space too, to lift the front', done: () => ride.pitch > 0.6 },
+  { touch: 'Needle in the green: back to the middle, slide up if it tips', keys: 'Needle in the green: let go of Space, tap S if it tips', done: () => score.time > 3 },
+  { touch: 'Slide up to set it down and get paid', keys: 'Hold Shift to set it down and get paid', done: () => save.cash > 0 },
+];
+function teach() {
+  if (save.learned || mode !== 'ride') return;
+  if (LESSONS[lesson].done()) {
+    if (++lesson === LESSONS.length) { save.learned = true; store(); fillTraffic(); setTimeout(() => toast('Watch for traffic', 'good'), 1800); return; }
+  }
+  if (toastUp) return;
+  const t = $('toast'), text = LESSONS[lesson][touching ? 'touch' : 'keys'];
+  if (t.textContent !== text) t.textContent = text;
+  t.className = 'show coach';
 }
 // Quarter dial: 0 degrees points right along the road, 90 points straight up.
 const polar = (deg, r) => { const a = deg * Math.PI / 180; return `${(12 + Math.cos(a) * r).toFixed(1)} ${(128 - Math.sin(a) * r).toFixed(1)}`; };
@@ -454,6 +512,8 @@ function drawGarage() {
   $('repair').lastElementChild.textContent = save.fender >= 100 ? 'Like new' : `$${FENDER.cost}`;
   $('traffic').lastElementChild.textContent = save.traffic ? 'On' : 'Off';
   $('traffic').setAttribute('aria-pressed', save.traffic);
+  $('mute').lastElementChild.textContent = save.muted ? 'Off' : 'On';
+  $('mute').setAttribute('aria-pressed', !save.muted);
   draw();
   $('money').textContent = `$${save.cash.toLocaleString('en-US')}`;
 }
@@ -462,6 +522,7 @@ $('garage').addEventListener('click', e => {
   if (!b) return;
   if (b.id === 'close') return garage(false);
   if (b.id === 'repair') { save.cash -= FENDER.cost; save.fender = 100; bike.fender.visible = true; chime([392, 523]); }
+  else if (b.id === 'mute') mute();
   else if (b.id === 'traffic') { save.traffic = !save.traffic; if (save.traffic) fillTraffic(); }
   else if (b.dataset.kind) {
     const i = +b.dataset.i, map = b.dataset.kind === 'map', owned = map ? save.maps : save.colors, item = (map ? MAPS : COLORS)[i];
@@ -483,17 +544,15 @@ function garage(open) {
 function mute() {
   save.muted = !save.muted;
   setMuted(save.muted);
-  $('mute').textContent = save.muted ? 'Sound off' : 'Sound on';
   store();
 }
 setMuted(save.muted);
-$('mute').textContent = save.muted ? 'Sound off' : 'Sound on';
-$('mute').onclick = e => { mute(); e.currentTarget.blur(); };
 $('shop').onclick = () => garage(true);
 $('cam').onclick = e => { view = (view + 1) % VIEWS.length; e.currentTarget.blur(); };
 
 function begin() {
   startAudio();
+  if (PHONE) { try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch {} stayAwake(); }
   mode = 'ride';
   document.body.classList.add('riding');
   camX = x;
@@ -520,6 +579,7 @@ function tick(dt) {
   world.follow(mode === 'crash' ? riderHolder.position : axle());
   updateAudio(ride.speed, input.throttle, ride.scraping && mode === 'ride', mode === 'ride');
   draw();
+  teach();
 }
 function loop(now) {
   requestAnimationFrame(loop);
@@ -528,11 +588,21 @@ function loop(now) {
   if (paused || document.hidden) return;
   tick(Math.min(real, 0.05));
   renderer.render(scene, camera);
-  // Drop resolution if the device can't keep up.
-  slow = real > 1 / 40 && real < 0.5 ? slow + 1 : Math.max(0, slow - 0.5);
-  if (slow > 50 && ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.8); slow = 0; resize(); }
+  // Drop resolution, then shadows, if the device can't keep up. A steady 30 fps
+  // (low power mode) is left alone.
+  slow = real > 1 / 27 && real < 0.5 ? slow + 1 : Math.max(0, slow - 0.5);
+  if (slow > 45) {
+    slow = 0;
+    if (ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.8); resize(); } else world.cheaper();
+  }
 }
 requestAnimationFrame(loop);
 
 // Used by tests/browser.js
 window.game = { get state() { return { mode, d, x, heading, ride, score, save, cars, ratio }; }, input, tick, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: () => renderer.render(scene, camera), pause(p) { paused = p; }, info: renderer.info };
+
+// Installable, and playable offline, when hosted on its own site.
+if (self === top && 'serviceWorker' in navigator && location.protocol === 'https:') {
+  document.head.insertAdjacentHTML('beforeend', '<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">');
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}

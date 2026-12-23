@@ -1,0 +1,27 @@
+// Newest version when online, last seen version when offline.
+const CACHE = 'wheelie-1';
+const FILES = ['./', 'manifest.webmanifest', 'icons/icon-192.png', ...['main', 'config', 'physics', 'track', 'mesher', 'bike', 'world', 'audio'].map(f => `js/${f}.js`),
+  'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js'];
+self.addEventListener('install', e => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then(cache => Promise.allSettled(FILES.map(f => cache.add(f)))));
+});
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    // Library and font URLs are versioned, so a saved copy is always right.
+    const pinned = new URL(e.request.url).origin !== location.origin;
+    const saved = await cache.match(e.request);
+    if (pinned && saved) return saved;
+    try {
+      const fresh = await fetch(e.request);
+      if (fresh.ok || fresh.type === 'opaque') cache.put(e.request, fresh.clone());
+      return fresh;
+    } catch (error) {
+      if (saved) return saved;
+      throw error;
+    }
+  })());
+});
