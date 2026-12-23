@@ -37,7 +37,9 @@ The figures in `js/config.js` are estimates, not the manufacturer's data.
 - `js/config.js`: power, payouts, prices, colours, balance help
 - `js/physics.js`: riding model and scoring (`npm test` checks it)
 - `js/bodies.js`: crash physics: rigid-body bike and fender, ragdoll rider
-- `js/bike.js`: bike and rider; `js/world.js`: sky, road, scenery, cars
+- `tools/make-rider.py`: sculpts the rider (skin, hair, clothes, back print) and writes
+  `assets/rider.glb`, a standard rigged model
+- `js/bike.js`: the bike, and posing the rider; `js/world.js`: sky, road, scenery, cars
 - `js/main.js`: game loop, controls, camera, garage
 
 The sky, asphalt, grass and bark photos in `assets/` are from Poly Haven (public domain, CC0).

@@ -1,6 +1,7 @@
 // The electric motocross bike and its rider, built in code.
 // Bike space: origin at the rear axle, forward is -z, right is +x.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Mesher, at, box, tube, panel, loft } from './mesher.js';
 import { WHEELBASE } from './config.js';
 
@@ -237,85 +238,23 @@ export function buildBike() {
   return { root, rear, front, turn, suspend, fender, fenderTip, grips, paint: materials.paint };
 }
 
-// Fine weave and soft creases for the riding gear.
-function clothBump() {
-  const n = 256, c = document.createElement('canvas'), h = new Float32Array(n * n);
-  c.width = c.height = n;
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const u = x / n * Math.PI * 2, w = y / n * Math.PI * 2;
-    const crease = Math.sin(w * 5 + Math.sin(u * 2) * 1.6 + Math.sin(w * 2 + u) * 1.2);
-    h[y * n + x] = Math.max(0, crease) ** 3 * 2.4 + Math.sin(u * 3 + Math.sin(w * 3) * 1.5) * 0.7 + ((x + y) % 4 < 2 ? 0.12 : 0);
+// The rider: a skinned model made by tools/make-rider.py, posed joint by joint.
+export async function buildRider() {
+  // Plain image loading: some hosts block the blob fetches the default loader uses.
+  const loader = new GLTFLoader().register(parser => { parser.textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; });
+  const { scene } = await loader.loadAsync(new URL('../assets/rider.glb', import.meta.url).href);
+  const group = new THREE.Group(), bones = {}, meshes = [];
+  scene.updateMatrixWorld(true);
+  scene.traverse(o => { if (o.isBone) bones[o.name] = o; else if (o.isSkinnedMesh) meshes.push(o); });
+  const { skeleton } = meshes[0], still = new THREE.Matrix4();
+  for (const m of meshes) {
+    m.bind(skeleton, still); // one shared skeleton
+    m.castShadow = m.name !== 'print' && m.name !== 'eye';
+    m.receiveShadow = true;
+    m.frustumCulled = false; // it moves away from its bind pose
+    group.add(m);
   }
-  const g = c.getContext('2d'), img = g.createImageData(n, n), at = (x, y) => h[(y + n) % n * n + (x + n) % n];
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) img.data.set([128 + (at(x - 1, y) - at(x + 1, y)) * 150, 128 + (at(x, y - 1) - at(x, y + 1)) * 150, 235, 255], (y * n + x) * 4);
-  g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
-
-export function buildRider() {
-  const group = new THREE.Group(), bump = clothBump();
-  const cloth = (c, rough = 0.88) => new THREE.MeshStandardMaterial({ color: c, roughness: rough, normalMap: bump, normalScale: new THREE.Vector2(0.55, 0.55) });
-  const jersey = cloth('#24262c'), pants = cloth('#1c1d22', 0.75), glove = cloth('#a81a21'), boot = new THREE.MeshStandardMaterial({ color: '#dedbd4', roughness: 0.42 });
-  const trim = new THREE.MeshStandardMaterial({ color: '#c3c6c8', roughness: 0.6 }), black = new THREE.MeshStandardMaterial({ color: '#131416', roughness: 0.5 });
-  const shell = new THREE.MeshPhysicalMaterial({ color: '#f1efea', roughness: 0.22, clearcoat: 1 });
-  const add = (g, m, parent = group) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; parent.add(o); return o; };
-  // Oval rings up the y axis: [y, half width, half depth, forward offset]
-  const oval = (list, sides = 18, square = 2.4) => loft(list.map(([y, w, d, z = 0]) => Array.from({ length: sides }, (_, i) => {
-    const a = i / sides * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), p = 2 / square;
-    return [Math.sign(c) * Math.abs(c) ** p * w, y, Math.sign(s) * Math.abs(s) ** p * d + z];
-  })));
-  // Limb from a to b, one unit long, thickness given along its length.
-  const limb = (radii, m) => {
-    const mesh = add(oval(radii.map((r, i) => [i / (radii.length - 1) - 0.5, r, r]), 14, 2), m), n = radii.length - 1;
-    const balls = [radii[0], radii[n]].map(r => add(new THREE.SphereGeometry(r * 1.01, 14, 10), m));
-    return (a, b) => {
-      mesh.position.lerpVectors(a, b, 0.5);
-      mesh.scale.y = a.distanceTo(b);
-      mesh.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize());
-      balls[0].position.copy(a);
-      balls[1].position.copy(b);
-    };
-  };
-  const basis = new THREE.Matrix4();
-  // Turns an object so its up and right follow the given directions.
-  const face = (o, up, right) => {
-    const y = up.clone().normalize(), z = right.clone().cross(y).normalize(), x = y.clone().cross(z);
-    o.quaternion.setFromRotationMatrix(basis.makeBasis(x, y, z));
-  };
-  const arms = ['R', 'L'].map(side => {
-    const hand = new THREE.Group();
-    group.add(hand);
-    add(oval([[-0.19, 0.1, 0.1], [-0.05, 0.13, 0.15], [0.09, 0.13, 0.15], [0.17, 0.08, 0.11]], 12).rotateZ(Math.PI / 2), glove, hand);
-    for (let i = 0; i < 4; i++) add(new THREE.CapsuleGeometry(0.04, 0.12, 3, 8).rotateX(0.4), glove, hand).position.set(-0.12 + i * 0.08, -0.03, -0.13);
-    return { side, upper: limb([0.23, 0.22, 0.2, 0.17], jersey), lower: limb([0.17, 0.185, 0.155, 0.12], jersey), hand };
-  });
-  const legs = ['R', 'L'].map(side => {
-    const foot = new THREE.Group(), guard = new THREE.Group();
-    group.add(foot, guard);
-    add(panel([[0.34, -0.2], [0.36, 0.02], [0.2, 0.28], [-0.12, 0.26], [-0.34, 0.08], [-0.62, 0.0], [-0.68, -0.1], [-0.62, -0.2]], 0.2, 0, 0.05), boot, foot);
-    add(panel([[0.36, -0.27], [0.36, -0.19], [-0.66, -0.19], [-0.7, -0.24], [-0.6, -0.27]], 0.24, 0, 0.02), black, foot);
-    add(oval([[-0.3, 0.13, 0.05], [-0.1, 0.2, 0.11], [0.14, 0.2, 0.11], [0.3, 0.12, 0.05]], 12), trim, guard);
-    return { side, upper: limb([0.33, 0.32, 0.27, 0.23], pants), lower: limb([0.23, 0.225, 0.22, 0.17], boot), foot, guard };
-  });
-  const torso = new THREE.Group();
-  group.add(torso);
-  add(oval([[-0.02, 0.4, 0.3], [0.2, 0.41, 0.31], [0.5, 0.4, 0.31, 0.02], [0.85, 0.47, 0.35, 0.03], [1.15, 0.52, 0.35, 0.02], [1.35, 0.46, 0.29], [1.48, 0.28, 0.22], [1.6, 0.18, 0.17]], 22), jersey, torso);
-  add(oval([[-0.32, 0.25, 0.22], [-0.2, 0.38, 0.32], [0.04, 0.43, 0.34], [0.22, 0.42, 0.32]], 20), pants, torso);
-  add(new THREE.TorusGeometry(0.4, 0.035, 6, 24).rotateX(Math.PI / 2).scale(1.06, 1, 0.82).translate(0, 0.2, 0), black, torso);
-  add(box(0.5, 0.16, 0.02), glove, torso).position.set(0, 1.08, 0.375);
-  add(oval([[0, 0.17, 0.16], [0.35, 0.16, 0.15]], 12).translate(0, 1.5, 0), black, torso);
-  const helmet = new THREE.Group();
-  group.add(helmet);
-  add(new THREE.SphereGeometry(0.43, 32, 22).scale(0.9, 1, 1.1), shell, helmet);
-  add(panel([[-0.1, -0.14], [-0.6, -0.2], [-0.7, -0.3], [-0.62, -0.42], [-0.3, -0.46], [0.05, -0.4]], 0.4, 0, 0.07), shell, helmet);
-  add(box(0.2, 0.09, 0.06), black, helmet).position.set(0, -0.31, -0.74);
-  for (const s of [1, -1]) add(box(0.02, 0.07, 0.24), black, helmet).position.set(s * 0.275, -0.3, -0.5);
-  add(panel([[0.05, 0.36], [-0.4, 0.45], [-0.86, 0.43], [-0.88, 0.39], [-0.4, 0.27]], 0.44, 0, 0.03), glove, helmet);
-  add(new THREE.SphereGeometry(0.4, 24, 14).scale(0.87, 0.46, 0.5).translate(0, 0.04, -0.3), black, helmet);
-  add(new THREE.SphereGeometry(0.4, 24, 14).scale(0.78, 0.36, 0.5).translate(0, 0.04, -0.325), new THREE.MeshPhysicalMaterial({ color: '#3a1c0c', roughness: 0.04, metalness: 0.85, clearcoat: 1 }), helmet);
-  add(new THREE.TorusGeometry(0.43, 0.035, 6, 36).rotateX(Math.PI / 2).scale(0.905, 1.6, 1.1).translate(0, 0.05, 0), black, helmet);
+  for (const b of Object.values(bones)) group.add(b); // every bone is placed directly
 
   // Joint position for a two-bone limb, bending towards pole.
   const joint = (a, b, l1, l2, pole) => {
@@ -325,31 +264,29 @@ export function buildRider() {
     const side = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
     return a.clone().addScaledVector(dir, x).addScaledVector(side, h);
   };
-  // j: a position for every joint. look: extra helmet pitch.
+  const basis = new THREE.Matrix4(), hinges = { R: V(1, 0, 0), L: V(1, 0, 0) };
+  // Puts a bone at a joint: y points back up the limb, x along its hinge.
+  const set = (name, at, up, right) => {
+    const y = up.clone().normalize(), z = right.clone().cross(y).normalize(), x = y.clone().cross(z);
+    bones[name].position.copy(at);
+    bones[name].quaternion.setFromRotationMatrix(basis.makeBasis(x, y, z));
+  };
+  // j: a position for every joint. look: extra head pitch.
   function draw(j, look = 0) {
-    const right = j.shoulderR.clone().sub(j.shoulderL), up = j.neck.clone().sub(j.pelvis);
-    torso.position.copy(j.pelvis);
-    face(torso, up, right);
-    helmet.position.copy(j.head);
-    face(helmet, j.head.clone().sub(j.neck), right);
-    helmet.rotateX(look);
-    for (const arm of arms) {
-      const [s, e, h] = ['shoulder', 'elbow', 'hand'].map(k => j[k + arm.side]);
-      arm.upper(s, e);
-      arm.lower(e, h);
-      arm.hand.position.copy(h);
-      face(arm.hand, e.clone().sub(h).add(V(0, 0.01, 0)).cross(right).cross(e.clone().sub(h)).negate(), right);
-    }
-    const across = j.hipR.clone().sub(j.hipL);
-    for (const leg of legs) {
-      const [h, k, a] = ['hip', 'knee', 'ankle'].map(n => j[n + leg.side]), shin = k.clone().sub(a), thigh = h.clone().sub(k);
-      leg.upper(h, k);
-      leg.lower(k, a);
-      const front = shin.clone().normalize().sub(thigh.normalize()).normalize(); // points out of the kneecap
-      leg.guard.position.copy(k).addScaledVector(front, -0.13);
-      face(leg.guard, shin, across);
-      leg.foot.position.copy(a);
-      face(leg.foot, shin.normalize().lerp(up.clone().normalize(), 0.35), across);
+    const right = j.shoulderR.clone().sub(j.shoulderL), up = j.neck.clone().sub(j.pelvis), across = j.hipR.clone().sub(j.hipL);
+    set('torso', j.pelvis, up, right);
+    set('head', j.head, j.head.clone().sub(j.neck), right);
+    bones.head.rotateX(look + 0.21); // the head sits a little ahead of the neck
+    for (const k of ['R', 'L']) {
+      const [s, e, h, t, n, a] = ['shoulder', 'elbow', 'hand', 'hip', 'knee', 'ankle'].map(p => j[p + k]);
+      const upper = s.clone().sub(e), fore = e.clone().sub(h), shin = n.clone().sub(a), hinge = upper.clone().cross(fore);
+      if (hinge.length() > 0.08) hinges[k].copy(hinge.normalize()); // a straight arm keeps its last hinge
+      set('upperArm' + k, s, upper, hinges[k]);
+      set('foreArm' + k, e, fore, hinges[k]);
+      set('hand' + k, h, fore, right);
+      set('thigh' + k, t, t.clone().sub(n), across);
+      set('shin' + k, n, shin, across);
+      set('foot' + k, a, shin.normalize().lerp(up.clone().normalize(), 0.35), across);
     }
   }
   // hip: seat position, bend: torso forward lean, look: helmet pitch, hands/feet: targets
