@@ -23,7 +23,7 @@ export function stepRide(s, input, map, fender, dt) {
   // The tail props the bike up until the fender snaps off.
   const over = fender > 0 ? s.pitch - scrapeAngle(fender) : 0;
   s.scraping = over > 0;
-  if (s.scraping) accel -= over * F.support + Math.max(0, s.pitchVel) * 8;
+  if (s.scraping) accel -= over * F.support + Math.max(0, s.pitchVel) * F.damping;
 
   const near = up && Math.abs(s.pitch - BALANCE) < rad(P.assistRange);
   s.pitchVel = (s.pitchVel + accel * dt) * Math.exp(-(P.damping + (near ? P.assistDamping : 0)) * dt);

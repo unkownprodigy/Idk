@@ -333,7 +333,14 @@ function drawBike(dt) {
   bike.rear.rotation.x = bike.front.rotation.x = spin;
   bike.turn.rotation.y = -ride.lean * 0.4;
   const wobble = ride.scraping && mode === 'ride' ? 0.07 + Math.sin(clock * 70) * 0.04 : 0;
-  bike.fender.rotation.x = -(1 - save.fender / 100) * 0.62 - wobble;
+  // Bent by past damage, and pushed up further by whatever the road demands right now.
+  let fold = (1 - save.fender / 100) * 0.62 + wobble;
+  const tail = V(0, 0, 0);
+  for (let i = 0; i < 24; i++, fold += 0.04) {
+    tail.copy(bike.fenderTip).applyAxisAngle(V(1, 0, 0), -fold).add(bike.fender.position).applyAxisAngle(V(1, 0, 0), ride.pitch);
+    if (tail.y > -WHEEL_RADIUS) break;
+  }
+  bike.fender.rotation.x = -fold;
 
   if (mode !== 'crash') {
     // Curves get a natural lean of their own; the first half circle turns left, as does the second.
@@ -354,12 +361,12 @@ function drawBike(dt) {
     rider.pose(V(0, 2.1, -1.35), 0.2 + f(0) * 0.25, 0.2 * f(1),
       [V(1.2, 3.4 + f(2) * 0.7, -2.2), V(-1.3, 3.6 + f(3) * 0.7, -1.9)], [V(0.8, 0.3 + f(4) * 0.5, -2.2), V(-0.7, 0.3 + f(5) * 0.5, -1.4)]);
   } else {
-    hip.set(ride.lean * 0.25, 2.1 + dip * 0.6 + Math.sin(clock * 23) * 0.008 * Math.min(1, ride.speed / 30), -1.38 + slide);
+    hip.set(ride.lean * 0.25, 2.18 + dip * 0.6 + Math.sin(clock * 23) * 0.008 * Math.min(1, ride.speed / 30), -1.5 + slide);
     const grips = bike.grips.map(g => bike.root.worldToLocal(g.getWorldPosition(V(0, 0, 0))));
-    rider.pose(hip, crouch, -ride.pitch * 0.85 + 0.05, grips, [V(0.55, 0.06, -1.8), V(-0.55, 0.06, -1.8)]);
+    rider.pose(hip, crouch, -ride.pitch * 0.85 + 0.05, grips, [V(0.56, 0.16, -1.55), V(-0.56, 0.16, -1.55)]);
   }
   if (ride.scraping && mode === 'ride' && ride.speed > 3) {
-    emit(bike.fender.localToWorld(V(0, -0.2, 1.8)).setY(0.1), velocity().multiplyScalar(0.55), 3, 10);
+    emit(bike.fender.localToWorld(bike.fenderTip.clone()).setY(0.1), velocity().multiplyScalar(0.55), 3, 10);
   }
 }
 
@@ -419,9 +426,9 @@ function toast(text, tone) {
 const polar = (deg, r) => { const a = deg * Math.PI / 180; return `${(12 + Math.cos(a) * r).toFixed(1)} ${(128 - Math.sin(a) * r).toFixed(1)}`; };
 const arc = (a, b, r) => `M${polar(a, r)}A${r} ${r} 0 0 0 ${polar(b, r)}`;
 const sweet = BALANCE * 180 / Math.PI;
-$('track').setAttribute('d', arc(0, 88, 104));
+$('track').setAttribute('d', arc(0, PHYSICS.loopAngle, 104));
 $('sweet').setAttribute('d', arc(sweet - 8, sweet + 8, 104));
-$('danger').setAttribute('d', arc(FENDER.scrapeAngle, 88, 104));
+$('danger').setAttribute('d', arc(FENDER.scrapeAngle, PHYSICS.loopAngle, 104));
 function draw() {
   $('needle').setAttribute('transform', `rotate(${(-ride.pitch * 180 / Math.PI).toFixed(1)} 12 128)`);
   $('speed').textContent = mph(ride.speed);

@@ -2,22 +2,23 @@
 export const PHYSICS = {
   gravity: 29.4,
   cgDistance: 3, // rear contact patch to centre of mass (bike + rider)
-  cgAngle: 42, // degrees above horizontal; the balance point is 90 minus this
+  cgAngle: 36, // degrees above horizontal; the balance point is 90 minus this
   inertia: 12,
   leanTorque: 3.2, // rider shifting weight forward / back
-  damping: 1.2,
-  assistDamping: 3, // extra damping near the balance point. 0 = hardcore
-  assistRange: 14,
-  loopAngle: 86, // past this you have looped out
+  damping: 1.8,
+  assistDamping: 6, // extra damping near the balance point. 0 = hardcore
+  assistRange: 28,
+  loopAngle: 102, // past this you have looped out
   brakeRear: 26,
   brakeBoth: 44,
   coast: 2.5,
   maxLean: 38,
 };
 export const FENDER = {
-  scrapeAngle: 62, // the tail touches the road here
-  bendAngle: 10, // a fully bent fender touches this much later
-  support: 60, // how hard the tail props the bike up
+  scrapeAngle: 84, // the tail touches the road here
+  bendAngle: 6, // a fully bent fender touches this much later
+  support: 220, // how hard the tail props the bike up
+  damping: 20, // and how much it cushions the slam
   damagePerSecond: 16,
   cost: 150,
 };

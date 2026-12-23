@@ -1,7 +1,7 @@
 // node tests/physics.test.js : simulated riders, from pinned throttle to a careful human.
 import assert from 'node:assert/strict';
 import { MAPS } from '../js/config.js';
-import { newRide, stepRide, newScore, stepScore, fenderWear, turnRate } from '../js/physics.js';
+import { newRide, stepRide, newScore, stepScore, fenderWear, turnRate, BALANCE } from '../js/physics.js';
 
 const DT = 1 / 120, deg = r => r * 180 / Math.PI;
 function simulate(map, seconds, react, brain, fender = 100) {
@@ -25,13 +25,17 @@ function simulate(map, seconds, react, brain, fender = 100) {
 for (const map of MAPS) {
   assert(simulate(map, 4, 0.1, () => ({ throttle: 1, weight: -1 })).max < 1, 'leaning forward keeps the front down');
   assert(simulate(map, 6, 0.1, () => ({ throttle: 1, weight: 1 })).max > 40, 'gas and leaning back lifts it');
-  const human = simulate(map, 40, 0.2, (seen, t) => {
-    if (t < 0.6) return { throttle: 1, weight: -1 };
-    const e = seen.pitch + seen.vel * 0.3 - 46;
-    return e < -4 ? { throttle: 1, weight: 1 } : e > 4 ? { brake: e > 12 ? 1 : 0, weight: -1 } : { throttle: 1 };
-  });
-  assert(human.best > 20, 'a keyboard rider with 0.2 s reactions can hold it');
-  console.log(`${map.name}: ${human.best.toFixed(1)}s wheelie, fender ${Math.round(human.fender)}%`);
+  // Keyboard riders with different habits and reaction times. One run is luck, so average them.
+  for (const react of [0.2, 0.3]) {
+    const runs = [-5, -3, -1, 1].flatMap(offset => [0.25, 0.35].map(foresight => simulate(map, 30, react, (seen, t) => {
+      if (t < 0.6) return { throttle: 1, weight: -1 };
+      const e = seen.pitch + seen.vel * foresight - (deg(BALANCE) + offset);
+      return e < -4 ? { throttle: 1, weight: 1 } : e > 4 ? { brake: e > 12 ? 1 : 0, weight: -1 } : { throttle: 1 };
+    }).best));
+    const mean = runs.reduce((a, b) => a + b) / runs.length;
+    console.log(`${map.name}, ${react}s reactions: ${mean.toFixed(1)}s average wheelie`);
+    assert(mean > 12, 'a keyboard rider can hold a long wheelie');
+  }
 }
 const pinned = () => ({ throttle: 1, weight: 1 });
 assert(simulate(MAPS[3], 20, 0.1, pinned).looped > simulate(MAPS[3], 20, 0.1, pinned, 0).looped + 1, 'the fender buys time');
