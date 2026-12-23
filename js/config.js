@@ -22,7 +22,9 @@ export const PHYSICS = { // SI units: metres, kilograms, newtons, seconds
   maxLean: 40, // degrees
   loopAngle: 102, // past this you have looped out
   // The rider's reflexes: resisting torque (N m) and an educated throttle hand.
-  help: { damping: 20, range: 30, base: 1.4, torque: 1300, lift: 0.6, climb: 0.9, cruise: 0.2, hold: 0.75, limit: 950, tuck: 0.7, burst: 1.35, release: 0.6 },
+  // In the air: how fast he can throw the bike round, radians/second, and how quickly.
+  air: { flip: 7.2, turn: 6.4, quick: 4.5, goal: 45 },
+  help: { damping: 17, range: 30, base: 1.4, torque: 1300, lift: 0.6, climb: 0.9, cruise: 0.2, hold: 0.75, limit: 950, tuck: 0.7, burst: 1.35, release: 0.6 },
 };
 export const FENDER = {
   scrapeAngle: 84, // for the dial; the real contact is worked out from the tail's position
@@ -36,6 +38,9 @@ export const FENDER = {
 export const WHEELIE = {
   minAngle: 12, minSpeed: 8, grace: 0.2, minDuration: 0.6,
   cashPerSecond: 12, multiplierEvery: 5, maxMultiplier: 8, scrapeBonus: 1.5, nearMiss: 25,
+  // Tricks: airtime per second, then each flip and full turn. Landing in a wheelie pays double.
+  airtime: 20, backflip: 100, frontflip: 140, spin: 90, jumpCar: 60,
+  boost: 7, // speed for landing on the back wheel, and again for each flip
 };
 // force: peak thrust at the tyre in newtons. power: watts. top: geared top speed.
 export const MAPS = [

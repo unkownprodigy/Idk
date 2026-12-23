@@ -1,9 +1,10 @@
 // Crash physics: rigid bodies with contact impulses and friction, and a jointed ragdoll.
 import * as THREE from 'three';
-import { HALF, RADIUS, EDGE } from './track.js';
+import { HALF, RADIUS, EDGE, locate, ground, place } from './track.js';
 import { PHYSICS, UNITS } from './config.js';
 
 const G = PHYSICS.gravity * UNITS, STEP = 1 / 240;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 // How far a point is past the guardrail, with the direction back to the road in `out`.
@@ -14,7 +15,23 @@ function pastRail(p, out) {
   return p.y < 3 ? Math.abs(off) - (EDGE + 1.6) : -1;
 }
 
-const r = V(), v = V(), t = V(), c = V(), n = V(), UP = V(0, 1, 0), q = new THREE.Quaternion();
+// Depth of a point below the road or a ramp, in units, with the ground's normal in `out`.
+const flat = { h: 0, k: 0, b: 0 };
+let ramps = true; // set false while nothing is near one
+function underGround(p, out) {
+  out.set(0, 1, 0);
+  if (!ramps || p.y > 26) return -p.y;
+  const at = locate(p.x, p.z);
+  ground(at.d, at.x, flat);
+  if (!flat.h) return -p.y;
+  const deep = flat.h * UNITS - p.y;
+  if (deep > 2.2) return -p.y; // came in from the side: inside the frame
+  const yaw = place(at.d).yaw, c = 1 / Math.hypot(1, flat.k), s = flat.k * c;
+  out.set(Math.sin(yaw) * s, c, Math.cos(yaw) * s);
+  return deep * c;
+}
+
+const r = V(), v = V(), t = V(), c = V(), n = V(), up = V(), at = V(), q = new THREE.Quaternion();
 export class Rigid {
   // points: extremities relative to the centre of mass. gyration: radius of gyration.
   constructor(object, points, velocity, turning, gyration, friction = 0.55, bounce = 0.25) {
@@ -54,8 +71,8 @@ export class Rigid {
       const wall = V();
       for (const p of this.points) {
         r.copy(p).applyQuaternion(o.quaternion);
-        const deep = -(o.position.y + r.y);
-        if (deep > 0) lift = Math.max(lift, this.push(UP, deep));
+        const deep = underGround(at.copy(o.position).add(r), up);
+        if (deep > 0) lift = Math.max(lift, this.push(up, deep));
         const past = pastRail(c.copy(o.position).add(r), n);
         if (past > 0) { if (past > back) { back = past; wall.copy(n); } this.push(n, past); }
       }
@@ -76,15 +93,70 @@ const RODS = [['pelvis', 'neck'], ['neck', 'head'], ['shoulderR', 'shoulderL'], 
 // Joints that may fold, but not all the way: [a, b, least distance].
 const LIMITS = [...pair('shoulder', 'hand').map(p => [...p, 0.7]), ...pair('hip', 'ankle').map(p => [...p, 1]), ['kneeR', 'kneeL', 0.45], ['ankleR', 'ankleL', 0.4], ['head', 'pelvis', 1.7], ['kneeR', 'neck', 1.1], ['kneeL', 'neck', 1.1], ['handR', 'handL', 0.3]];
 
+// How strongly each joint is pulled to the riding pose: [holding firm, hanging loose], radians/second.
+const both = (k, v) => ({ [k + 'R']: v, [k + 'L']: v });
+const MUSCLE = { pelvis: [34, 3], neck: [22, 2.5], head: [20, 2], ...both('shoulder', [22, 2.5]), ...both('elbow', [18, 2]), ...both('hand', [60, 60]), ...both('hip', [34, 3]), ...both('knee', [30, 3]), ...both('ankle', [40, 3]) };
+
 export class Ragdoll {
-  constructor(joints, velocityAt) {
+  constructor(joints) {
     this.now = joints;
     this.old = {};
-    for (const k of JOINTS) this.old[k] = joints[k].clone().addScaledVector(velocityAt(joints[k]), -STEP);
+    this.goal = {};
+    for (const k of JOINTS) { this.old[k] = joints[k].clone(); this.goal[k] = joints[k].clone(); }
+    this.sub = STEP;
+    this.feet = 1; // 1: on the pegs, 0: kicked loose
     this.rods = RODS.map(([a, b]) => [joints[a], joints[b], joints[a].distanceTo(joints[b])]);
     this.limits = LIMITS.map(([a, b, d]) => [joints[a], joints[b], d]);
     this.spare = 0;
     this.hit = 0;
+  }
+  // Riding: the same ragdoll, hanging on. Hands stay on the grips and muscles pull every other
+  // joint towards the pose; the looser he is (0..1), the more he is just thrown about.
+  ride(dt, pose, loose, feet) {
+    if (dt <= 0) return;
+    const { now, old, goal } = this, n = Math.max(1, Math.round(dt / STEP)), sub = dt / n, jump = now.pelvis.distanceTo(pose.pelvis) > 9;
+    for (const k of JOINTS) {
+      if (jump) { now[k].copy(pose[k]); goal[k].copy(pose[k]); old[k].copy(pose[k]); } // put somewhere new
+      else old[k].sub(now[k]).multiplyScalar(sub / this.sub).add(now[k]);
+      c.copy(pose[k]).sub(goal[k]).divideScalar(n);
+      (this.move ||= {})[k] = (this.move[k] || V()).copy(c);
+    }
+    this.sub = sub;
+    this.feet += clamp(feet - this.feet, -dt * 9, dt * 5);
+    const slack = 1 - loose, ease = 0.65 - loose * 0.5, held = this.feet * this.feet;
+    for (let i = 0; i < n; i++) {
+      for (const k of JOINTS) {
+        const p = now[k], o = old[k], [firm, limp] = MUSCLE[k], w = limp + (firm - limp) * slack * slack, a = w * w * sub * sub, b = Math.min(1, 2 * ease * w * sub);
+        goal[k].add(this.move[k]);
+        t.copy(p);
+        v.subVectors(p, o);
+        v.lerp(this.move[k], b).addScaledVector(c.subVectors(goal[k], p), a);
+        v.y -= G * loose * sub * sub;
+        const far = v.length();
+        if (far > 260 * sub) v.multiplyScalar(260 * sub / far);
+        p.add(v);
+        o.copy(t);
+      }
+      for (let j = 0; j < 7; j++) {
+        now.handR.copy(goal.handR); now.handL.copy(goal.handL);
+        if (held > 0.01) { now.ankleR.lerp(goal.ankleR, held); now.ankleL.lerp(goal.ankleL, held); }
+        this.joint();
+      }
+      now.handR.copy(goal.handR); now.handL.copy(goal.handL);
+    }
+    for (const k of JOINTS) goal[k].copy(pose[k]);
+  }
+  // Shoves a joint without changing its speed.
+  shift(k, by) { this.now[k].add(by); this.old[k].add(by); }
+  // Lets go: from here on he only has momentum. kick: an extra shove, units/second.
+  release(kick) {
+    for (const k of JOINTS) this.old[k].sub(this.now[k]).multiplyScalar(STEP / this.sub).addScaledVector(kick, -STEP).add(this.now[k]);
+    this.sub = STEP;
+    this.spare = 0;
+  }
+  joint() {
+    for (const [a, b, d] of this.rods) this.hold(a, b, d, 0.5);
+    for (const [a, b, d] of this.limits) if (a.distanceToSquared(b) < d * d) this.hold(a, b, d, 0.2);
   }
   step(dt) {
     this.hit = 0;
@@ -95,19 +167,17 @@ export class Ragdoll {
         p.addScaledVector(v.subVectors(p, o), 0.9995).y -= G * STEP * STEP;
         o.copy(t);
       }
-      for (let i = 0; i < 6; i++) {
-        for (const [a, b, d] of this.rods) this.hold(a, b, d, 0.5);
-        for (const [a, b, d] of this.limits) if (a.distanceToSquared(b) < d * d) this.hold(a, b, d, 0.2);
-      }
+      for (let i = 0; i < 6; i++) this.joint();
       for (const k of JOINTS) {
-        const p = this.now[k], o = this.old[k], thick = THICK[k] || 0.17, deep = thick - p.y;
+        const p = this.now[k], o = this.old[k], thick = THICK[k] || 0.17, deep = thick + underGround(p, up);
         if (deep > 0) {
-          const fall = Math.max(0, o.y - p.y) / STEP;
+          const fall = Math.max(0, v.subVectors(o, p).dot(up)) / STEP;
           this.hit = Math.max(this.hit, fall);
-          p.y = thick;
-          o.y = thick - Math.max(0, fall - 4) * 0.15 * STEP; // a little bounce
+          p.addScaledVector(up, deep);
+          o.addScaledVector(up, v.subVectors(p, o).dot(up) - Math.max(0, fall - 4) * 0.3 * STEP); // he bounces
           // Sliding friction: in proportion to how hard the joint is pressed down.
-          v.subVectors(p, o).setY(0);
+          v.subVectors(p, o);
+          v.addScaledVector(up, -v.dot(up));
           const slide = v.length();
           if (slide > 1e-6) o.addScaledVector(v, Math.min(1, (deep * 0.6 + G * STEP * STEP * 0.6) / slide));
         }

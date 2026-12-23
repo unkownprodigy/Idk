@@ -289,8 +289,8 @@ export async function buildRider() {
       set('foot' + k, a, shin.normalize().lerp(up.clone().normalize(), 0.35), across);
     }
   }
-  // hip: seat position, bend: torso forward lean, look: helmet pitch, hands/feet: targets
-  function pose(hip, bend, look, hands, feet) {
+  // hip: seat position, bend: torso forward lean, hands/feet: targets
+  function pose(hip, bend, hands, feet) {
     const along = V(0, Math.cos(bend), -Math.sin(bend)), j = { pelvis: hip.clone() };
     j.neck = hip.clone().addScaledVector(along, 1.62);
     j.head = j.neck.clone().add(V(0, 0.36, -0.08));
@@ -303,7 +303,6 @@ export async function buildRider() {
       j['ankle' + side] = feet[i].clone().add(V(0, 0.3, 0.12));
       j['knee' + side] = joint(j['hip' + side], j['ankle' + side], 1.3, 1.25, V(s * 0.45, 0.35, -1));
     });
-    draw(j, look);
     return j;
   }
   return { group, pose, draw };

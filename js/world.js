@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Mesher, at, box, tube, loft } from './mesher.js';
 import { TOTAL, ROAD, HALF, RADIUS, frame } from './track.js';
+import { RAMPS, RAMP_HALF, profile } from './ramps.js';
 
 // Compass bearing (radians right of the first straight) and height of the sun.
 const BEARING = 1.72, HEIGHT = 0.24;
@@ -227,6 +228,8 @@ export async function buildWorld(renderer, scene, phone) {
   for (let d = 0; d < TOTAL; d += 14) for (const s of [1, -1]) posts.push(frame(d, s * (X + 0.25), 1.1));
   scene.add(scatter(box(0.3, 3, 0.45), new THREE.MeshStandardMaterial({ color: '#6d6468', roughness: 0.8 }), posts, false));
 
+  buildRamps(scene);
+
   // Street lights
   for (let d = 60; d < TOTAL; d += 190) lamps.push(frame(d, X + 2.5));
   const pole = new Mesher();
@@ -315,6 +318,54 @@ export async function buildWorld(renderer, scene, phone) {
       light.position.copy(light.target.position).addScaledVector(SUN, 220);
     },
   };
+}
+
+// Ramps: painted ply on a steel frame, following the road, with a flag each side to spot from afar.
+function buildRamps(scene) {
+  const ply = canvasTexture(256, 512, (g, w, h) => {
+    g.fillStyle = '#a98a5f'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(${random() < 0.55 ? '58,38,20' : '222,196,150'},${random(0.03, 0.12)})`; g.fillRect(random(0, w), random(0, h), random(1, 3), random(20, 120)); }
+    g.fillStyle = '#ece7dc';
+    for (const y of [40, 296]) { g.beginPath(); g.moveTo(w * 0.2, y + 150); g.lineTo(w / 2, y + 40); g.lineTo(w * 0.8, y + 150); g.lineTo(w * 0.8, y + 100); g.lineTo(w / 2, y - 10); g.lineTo(w * 0.2, y + 100); g.fill(); }
+    g.fillStyle = '#e8431f'; g.fillRect(0, 0, 18, h); g.fillRect(w - 18, 0, 18, h);
+    for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(16,14,13,${random(0.05, 0.2)})`; g.fillRect(w / 2 + random(-60, 40), 0, random(4, 22), h); } // tyre marks
+    g.fillStyle = 'rgba(20,12,6,.55)'; for (const y of [0, 128, 256, 384]) { g.fillRect(0, y, w, 2); for (let x = 30; x < w; x += 48) g.fillRect(x, y + 6, 4, 4); }
+  });
+  const pos = [], uv = [], idx = [], m = new THREE.Matrix4(), v = new THREE.Vector3(), o = {}, steel = new Mesher();
+  const flag = new THREE.PlaneGeometry(1.5, 5, 1, 5).translate(0.85, 0, 0);
+  for (const r of RAMPS) {
+    const k = r.kind, n = Math.ceil(k.whole / 0.75), first = pos.length / 3;
+    const spot = (u, x, y) => { frame(r.d + u * 3, r.x + x, y, 0, m); return v.setFromMatrixPosition(m).toArray(); };
+    const tall = u => profile(k, Math.min(u, k.whole - 1e-6), o).h * 3;
+    for (let i = 0; i <= n; i++) {
+      const u = i / n * k.whole;
+      for (const x of [-RAMP_HALF, RAMP_HALF]) { pos.push(...spot(u, x, tall(u) + 0.03)); uv.push(x < 0 ? 0 : 1, u * 3 / 16); }
+      if (i < n) { const a = first + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const bar = (a, b, w = 0.11, color = '#3c4146') => steel.add('steel', tube(a, b, w, w, 6), color);
+    for (const x of [-RAMP_HALF + 0.12, RAMP_HALF - 0.12]) {
+      let last = null;
+      for (let i = 0, posts = Math.max(3, Math.round(k.whole / 2.2)); i <= posts; i++) {
+        const u = i / posts * k.whole, y = tall(u) - 0.12, foot = spot(u, x, 0), head = spot(u, x, Math.max(0.05, y));
+        if (y > 0.5) { bar(foot, head); if (x < 0) bar(head, spot(u, -x, y), 0.08); }
+        if (last) { bar(last.head, head, 0.14, '#e8431f'); if (y > 0.9) bar(last.foot, head, 0.07); bar(last.foot, foot, 0.08); }
+        last = { foot, head };
+      }
+    }
+    for (const x of [-RAMP_HALF - 1, RAMP_HALF + 1]) {
+      bar(spot(0, x, 0), spot(0, x, 8.4), 0.07, '#d8d5cd');
+      steel.add('steel', flag, r.name === 'mega' ? '#f2c521' : '#e8431f', frame(r.d, r.x + x, 5.9));
+    }
+  }
+  const deck = new THREE.BufferGeometry();
+  deck.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  deck.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  deck.setIndex(idx);
+  deck.computeVertexNormals();
+  for (const mesh of [new THREE.Mesh(deck, new THREE.MeshStandardMaterial({ map: ply, roughness: 0.8, side: THREE.DoubleSide })), new THREE.Mesh(steel.geometry('steel'), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide }))]) {
+    mesh.castShadow = mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
 }
 
 // A soft dark patch that grounds things where they meet the road.

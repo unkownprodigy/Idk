@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Wheelie highway</title>
-<meta name="claude:search" content="Wheelie highway is a 3D motorbike wheelie game for phones and computers. The player balances an electric dirt bike on its back wheel along a sunny palm-lined highway, dodges traffic, earns cash for time held and spends it in a garage. The rider is a Black man in streetwear: black hoodie, cargo trousers, gold chain and white trainers. Also a stunt bike, dirt bike or wheelie simulator game.">
+<meta name="claude:search" content="Wheelie highway is a 3D motorbike wheelie game for phones and computers. The player balances an electric dirt bike on its back wheel along a sunny palm-lined highway, hits ramps for backflips, frontflips and 360s, lands back in the wheelie, dodges traffic and spends the cash in a garage. The rider is a Black man in streetwear: black hoodie, cargo trousers, gold chain and white trainers. Also a stunt bike, dirt bike or wheelie simulator game.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#16181c">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:ital,wght@0,600;0,800;1,800;1,900&display=swap">
@@ -36,7 +36,9 @@ dt{font-weight:800}dd{margin:0;color:var(--soft)}
 #run.show{opacity:1}
 #time{font-size:clamp(60px,12vw,96px);line-height:.9;font-weight:900;font-style:italic;font-variant-numeric:tabular-nums}
 #run p{margin:4px 0 0;font-size:26px;font-weight:800;display:flex;gap:14px;justify-content:center}
-#toast{position:fixed;left:50%;top:28%;translate:-50% 0;font-size:clamp(24px,5vw,36px);font-weight:800;font-style:italic;text-align:center;width:max-content;max-width:calc(100vw - 32px);line-height:1.1;text-wrap:balance;opacity:0;transition:opacity .3s;text-shadow:0 2px 10px #16181c;pointer-events:none}
+#trick{position:fixed;left:50%;bottom:calc(26px + var(--b));translate:-50% 0;font-size:clamp(26px,5vw,40px);font-weight:900;font-style:italic;white-space:nowrap;text-shadow:0 2px 10px #16181c;pointer-events:none;font-variant-numeric:tabular-nums}
+@media(max-width:480px){#trick{bottom:calc(240px + var(--b))}}
+#toast{position:fixed;left:50%;top:max(33%,205px);translate:-50% 0;font-size:clamp(24px,5vw,36px);font-weight:800;font-style:italic;text-align:center;width:max-content;max-width:calc(100vw - 32px);line-height:1.1;text-wrap:balance;opacity:0;transition:opacity .3s;text-shadow:0 2px 10px #16181c;pointer-events:none}
 #toast.show{opacity:1;transition:none}#toast.good{color:var(--good)}#toast.hot{color:#ffb09f}
 
 #dial{position:fixed;right:20px;bottom:16px;width:176px;pointer-events:none}
@@ -89,24 +91,25 @@ h3{margin:18px 0 6px;font-size:18px;font-weight:600;color:var(--soft)}
 
 <main id="title">
   <h1>Wheelie<br>highway</h1>
-  <p>Ride the Stark VARG on one wheel for as long as you can. Keep the needle in the green, stay out of traffic, and look after your rear fender.</p>
+  <p>Ride the Stark VARG on one wheel for as long as you can. Hit the ramps, throw flips, and land still in the wheelie. Watch for traffic.</p>
   <button id="start" disabled>Loading</button>
   <dl class="keys">
     <dt>W / S</dt><dd>Gas / rear brake, which drops the front</dd>
-    <dt>Space</dt><dd>Lean back to lift the front</dd>
-    <dt>Shift</dt><dd>Lean forward</dd>
-    <dt>A / D</dt><dd>Steer</dd>
+    <dt>Space</dt><dd>Lean back: lifts the front, backflips in the air</dd>
+    <dt>Shift</dt><dd>Lean forward: frontflips in the air</dd>
+    <dt>A / D</dt><dd>Steer, or spin in the air</dd>
     <dt>C, G, M</dt><dd>Camera, garage, sound</dd>
   </dl>
   <dl class="thumbs">
-    <dt>Right thumb</dt><dd>Hold for gas, down to lift, up to brake</dd>
-    <dt>Left thumb</dt><dd>Slide to steer</dd>
+    <dt>Right thumb</dt><dd>Hold for gas, down to lift or backflip, up to brake or frontflip</dd>
+    <dt>Left thumb</dt><dd>Slide to steer, or spin in the air</dd>
   </dl>
 </main>
 
 <div class="hud" id="wallet"><div id="cash"></div><div id="best"></div></div>
 <nav class="hud" id="tools"><button id="cam">Camera</button><button id="shop">Pause</button></nav>
 <div class="hud" id="run"><div id="time"></div><p><span id="earn"></span><span id="times"></span></p></div>
+<div class="hud" id="trick"></div>
 <div id="toast" role="status"></div>
 <div class="hud" id="dial">
   <svg viewBox="0 0 130 134" aria-hidden="true"><path id="track"/><path id="sweet"/><path id="danger"/><line id="needle" x1="70" y1="128" x2="124" y2="128" stroke="#fff7ef" stroke-width="5"/></svg>

@@ -1,7 +1,8 @@
 // node tests/physics.test.js : simulated riders, from pinned throttle to a careful human.
 import assert from 'node:assert/strict';
 import { MAPS } from '../js/config.js';
-import { newRide, stepRide, newScore, stepScore, fenderWear, turnRate, BALANCE } from '../js/physics.js';
+import { KINDS, profile } from '../js/ramps.js';
+import { judge, newRide, stepRide, newScore, stepScore, fenderWear, turnRate, BALANCE } from '../js/physics.js';
 
 const DT = 1 / 120, deg = r => r * 180 / Math.PI;
 function simulate(map, seconds, react, brain, fender = 100) {
@@ -57,4 +58,51 @@ for (const map of MAPS) {
   for (; t < 5 && s.pitch < 0.6; t += DT) stepRide(s, { throttle: 1, brake: 0, steer: 0, weight: 1 }, map, 100, DT);
   assert(t < 2.5, `${map.name} can lift the front at top speed`);
 }
+// Ramps: ride up on the back wheel, throw flips, let go, and land still in the wheelie.
+function jump(kind, speed, wheelie, air, help = true) {
+  const s = newRide(), score = newScore(), out = { top: 0, air: 0, trick: null, crash: '' };
+  s.speed = speed;
+  if (wheelie) Object.assign(s, { pitch: 0.8, height: 1 / 3 + 0.68 * Math.sin(0.8) + 0.6 * Math.cos(0.8) });
+  const start = 12;
+  for (let t = 0, after = 0; t < 12 && after < 1.5; t += DT) {
+    const from = s.dist, land = (u, o) => profile(KINDS[kind], from + u - start, o);
+    const e = deg(s.rel) + deg(s.pitchVel) * 0.3 - 47;
+    const ground = !wheelie ? { throttle: 1, weight: -1 } : e < -4 ? { throttle: 1, weight: 1 } : e > 4 ? { weight: -0.3 } : { throttle: 1 };
+    stepRide(s, { throttle: 0, brake: 0, steer: 0, weight: 0, ...(s.air ? { throttle: 1, ...air(s) } : ground) }, MAPS[1], 100, DT, help, land);
+    stepScore(score, s, DT);
+    out.top = Math.max(out.top, s.height);
+    out.air = Math.max(out.air, s.air);
+    if (s.trick && s.trick.air > (out.trick?.air ?? 0)) out.trick = s.trick;
+    if (out.trick) after += DT;
+    if (s.looped || s.endo || s.crashed) { out.crash = s.crashed || (s.looped ? 'loop' : 'endo'); break; }
+  }
+  return { ...out, wheelie: score.active, time: score.time, s };
+}
+const row = (name, r) => console.log(name.padEnd(34), `air ${r.air.toFixed(2)}s  top ${r.top.toFixed(1)}m  ${JSON.stringify(r.trick)}  ${r.crash || (r.wheelie ? 'still in the wheelie' : 'two wheels')}`);
+const flipFor = (n, dir = 1) => s => ({ weight: s.flip * dir < (n - 0.6) * 2 * Math.PI && s.left > 0.4 ? dir : 0 });
+for (const kind of Object.keys(KINDS)) for (const speed of [36, 50, 70, 100]) {
+  for (const wheelie of [true, false]) {
+    const plain = jump(kind, speed, wheelie, () => ({}));
+    row(`${kind} ${speed} ${wheelie ? 'wheelie' : 'flat'}`, plain);
+    assert(!plain.crash, 'a jump with no input lands safely');
+    if (wheelie) assert(plain.wheelie, 'and the wheelie survives it');
+  }
+  const flip = jump(kind, speed, true, flipFor(1));
+  row(`${kind} ${speed} backflip`, flip);
+  if (flip.air > 1.3) assert(!flip.crash && flip.wheelie && flip.trick.flips === 1 && flip.trick.clean, 'backflip to wheelie');
+}
+const twice = jump('big', 70, true, flipFor(2));
+row('big 70 double', twice);
+assert(twice.trick.flips === 2 && twice.wheelie && !twice.crash, 'double backflip to wheelie');
+const forward = jump('big', 60, false, flipFor(1, -1));
+row('big 60 frontflip', forward);
+assert(forward.trick.flips === -1 && !forward.crash, 'frontflip');
+const round = jump('big', 60, true, s => ({ steer: Math.abs(s.turned) < 3.6 ? 1 : 0 }));
+row('big 60 spin', round);
+assert(round.trick.spins === 1 && round.wheelie && !round.crash, 'a 360 to wheelie');
+const greedy = jump('kicker', 45, true, () => ({ weight: 1 }));
+row('kicker 45 never lets go', greedy);
+assert(jump('big', 50, true, () => ({ steer: 1 })).crash || jump('big', 56, true, () => ({ steer: 1 })).crash, 'holding a spin too long hurts');
+assert(judge(twice.trick).cash > judge(flip2()).cash * 1.5, 'two flips pay more than one');
+function flip2() { return jump('big', 70, true, flipFor(1)).trick; }
 console.log('ok');

@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { MAPS, COLORS, FENDER, WHEELIE, PHYSICS, WHEELBASE, WHEEL_RADIUS, UNITS, mph } from './config.js';
-import { newRide, stepRide, turnRate, newScore, stepScore, multiplier, fenderWear, BALANCE } from './physics.js';
-import { TOTAL, RADIUS, EDGE, wrap, gap, place, frame } from './track.js';
+import { newRide, stepRide, turnRate, newScore, stepScore, multiplier, fenderWear, judge, wrapAngle, BALANCE } from './physics.js';
+import { TOTAL, RADIUS, EDGE, wrap, gap, place, frame, ground, rampNear } from './track.js';
+import { RAMPS } from './ramps.js';
 import { buildBike, buildRider } from './bike.js';
 import { buildWorld, buildCar, groundShadow } from './world.js';
-import { Rigid, Ragdoll, JOINTS } from './bodies.js';
+import { Rigid, Ragdoll } from './bodies.js';
 import { startAudio, updateAudio, thud, chime, setMuted, pauseAudio } from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -16,7 +17,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway';
-const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, muted: false, help: true, learned: false };
+const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, muted: false, help: true, learned: false, flipped: false };
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || {}); } catch {}
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
@@ -31,8 +32,7 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 2600);
 const [world, rider] = await Promise.all([buildWorld(renderer, scene, PHONE), buildRider()]).catch(e => { $('start').textContent = 'Could not load. Check your connection and reload'; throw e; });
 const bike = buildBike();
 bike.root.matrixAutoUpdate = false;
-bike.root.add(rider.group);
-scene.add(bike.root);
+scene.add(bike.root, rider.group);
 bike.paint.color.set(COLORS[save.color].hex);
 const underBike = groundShadow(2.4, 8, 0.6), underWheel = groundShadow(1.1, 2.6, 0.9);
 underBike.matrixAutoUpdate = underWheel.matrixAutoUpdate = false;
@@ -64,7 +64,7 @@ const cars = PAINT.map((color, i) => {
   const mesh = buildCar(i % 4 === 1 ? 1 : 0, color);
   mesh.matrixAutoUpdate = false;
   scene.add(mesh);
-  return { mesh, d: 0, x: 0, v: 0, passed: false, side: 0 };
+  return { mesh, d: 0, x: 0, v: 0, passed: false, tall: i % 4 === 1 };
 });
 function sendCar(car, ahead) {
   for (let tries = 0; tries < 12; tries++) {
@@ -158,7 +158,7 @@ for (let i = 0; i < MARKS; i++) marks.setMatrixAt(i, new THREE.Matrix4().makeTra
 scene.add(marks);
 let nextMark = 0, lastMark = null;
 function mark(on) {
-  const p = axle(0.03);
+  const p = rearSpot(0.04);
   if (!on) { lastMark = null; return; }
   if (!lastMark) { lastMark = p; return; }
   const run = p.clone().sub(lastMark), l = run.length();
@@ -202,7 +202,7 @@ const velocity = () => {
 };
 
 // ---------------------------------------------------------------- crash and recovery
-let crashTimer = 0, bikeBody, doll, joints;
+let crashTimer = 0, bikeBody, doll, loosen = 0.1;
 const bikeHolder = new THREE.Group();
 scene.add(bikeHolder);
 const MIDDLE = V(0, 0.95, -2.1); // the bike's own centre of mass
@@ -210,14 +210,14 @@ const EXTREMES = [[0, -1, 0], [0, -0.7, 0.7], [0, -1, -4.4], [0, -0.7, -5.1], [0
 function crash(message) {
   if (mode !== 'ride') return;
   mode = 'crash';
-  crashTimer = 3;
+  crashTimer = 3.4;
   const lost = Math.floor(score.cash);
   toast(lost ? `${message}. Lost $${lost}` : message, 'hot');
   score = newScore();
-  const v = velocity(), side = V(1, 0, 0).applyAxisAngle(V(0, 1, 0), place(d).yaw - heading), car = message === 'Hit a car', wall = message === 'Into the barrier';
+  const v = velocity(), side = V(1, 0, 0).applyAxisAngle(V(0, 1, 0), place(d).yaw - heading - ride.turn), car = message === 'Hit a car', wall = message === 'Into the barrier';
   // Both bodies start with exactly the motion the ride had; the crash does the rest.
-  const turning = side.clone().multiplyScalar(ride.pitchVel), riderV = v.clone().setY(ride.rise * UNITS), bikeV = riderV.clone(), centre = bike.root.localToWorld(MIDDLE.clone());
-  for (const k of JOINTS) rider.group.localToWorld(joints[k]);
+  const turning = side.clone().multiplyScalar(ride.pitchVel).setY(-ride.turnVel), riderV = v.clone().setY(ride.rise * UNITS), bikeV = riderV.clone(), centre = bike.root.localToWorld(MIDDLE.clone());
+  const before = riderV.clone();
   if (car) { bikeV.multiplyScalar(-0.15).y += 6; turning.addScaledVector(side, -5).y += 3; riderV.multiplyScalar(0.8).y += 17; }
   if (wall) { const out = side.clone().multiplyScalar(Math.sign(x)); bikeV.addScaledVector(out, -1.35 * bikeV.dot(out)); turning.addScaledVector(v.clone().normalize(), Math.sign(x) * 5); riderV.y += 8; }
   if (ride.endo) riderV.y += 4;
@@ -230,8 +230,7 @@ function crash(message) {
   bike.root.matrix.decompose(bike.root.position, bike.root.quaternion, bike.root.scale);
   bikeHolder.attach(bike.root);
   bikeBody = new Rigid(bikeHolder, EXTREMES, bikeV, turning.clone(), 1.45, 0.6);
-  scene.add(rider.group); // the ragdoll works in world space
-  doll = new Ragdoll(joints, p => turning.clone().multiplyScalar(0.8).cross(p.clone().sub(centre)).add(riderV));
+  doll.release(riderV.sub(before)); // he keeps every bit of motion he had
   loose.add(bikeBody).add(doll);
   emit(centre, v.clone().multiplyScalar(0.4), 60, 22);
   shake = 1;
@@ -243,8 +242,9 @@ function recover() {
   loose.delete(doll);
   bike.root.matrixAutoUpdate = false;
   scene.add(bike.root);
-  bike.root.add(rider.group);
   ride = newRide();
+  loosen = 0.1;
+  camLift = cine = 0;
   heading = lean = 0;
   x = 7;
   for (const c of cars) if (Math.abs(gap(d, c.d)) < 130) sendCar(c, 300);
@@ -349,14 +349,29 @@ function readInput(dt) {
 
 // ---------------------------------------------------------------- one fixed step of riding
 const STEP = 1 / 120;
+const ramps = RAMPS, under = {}, under2 = {};
 function step() {
-  stepRide(ride, input, MAPS[save.map], save.fender, STEP, save.help);
-  heading += turnRate(ride) * STEP;
-  heading -= heading * (1 - Math.min(1, Math.abs(input.steer))) * 2.2 * STEP; // straightens up when you let go
+  const near = rampNear(d, x, 420);
+  stepRide(ride, input, MAPS[save.map], save.fender, STEP, save.help, near ? (u, o) => ground(d + u * UNITS, x, o) : undefined);
+  if (!ride.air) {
+    heading += turnRate(ride) * STEP;
+    heading -= heading * (1 - Math.min(1, Math.abs(input.steer))) * 2.2 * STEP; // straightens up when you let go
+  }
   heading = clamp(heading, -0.6, 0.6);
   const bend = place(d).bend;
   d = wrap(d + ride.speed * Math.cos(heading) * STEP * (bend ? RADIUS / (RADIUS + x) : 1));
+  const beside = x;
   x += ride.speed * Math.sin(heading) * STEP;
+  // Lines itself up with a ramp just ahead, unless you steer away from it.
+  const next = save.help && save.learned && !ride.air && ramps.find(r => { const a = gap(d, r.d); return a > -r.kind.whole * 3 && a < 130 && Math.abs(x - r.x) < 6.8; });
+  if (next && Math.abs(input.steer) < 0.25) { x += clamp(next.x - x, -3, 3) * 2.2 * STEP; heading *= 1 - 3 * STEP; }
+  // Riding into the side of a ramp.
+  if (Math.abs(x - beside) > 1e-5) {
+    const at = d + PHYSICS.cgAhead * UNITS, foot = ride.height - 1.05;
+    if (ground(at, x, under).h > Math.max(foot + 0.4, ground(at, beside, under2).h + 0.3)) {
+      x = beside; heading *= -0.3; ride.speed *= 0.96; shake = Math.max(shake, 0.25); thud(0.35, 500, 0.18);
+    }
+  }
 
   if (Math.abs(x) > EDGE) {
     const into = ride.speed * Math.sin(heading) * Math.sign(x);
@@ -374,9 +389,29 @@ function step() {
       if (!save.fender) { snapFender(); store(); }
     }
   }
-  if (ride.landing > 0.5) { shake = Math.max(shake, ride.landing * 0.12); thud(Math.min(0.5, ride.landing * 0.2), 180, 0.22); buzz(25); }
+  if (ride.landing > 0.5) {
+    const hard = Math.min(ride.landing, 9);
+    shake = Math.max(shake, Math.min(0.9, hard * 0.12)); thud(Math.min(0.7, hard * 0.16), 180, 0.22 + hard * 0.02); buzz(25);
+    loosen = Math.max(loosen, Math.min(0.85, hard * 0.13)); // the blow goes through him
+    sway += (Math.random() < 0.5 ? -1 : 1) * hard * 0.16;
+    if (hard > 2) puff(rearSpot(), velocity().multiplyScalar(0.4), 10);
+  }
   if (ride.looped) return crash('Looped out');
   if (ride.endo) return crash('Over the bars');
+  if (ride.crashed) return crash(ride.crashed);
+  if (ride.trick) {
+    const { cash, name } = judge(ride.trick), clean = ride.trick.clean;
+    if (ride.trick.flips) { save.flipped = true; store(); }
+    if (cash > 5) {
+      if (clean) {
+        score.active = true; score.cash += cash; score.down = 0;
+        ride.speed = Math.max(ride.speed, Math.min(MAPS[save.map].top * 0.85, ride.speed + WHEELIE.boost * (1 + Math.abs(ride.trick.flips))));
+      } else save.cash += cash;
+      toast(`${name || 'Jump'}${clean ? ' to wheelie' : ''}  +$${cash}`, 'good');
+      if (name) chime(clean ? [523, 659, 784, 1047] : [523, 784]);
+      if (!clean) store();
+    }
+  }
 
   const done = stepScore(score, ride, STEP);
   if (done) {
@@ -388,6 +423,12 @@ function step() {
     store();
   }
 }
+// Where the rear tyre touches (or would): it swings round the centre of mass as the bike turns over.
+const reach = () => {
+  const ahead = PHYSICS.cgAhead - PHYSICS.riderShift * ride.body;
+  return (PHYSICS.cgAhead - ahead * Math.cos(ride.pitch) + PHYSICS.cgAbove * Math.sin(ride.pitch)) * UNITS;
+};
+const rearSpot = (y = 0) => { const at = d + reach() * Math.cos(heading), p = place(at), side = x + reach() * Math.sin(heading); return V(p.x + side * Math.cos(p.yaw), y + ground(at, side, under).h * UNITS, p.z - side * Math.sin(p.yaw)); };
 const axle = (y = 0) => { const p = place(d); return V(p.x + x * Math.cos(p.yaw), y, p.z - x * Math.sin(p.yaw)); };
 
 function drive(dt) {
@@ -402,8 +443,15 @@ function drive(dt) {
     const dx = Math.abs(x - car.x);
     // The bike covers d to d + wheelbase; cars are about 13.5 long and 5.6 wide.
     const along = Math.abs(ahead - WHEELBASE / 2);
-    if (dx < 3.3 && along < 9) { crash('Hit a car'); continue; }
-    if (!car.passed && dx < 8.5 && ahead < 0 && ahead > -20 && ride.speed > 30) {
+    const clear = ride.air && (ride.height - 1) * UNITS > (car.tall ? 5.6 : 4.6); // over the roof
+    if (dx < 3.3 && along < 9 && !clear) { crash('Hit a car'); continue; }
+    if (!car.passed && dx < 3.3 && along < 9) {
+      car.passed = true;
+      if (score.active) score.cash += WHEELIE.jumpCar; else save.cash += WHEELIE.jumpCar;
+      toast(`Over a car +$${WHEELIE.jumpCar}`, 'good');
+      chime([880, 1175]);
+    }
+    if (!car.passed && dx < 8.5 && ahead < 0 && ahead > -20 && ride.speed > 30 && !ride.air) {
       car.passed = true;
       if (score.active) {
         const bonus = WHEELIE.nearMiss * multiplier(score.time);
@@ -416,13 +464,9 @@ function drive(dt) {
 }
 
 // ---------------------------------------------------------------- drawing the bike and rider
-// Height of the rear axle's resting point on the frame, from the physics.
-const rearAxle = () => {
-  const ahead = PHYSICS.cgAhead - PHYSICS.riderShift * ride.body;
-  return (ride.height - ahead * Math.sin(ride.pitch) - PHYSICS.cgAbove * Math.cos(ride.pitch)) * UNITS;
-};
 const hip = V(0, 2.1, -1.35), tmp = new THREE.Matrix4(), tmp2 = new THREE.Matrix4();
-let crouch = 0.45, slide = 0, frontSpin = 0, frontRoll = 0, sink = 0;
+let crouch = 0.45, slide = 0, frontSpin = 0, frontRoll = 0, sink = 0, sway = 0, tilt = 0, pivot = 1.24;
+const toWorld = new THREE.Matrix4();
 function drawBike(dt) {
   const roll = ride.speed / WHEEL_RADIUS;
   // The rear overspins when it breaks loose and stops when locked; the front coasts in the air.
@@ -438,45 +482,72 @@ function drawBike(dt) {
   // Bent by past damage, and pushed up further by whatever the road demands right now.
   let fold = (1 - save.fender / 100) * 0.62 + wobble;
   const tail = V(0, 0, 0);
-  for (let i = 0; i < 24; i++, fold += 0.04) {
-    tail.copy(bike.fenderTip).applyAxisAngle(V(1, 0, 0), -fold).add(bike.fender.position).applyAxisAngle(V(1, 0, 0), ride.pitch);
+  for (let i = 0; i < 24 && !ride.air; i++, fold += 0.04) {
+    tail.copy(bike.fenderTip).applyAxisAngle(V(1, 0, 0), -fold).add(bike.fender.position).applyAxisAngle(V(1, 0, 0), ride.rel);
     if (tail.y > -WHEEL_RADIUS) break;
   }
   bike.fender.rotation.x = -fold;
 
   if (mode !== 'crash') {
     // Curves get a natural lean of their own; the first half circle turns left, as does the second.
-    const curve = place(d + ride.speed * 0.25).bend ? Math.min(0.6, Math.atan(ride.speed ** 2 / (RADIUS * PHYSICS.gravity * UNITS))) : 0;
+    const curve = !ride.air && place(d + ride.speed * 0.25).bend ? Math.min(0.6, Math.atan(ride.speed ** 2 / (RADIUS * PHYSICS.gravity * UNITS))) : 0;
     lean += (ride.lean - curve - lean) * Math.min(1, dt * 5);
+    // A hard landing sets it weaving, and it shakes itself straight.
+    sway += (-tilt * 90 - sway * 3.4) * dt;
+    tilt += sway * dt;
+    // Everything turns about the centre of mass; the lean, on the road, about the tyres.
+    const at = d + PHYSICS.cgAhead * UNITS, floor = ground(at, x, under).h, ahead = PHYSICS.cgAhead - PHYSICS.riderShift * ride.body;
+    pivot += ((ride.air ? 0.5 : ride.height - floor) - pivot) * Math.min(1, dt * 10);
+    const low = (ride.height - pivot) * UNITS;
     frame(d, x, 0, -heading, bike.root.matrix);
-    bike.root.matrix.multiply(tmp.makeRotationZ(-lean)).multiply(tmp2.makeTranslation(0, rearAxle(), 0)).multiply(tmp.makeRotationX(ride.pitch));
+    bike.root.matrix.multiply(tmp2.makeTranslation(0, low, -PHYSICS.cgAhead * UNITS)).multiply(tmp.makeRotationZ(-lean - tilt)).multiply(tmp2.makeTranslation(0, pivot * UNITS, 0))
+      .multiply(tmp.makeRotationY(-ride.turn - tilt * 0.5)).multiply(tmp.makeRotationX(ride.pitch)).multiply(tmp2.makeTranslation(0, -PHYSICS.cgAbove * UNITS, ahead * UNITS));
   }
   bike.root.updateMatrixWorld(true);
 
-  // Rider: sits back in a wheelie, tucks forward under power, flails in a crash.
-  const up = clamp(ride.pitch / BALANCE, 0, 1.3);
+  // Rider: sits back in a wheelie, tucks forward under power. That is only where he is trying
+  // to be: he is a ragdoll holding on to the bars, so bumps, landings and flips throw him about.
+  const up = clamp(ride.rel / BALANCE, 0, 1.3);
   sink += (clamp((ride.squat + ride.dive) * 1.1, -0.1, 0.4) - sink) * Math.min(1, dt * 14); // legs soak up bumps
   slide += (input.weight * 0.22 + up * 0.18 - slide) * Math.min(1, dt * 8);
   crouch += (0.5 - input.weight * 0.2 - up * 0.2 + ride.speed * 0.0016 - crouch) * Math.min(1, dt * 8);
   if (mode === 'crash') {
     rider.draw(doll.now);
-  } else {
+  } else if (dt > 0 || !doll) {
     hip.set(ride.lean * 0.25, 2.18 - sink + Math.sin(clock * 23) * 0.008 * Math.min(1, ride.speed / 30), -1.5 + slide);
     const grips = bike.grips.map(g => bike.root.worldToLocal(g.getWorldPosition(V(0, 0, 0))));
-    joints = rider.pose(hip, crouch, -ride.pitch * 0.85 + 0.05, grips, [V(0.56, 0.16, -1.55), V(-0.56, 0.16, -1.55)]);
+    const want = rider.pose(hip, crouch, grips, [V(0.56, 0.16, -1.55), V(-0.56, 0.16, -1.55)]);
+    for (const k in want) want[k].applyMatrix4(bike.root.matrixWorld);
+    doll ||= new Ragdoll(want);
+    const whirl = Math.abs(ride.pitchVel) + Math.abs(ride.turnVel), big = ride.air > 0.12 && ride.left > 0.35;
+    const slack = big ? clamp(0.45 + whirl * 0.06, 0, 0.95) : 0.12 + 0.12 * Math.min(1, up) + Math.min(0.2, ride.slip * 0.4);
+    loosen += (slack - loosen) * Math.min(1, dt * (slack > loosen ? 9 : 3.2));
+    doll.ride(dt, want, loosen, big && whirl > 2.6 ? 0 : 1);
+    // Keeps him on top of the bike, not in it.
+    toWorld.copy(bike.root.matrixWorld).invert();
+    for (const [k, least] of [['pelvis', 1.95], ['neck', 2.5], ['head', 2.8], ['kneeR', 0.6], ['kneeL', 0.6]]) {
+      const p = doll.now[k].clone().applyMatrix4(toWorld), knee = k[0] === 'k', s = k.endsWith('L') ? -1 : 1;
+      if (p.z < 1.2 && p.z > -4.6 && p.y > -0.6 && (knee ? p.x * s < 0.42 && p.y < 2.3 : p.y < least)) {
+        if (knee) p.x = 0.42 * s; else p.y = least;
+        doll.shift(k, p.applyMatrix4(bike.root.matrixWorld).sub(doll.now[k]));
+      }
+    }
+    rider.draw(doll.now, clamp(-ride.pitch * 0.85 + 0.05, -0.9, 0.3) * (1 - loosen));
   }
   if (ride.scraping && mode === 'ride' && ride.speed > 3) {
     emit(bike.fender.localToWorld(bike.fenderTip.clone()).setY(0.1), velocity().multiplyScalar(0.55), 3, 10);
   }
   const sliding = mode === 'ride' && ride.speed > 3 ? Math.max(ride.slip, ride.skid * 0.8) : 0;
-  if (sliding > 0.12) puff(axle(0), velocity().multiplyScalar(0.25), sliding * 60 * dt);
+  if (sliding > 0.12) puff(rearSpot(), velocity().multiplyScalar(0.25), sliding * 60 * dt);
   mark(sliding > 0.2);
   // Soft shadows: under the frame, fading as the front climbs, and under the rear tyre.
   underBike.visible = underWheel.visible = mode !== 'crash';
   if (underBike.visible) {
-    frame(d, x, 0.05, -heading, underWheel.matrix);
-    underBike.matrix.copy(underWheel.matrix).multiply(tmp.makeTranslation(0, 0, -WHEELBASE / 2 * Math.max(0.2, Math.cos(ride.pitch))));
-    underBike.material.opacity = 0.6 * (1 - 0.6 * Math.min(1, Math.max(0, ride.pitch)));
+    const at = d + reach(), spot = ground(at, x, under), high = clamp((ride.height - spot.h - 1.2) / 6, 0, 1);
+    frame(at, x, spot.h * UNITS + 0.06, -heading, underWheel.matrix).multiply(tmp.makeRotationX(Math.atan(spot.k)));
+    underBike.matrix.copy(underWheel.matrix).multiply(tmp.makeTranslation(0, 0, -WHEELBASE / 2 * Math.max(0.2, Math.cos(ride.rel))));
+    underBike.material.opacity = 0.6 * (1 - 0.6 * clamp(ride.rel, 0, 1)) * (1 - high);
+    underWheel.material.opacity = 0.9 * (1 - Math.min(1, high * 5));
   }
 }
 
@@ -486,7 +557,8 @@ const VIEWS = [
   { from: [3.4, 1.5, 8.5], to: [-0.4, 3.9, -3] },
   { from: [13.5, 2.8, -2.6], to: [0, 2.7, -1.8] },
 ];
-let view = 0, camHeading = 0, camX = x, camUp = 0, crashRise = 5;
+const SIDE = { from: [10.5, 1.2, 9.5], to: [0, 4.6, -2.2] }; // swings round to show off a big jump
+let view = 0, camHeading = 0, camX = x, camUp = 0, crashRise = 5, camLift = 0, cine = 0;
 const eye = V(0, 0, 0), aim = V(0, 0, 0);
 function placeCamera(dt) {
   const narrow = clamp(1.25 - camera.aspect, 0, 0.75);
@@ -499,19 +571,30 @@ function placeCamera(dt) {
   } else {
     camHeading += (heading * 0.55 - camHeading) * Math.min(1, dt * 5);
     camX += (x - camX) * Math.min(1, dt * 9);
-    camUp += (ride.pitch - camUp) * Math.min(1, dt * 3);
-    const v = VIEWS[view];
-    if (mode === 'ride') crashRise = v.from[1];
+    camUp += ((ride.air ? 0 : ride.rel) - camUp) * Math.min(1, dt * 3);
+    if (mode === 'ride') {
+      camLift += (Math.max(0, ride.height - 1.24 + (ride.air ? ride.rise / 9 : 0)) * UNITS - camLift) * Math.min(1, dt * 9);
+      cine += ((ride.air > 0.1 && ride.air + ride.left > 1.3 && ride.left > 0.45 && !calm && view < 2 ? 1 : 0) - cine) * Math.min(1, dt * 3.2);
+    } else cine *= Math.exp(-3 * dt);
+    const base = VIEWS[view], mix = (a, b) => a.map((n, i) => n + (b[i] - n) * cine), v = { from: mix(base.from, SIDE.from), to: mix(base.to, SIDE.to) };
+    if (mode === 'ride') crashRise = v.from[1] + camLift;
     frame(d, camX, 0, -camHeading, tmp);
     const pull = 1 + narrow * 0.25;
     eye.set(v.from[0] * pull, v.from[1] - (view ? 0 : camUp * 0.9), v.from[2] * pull).applyMatrix4(tmp);
     aim.set(...v.to).applyMatrix4(tmp);
+    if (mode === 'ride') {
+      const behind = ground(d - v.from[2] * pull, camX + v.from[0], under).h * UNITS;
+      eye.y = Math.max(eye.y + camLift * (1 - cine * 0.12), behind + 1.6);
+      aim.y += camLift * (1 + cine * 0.03);
+    }
     if (mode === 'crash') { // chase the tumbling rider
       const away = doll.now.pelvis.clone().sub(axle()).setY(0);
       eye.add(away);
       crashRise += (9.5 - crashRise) * Math.min(1, dt * 9); // high enough to clear a van
       eye.y = crashRise;
-      aim.copy(doll.now.pelvis).setY(2);
+      aim.copy(doll.now.pelvis);
+      aim.y = Math.max(2, aim.y);
+      eye.y = Math.max(eye.y, aim.y + 4);
     }
     camera.fov = 58 + narrow * 16 + (calm ? 0 : ride.speed * 0.13);
   }
@@ -542,9 +625,15 @@ const LESSONS = [
   { touch: 'Slide up to set it down and get paid', keys: 'Hold Shift to set it down and get paid', done: () => save.cash > 0 },
 ];
 function teach() {
-  if (save.learned || mode !== 'ride') return;
+  if (mode !== 'ride') return;
+  if (save.learned) { // then, until the first flip, a word before each ramp
+    const t = $('toast'), soon = !save.flipped && (ride.air ? ride.left > 0.9 : ramps.some(r => { const a = gap(d, r.d); return a > -r.kind.whole * 3 && a < 190 && Math.abs(x - r.x) < 9; }));
+    if (toastUp) return;
+    if (soon) { t.textContent = touching ? 'Ramp! Hold down to backflip, back to the middle to land it' : 'Ramp! Hold Space to backflip, let go to land it'; t.className = 'show coach'; } else if (t.className) t.className = '';
+    return;
+  }
   if (LESSONS[lesson].done()) {
-    if (++lesson === LESSONS.length) { save.learned = true; store(); fillTraffic(); setTimeout(() => toast('Watch for traffic', 'good'), 1800); return; }
+    if (++lesson === LESSONS.length) { save.learned = true; store(); fillTraffic(); setTimeout(() => toast('Now find a ramp, and watch for traffic', 'good'), 1800); return; }
   }
   if (toastUp) return;
   const t = $('toast'), text = LESSONS[lesson][touching ? 'touch' : 'keys'];
@@ -560,12 +649,15 @@ $('sweet').setAttribute('d', arc(sweet - 8, sweet + 8, 104));
 $('danger').setAttribute('d', arc(FENDER.scrapeAngle, PHYSICS.loopAngle, 104));
 function draw() {
   $('needle').setAttribute('transform', `rotate(${(-ride.pitch * 180 / Math.PI).toFixed(1)} 12 128)`);
+  $('needle').style.opacity = ride.pitch > -0.15 && ride.pitch < 1.95 ? 1 : 0; // off the dial when upside down
   $('speed').textContent = mph(ride.speed);
   $('cash').textContent = `$${save.cash.toLocaleString('en-US')}`;
   $('best').textContent = `Best ${save.best.toFixed(1)}s`;
   $('fender').textContent = save.fender ? `Fender ${save.fender}%` : 'No fender';
   $('fender').classList.toggle('low', save.fender < 40);
   $('run').classList.toggle('show', score.active);
+  const flips = Math.floor(Math.abs(ride.flip) / (Math.PI * 2) + 0.35), spins = Math.floor(Math.abs(ride.turned) / (Math.PI * 2) + 0.15), big = mode === 'ride' && ride.air > 0.35;
+  $('trick').textContent = big ? [`${ride.air.toFixed(1)}s air`, flips && `${flips > 1 ? flips + 'x ' : ''}${ride.flip < 0 ? 'Frontflip' : 'Backflip'}`, spins && spins * 360].filter(Boolean).join('  ') : '';
   if (score.active) {
     $('time').textContent = score.time.toFixed(2);
     $('earn').textContent = `+$${Math.floor(score.cash)}`;

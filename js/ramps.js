@@ -1,0 +1,34 @@
+// Ramp shapes and where they stand. No graphics in here, so tests/ can run it.
+// A ramp is an arc that starts flush with the road and steepens up to its lip.
+const rad = a => a * Math.PI / 180;
+const kind = (length, angle, flat = 0) => { // metres, degrees at the lip, metres of deck on top
+  const radius = length / Math.sin(rad(angle));
+  return { length, radius, flat, tall: radius * (1 - Math.cos(rad(angle))), whole: flat ? length * 2 + flat : length };
+};
+export const KINDS = { kicker: kind(9, 30), big: kind(13, 38), mega: kind(18, 47), table: kind(10, 27, 14) };
+export const RAMP_HALF = 4; // half width, units: fits between two lanes of traffic
+
+// Sets o.h (height), o.k (slope) and o.b (bend, radians per metre) u metres past the ramp's start.
+export function profile(k, u, o) {
+  o.h = o.k = o.b = 0;
+  if (u <= 0 || u >= k.whole) return o;
+  let s = 1;
+  if (u > k.length) {
+    if (u < k.length + k.flat) { o.h = k.tall; return o; }
+    u = k.whole - u; // the way down mirrors the way up
+    s = -1;
+  }
+  const c = Math.sqrt(k.radius * k.radius - u * u);
+  o.h = k.radius - c;
+  o.k = s * u / c;
+  o.b = 1 / c;
+  return o;
+}
+
+// Distance round the loop, sideways place, kind. Two straights with a bend after each.
+// Between-lane places only (0 and 14 either side), so traffic never drives through one.
+const plan = ['kicker 14', 'big 0', 'table 14', 'kicker 0', 'mega 14', 'kicker 14', 'big 14', 'table 0', 'kicker -14', 'big 14'];
+export const RAMPS = [];
+for (const [start, list] of [[1080, plan], [3260, ['kicker 14', 'kicker 0']], [4240, [...plan.slice(4), ...plan.slice(0, 4)]], [7220, ['kicker 0', 'kicker 14']]]) {
+  list.forEach((p, i) => { const [name, x] = p.split(' '); RAMPS.push({ d: start + i * (list.length > 2 ? 275 : 370), x: +x, name, kind: KINDS[name] }); });
+}
