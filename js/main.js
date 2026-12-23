@@ -563,7 +563,7 @@ const eye = V(0, 0, 0), aim = V(0, 0, 0);
 function placeCamera(dt) {
   const narrow = clamp(1.25 - camera.aspect, 0, 0.75);
   if (mode === 'menu') {
-    const a = calm ? 0.75 : 0.75 + Math.sin(clock * 0.16) * 0.35, r = 11 + narrow * 7;
+    const a = calm ? 2.3 : 2.3 + Math.sin(clock * 0.16) * 0.3, r = 10 + narrow * 7; // from the front, to see his face
     frame(d, x, 0, 0, tmp);
     eye.set(Math.sin(a) * r, 2.1, -2 + Math.cos(a) * r).applyMatrix4(tmp);
     aim.set(0, narrow ? 6.2 : 2.6, -2).applyMatrix4(tmp);

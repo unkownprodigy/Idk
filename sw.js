@@ -1,5 +1,5 @@
 // Newest version when online, last seen version when offline.
-const CACHE = 'wheelie-4';
+const CACHE = 'wheelie-5';
 const FILES = ['./', 'manifest.webmanifest', 'icons/icon-192.png', ...['main', 'config', 'physics', 'track', 'ramps', 'mesher', 'bike', 'world', 'audio', 'bodies'].map(f => `js/${f}.js`),
   ...['sky', 'asphalt', 'asphalt-n', 'grass', 'grass-n', 'green', 'bark', 'bark-n'].map(f => `assets/${f}.jpg`),
   'assets/rider.glb', ...['build/three.module.min.js', 'examples/jsm/loaders/GLTFLoader.js', 'examples/jsm/utils/BufferGeometryUtils.js'].map(f => `https://cdn.jsdelivr.net/npm/three@0.170.0/${f}`)];
