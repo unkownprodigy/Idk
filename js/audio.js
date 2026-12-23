@@ -1,0 +1,65 @@
+// All sound is synthesised, so there are no audio files.
+let ctx, master, motor, low, tone, motorGain, windGain, scrapeGain, noise, muted = false;
+
+export function startAudio() {
+  if (ctx) { ctx.resume(); return; }
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  if (!Audio) return;
+  ctx = new Audio();
+  master = ctx.createGain();
+  master.gain.value = muted ? 0 : 0.6;
+  master.connect(ctx.destination);
+  noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+
+  const gain = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
+  motorGain = gain(0);
+  tone = ctx.createBiquadFilter();
+  tone.type = 'lowpass';
+  tone.connect(motorGain).connect(master);
+  const wire = (type, v) => { const o = ctx.createOscillator(), g = gain(v); o.type = type; o.connect(g); g.connect(tone); o.start(); return o; };
+  motor = [wire('sawtooth', 0.16), wire('triangle', 0.4), wire('sine', 0.14)];
+  low = wire('square', 0.05);
+  const hiss = (type, f, q) => {
+    const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = gain(0);
+    s.buffer = noise; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q;
+    s.connect(b); b.connect(g); g.connect(master); s.start();
+    return g;
+  };
+  windGain = hiss('bandpass', 500, 0.5);
+  scrapeGain = hiss('bandpass', 2600, 1.6);
+}
+export function updateAudio(speed, throttle, scraping, riding) {
+  if (!ctx) return;
+  const t = ctx.currentTime, f = 70 + speed * 6.5;
+  const set = (p, v) => p.setTargetAtTime(v, t, 0.05);
+  [1, 2, 5.02].forEach((k, i) => set(motor[i].frequency, f * k));
+  set(low.frequency, 38 + speed * 0.9);
+  set(tone.frequency, 500 + throttle * 1800 + speed * 14);
+  set(motorGain.gain, riding ? 0.07 + throttle * 0.2 : 0);
+  set(windGain.gain, riding ? Math.min(0.3, (speed / 110) ** 2 * 0.35) : 0);
+  set(scrapeGain.gain, scraping ? 0.32 : 0);
+}
+export function thud(volume = 0.5, freq = 260, length = 0.35) {
+  if (!ctx) return;
+  const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime;
+  s.buffer = noise; b.type = 'lowpass'; b.frequency.value = freq;
+  g.gain.setValueAtTime(volume, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + length);
+  s.connect(b); b.connect(g); g.connect(master);
+  s.start(t, Math.random()); s.stop(t + length);
+}
+export function chime(notes) {
+  if (!ctx) return;
+  notes.forEach((f, i) => {
+    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * 0.08;
+    o.type = 'triangle'; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.18, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.32);
+  });
+}
+export function setMuted(m) { muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.6, ctx.currentTime, 0.02); }
+export function pauseAudio(p) { if (ctx) p ? ctx.suspend() : ctx.resume(); }

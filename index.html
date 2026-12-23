@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wheelie highway</title>
+<meta name="claude:search" content="A 3D dirt bike wheelie game played in the browser. Balance an electric motocross bike on its back wheel along a sunset highway, dodge traffic, earn cash per second, scrape and snap the rear fender, and buy power and paint in the garage. Works with keyboard, gamepad or touch. Similar to Roblox bike life and wheelie games.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:ital,wght@0,600;0,800;1,800;1,900&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#fff7ef;--plum:#2b141d;--hot:#ff4b2b;--good:#a8ec62;--soft:#e9cfc2}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#8a4a3c;color:var(--ink);font:600 17px/1.3 'Saira Condensed','Arial Narrow',sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+[hidden]{display:none!important}
+
+#title{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:18px;padding:24px max(6vw,20px);background:linear-gradient(90deg,#2b141dd9,#2b141d73 42%,#2b141d00 68%)}
+h1{margin:0;font-size:clamp(52px,10vw,112px);line-height:.86;font-weight:900;font-style:italic}
+#title p{margin:0;max-width:21em;font-size:20px;text-wrap:pretty}
+#start{background:var(--hot);color:#1c0a08;font-size:28px;font-weight:800;padding:12px 46px;min-height:60px;transform:skewX(-9deg)}
+#start:hover{background:#ff694c}#start:disabled{background:var(--soft)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:0;font-size:17px}
+dt{font-weight:800}dd{margin:0;color:var(--soft)}
+.riding #title{display:none}
+.hud{visibility:hidden}.riding .hud{visibility:visible}
+
+#wallet{position:fixed;left:16px;top:12px;line-height:1.05;text-shadow:0 1px 6px #2b141dcc}
+#cash{font-size:36px;font-weight:800}#best{font-size:18px}
+#tools{position:fixed;right:12px;top:12px;display:flex;gap:6px}
+#tools button{background:#2b141da6;padding:0 14px;min-height:44px}
+#tools button:hover{background:var(--plum)}
+#run{position:fixed;left:50%;top:64px;translate:-50% 0;text-align:center;opacity:0;transition:opacity .15s;text-shadow:0 2px 10px #2b141dd9;pointer-events:none}
+#run.show{opacity:1}
+#time{font-size:clamp(60px,12vw,96px);line-height:.9;font-weight:900;font-style:italic;font-variant-numeric:tabular-nums}
+#run p{margin:4px 0 0;font-size:26px;font-weight:800;display:flex;gap:14px;justify-content:center}
+#toast{position:fixed;left:50%;top:28%;translate:-50% 0;font-size:clamp(24px,5vw,36px);font-weight:800;font-style:italic;white-space:nowrap;opacity:0;transition:opacity .3s;text-shadow:0 2px 10px #2b141d;pointer-events:none}
+#toast.show{opacity:1;transition:none}#toast.good{color:var(--good)}#toast.hot{color:#ffb09f}
+
+#dial{position:fixed;right:20px;bottom:16px;width:176px;pointer-events:none}
+#dial svg{display:block;width:100%;overflow:visible}
+#dial path{fill:none;stroke-width:13}
+#track{stroke:#2b141db3}#sweet{stroke:var(--good)}#danger{stroke:var(--hot)}
+#dial div{position:absolute;left:18%;bottom:30px;font-weight:800;line-height:.85;text-shadow:0 1px 6px #2b141d}
+#speed{font-size:44px;font-variant-numeric:tabular-nums}
+#fender{display:block;text-align:center;text-shadow:0 1px 6px #2b141d}#fender.low{color:#ffb09f}
+
+#pads{display:none}
+.touch.riding #pads{display:block}
+#pads button{position:fixed;background:#2b141d8c;border:2px solid #fff7ef59;display:grid;place-items:center;font-size:18px;touch-action:none}
+#pads .on{background:#fff7ef59}
+#left,#right,#brake{bottom:22px;height:88px;width:72px}
+#left{left:14px}#right{left:94px}
+#pads #brake{bottom:122px;left:14px;width:152px;height:56px}
+#pads #gas{right:14px;bottom:22px;width:104px;height:188px;align-content:space-between;padding:8px;font-size:15px}
+#knob{width:76px;height:76px;border-radius:50%;background:var(--hot);color:#1c0a08;display:grid;place-items:center;font-size:22px;font-weight:800;pointer-events:none}
+.touch #dial{right:134px;bottom:20px;width:120px}
+.touch #speed{font-size:32px}.touch #dial div{bottom:24px}.touch #fender{font-size:14px}
+.touch .keys{display:none}body:not(.touch) .thumbs{display:none}
+@media(max-width:480px){.touch #dial{right:8px;bottom:224px;width:116px}#tools button{padding:0 10px;font-size:15px}#run{top:84px}}
+@media(max-aspect-ratio:1){#title{justify-content:flex-start;padding-top:9vh;background:linear-gradient(#2b141de6,#2b141dbf 50%,#2b141d00 74%)}}
+@media(max-height:480px){h1{font-size:52px}#title{gap:10px}#time{font-size:52px}#run{top:10px}#run p{font-size:20px;margin:0}#title p{font-size:17px}}
+
+#garage{position:fixed;inset:0 0 0 auto;width:min(420px,100%);background:var(--plum);padding:16px 20px 24px;overflow-y:auto;touch-action:pan-y}
+#garage header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h2{margin:0;font-size:36px;font-weight:900;font-style:italic}
+#money{font-size:28px;font-weight:800;margin-left:auto}
+h3{margin:18px 0 6px;font-size:18px;font-weight:600;color:var(--soft)}
+#garage section{display:grid;gap:4px}
+#garage section button{display:flex;align-items:center;gap:12px;min-height:46px;padding:0 14px;background:#44242f;text-align:left;font-size:19px}
+#garage section button:hover:enabled{background:#583140}
+#garage section button[aria-pressed=true]{background:var(--ink);color:var(--plum)}
+#garage section button:disabled{color:#b8929a;cursor:default}
+#garage b{flex:1;font-weight:800}
+#garage i{width:24px;height:24px;border-radius:50%;box-shadow:0 0 0 2px #0003}
+#close{background:var(--hot);color:#1c0a08;font-weight:800;padding:0 20px;min-height:44px}
+#fail{position:fixed;inset:auto 20px 20px;background:var(--plum);padding:14px 18px;font-size:18px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="3D view of the bike on the highway"></canvas>
+
+<main id="title">
+  <h1>Wheelie<br>highway</h1>
+  <p>Ride the Stark VARG on one wheel for as long as you can. Keep the needle in the green, stay out of traffic, and look after your rear fender.</p>
+  <button id="start" disabled>Loading</button>
+  <dl class="keys">
+    <dt>W / S</dt><dd>Gas / rear brake, which drops the front</dd>
+    <dt>Space</dt><dd>Lean back to lift the front</dd>
+    <dt>Shift</dt><dd>Lean forward</dd>
+    <dt>A / D</dt><dd>Steer</dd>
+    <dt>C, G, M</dt><dd>Camera, garage, sound</dd>
+  </dl>
+  <dl class="thumbs">
+    <dt>Gas</dt><dd>Hold, then slide down to lift the front</dd>
+    <dt>Brake</dt><dd>Tap when you tip too far back</dd>
+  </dl>
+</main>
+
+<div class="hud" id="wallet"><div id="cash"></div><div id="best"></div></div>
+<nav class="hud" id="tools"><button id="mute">Sound on</button><button id="cam">Camera</button><button id="shop">Garage</button></nav>
+<div class="hud" id="run"><div id="time"></div><p><span id="earn"></span><span id="times"></span></p></div>
+<div id="toast" role="status"></div>
+<div class="hud" id="dial">
+  <svg viewBox="0 0 130 134" aria-hidden="true"><path id="track"/><path id="sweet"/><path id="danger"/><line id="needle" x1="70" y1="128" x2="124" y2="128" stroke="#fff7ef" stroke-width="5"/></svg>
+  <div><span id="speed">0</span> mph</div>
+  <span id="fender"></span>
+</div>
+<div id="pads">
+  <button id="brake">Brake</button><button id="left">Left</button><button id="right">Right</button>
+  <button id="gas"><span>Lean fwd</span><span id="knob">Gas</span><span>Lean back</span></button>
+</div>
+
+<aside id="garage" hidden aria-label="Garage">
+  <header><h2>Garage</h2><span id="money"></span><button id="close">Ride</button></header>
+  <h3>Power map</h3><section id="maps"></section>
+  <h3>Plastics</h3><section id="colors"></section>
+  <h3>Bike and road</h3>
+  <section><button id="repair"><b>New rear fender</b><span></span></button><button id="traffic"><b>Traffic</b><span></span></button></section>
+</aside>
+
+<script>
+addEventListener('error',e=>{if(window.game||document.getElementById('fail'))return;const p=document.createElement('p');p.id='fail';p.textContent="The game couldn't start. It needs WebGL and a connection to load its 3D library. Try reloading, or another browser.";document.body.append(p)},true)
+</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
