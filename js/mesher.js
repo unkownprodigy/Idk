@@ -55,3 +55,28 @@ export function panel(points, thick, x = 0, bevel = 0.03) {
   const g = new THREE.ExtrudeGeometry(s, { depth: thick, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 4 });
   return g.translate(0, 0, -thick / 2).rotateY(-Math.PI / 2).translate(x, 0, 0);
 }
+// Skin over a list of closed rings, each the same number of [x, y, z] points.
+export function loft(rings) {
+  const n = rings[0].length, pos = rings.flat(2), uv = [], idx = [];
+  rings.forEach((ring, i) => ring.forEach((p, k) => {
+    uv.push(k / n * 4, i / 2);
+    if (i < rings.length - 1) { const a = i * n + k, b = i * n + (k + 1) % n; idx.push(a, b, a + n, b, b + n, a + n); }
+  }));
+  for (const i of [0, rings.length - 1]) {
+    const c = pos.length / 3, ring = rings[i];
+    pos.push(...[0, 1, 2].map(j => ring.reduce((q, p) => q + p[j], 0) / n));
+    uv.push(0, 0);
+    for (let k = 0; k < n; k++) { const a = i * n + k, b = i * n + (k + 1) % n; i ? idx.push(a, b, c) : idx.push(b, a, c); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // Rings may have been given either way round: make sure the skin faces outwards.
+  const p = g.attributes.position, m = g.attributes.normal, box = new THREE.Box3().setFromBufferAttribute(p).getCenter(V(0, 0, 0));
+  let out = 0;
+  for (let i = 0; i < p.count; i++) out += (p.getX(i) - box.x) * m.getX(i) + (p.getY(i) - box.y) * m.getY(i) + (p.getZ(i) - box.z) * m.getZ(i);
+  if (out < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]]; g.setIndex(idx); g.computeVertexNormals(); }
+  return g;
+}

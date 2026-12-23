@@ -1,5 +1,5 @@
 // All sound is synthesised, so there are no audio files.
-let ctx, master, motor, low, tone, motorGain, windGain, scrapeGain, noise, muted = false;
+let ctx, master, motor, low, tone, motorGain, windGain, scrapeGain, skidGain, noise, muted = false;
 
 export function startAudio() {
   if (ctx) { ctx.resume(); return; }
@@ -29,8 +29,9 @@ export function startAudio() {
   };
   windGain = hiss('bandpass', 500, 0.5);
   scrapeGain = hiss('bandpass', 2600, 1.6);
+  skidGain = hiss('bandpass', 950, 5);
 }
-export function updateAudio(speed, throttle, scraping, riding) {
+export function updateAudio(speed, throttle, scraping, riding, sliding = 0) {
   if (!ctx) return;
   const t = ctx.currentTime, f = 70 + speed * 6.5;
   const set = (p, v) => p.setTargetAtTime(v, t, 0.05);
@@ -40,6 +41,7 @@ export function updateAudio(speed, throttle, scraping, riding) {
   set(motorGain.gain, riding ? 0.07 + throttle * 0.2 : 0);
   set(windGain.gain, riding ? Math.min(0.3, (speed / 110) ** 2 * 0.35) : 0);
   set(scrapeGain.gain, scraping ? 0.32 : 0);
+  set(skidGain.gain, riding && speed > 3 ? Math.min(0.9, sliding) : 0);
 }
 export function thud(volume = 0.5, freq = 260, length = 0.35) {
   if (!ctx) return;

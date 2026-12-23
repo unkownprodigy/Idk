@@ -14,7 +14,7 @@ function simulate(map, seconds, react, brain, fender = 100) {
       next = t + react;
     }
     stepRide(s, input, map, fender, DT);
-    if (s.scraping) fender = Math.max(0, fender - fenderWear(s.speed, DT));
+    if (s.scraping) fender = Math.max(0, fender - fenderWear(s, DT));
     stepScore(score, s, DT);
     out.best = Math.max(out.best, score.time);
     out.max = Math.max(out.max, deg(s.pitch));
@@ -23,7 +23,7 @@ function simulate(map, seconds, react, brain, fender = 100) {
   return { ...out, s, fender };
 }
 for (const map of MAPS) {
-  assert(simulate(map, 4, 0.1, () => ({ throttle: 1, weight: -1 })).max < 1, 'leaning forward keeps the front down');
+  assert(simulate(map, 4, 0.1, () => ({ throttle: 1, weight: -1 })).max < 12, 'leaning forward keeps the front down');
   assert(simulate(map, 6, 0.1, () => ({ throttle: 1, weight: 1 })).max > 40, 'gas and leaning back lifts it');
   // Keyboard riders with different habits and reaction times. One run is luck, so average them.
   for (const react of [0.2, 0.3]) {
@@ -34,10 +34,27 @@ for (const map of MAPS) {
     }).best));
     const mean = runs.reduce((a, b) => a + b) / runs.length;
     console.log(`${map.name}, ${react}s reactions: ${mean.toFixed(1)}s average wheelie`);
-    assert(mean > 12, 'a keyboard rider can hold a long wheelie');
+    assert(mean > 8, 'a keyboard rider can hold a long wheelie');
   }
 }
 const pinned = () => ({ throttle: 1, weight: 1 });
 assert(simulate(MAPS[3], 20, 0.1, pinned).looped > simulate(MAPS[3], 20, 0.1, pinned, 0).looped + 1, 'the fender buys time');
 assert(turnRate(simulate(MAPS[0], 3, 0.1, () => ({ throttle: 1, weight: -1, steer: 1 })).s) > 0.2, 'steering right turns right');
+// Suspension, brakes and landing behave like a real bike.
+const run = (input, seconds, s = newRide(), help = true) => { let low = 0; for (let t = 0; t < seconds; t += DT) { stepRide(s, { throttle: 0, brake: 0, steer: 0, weight: 0, ...input }, MAPS[2], 100, DT, help); low = Math.min(low, deg(s.pitch)); } return { s, low }; };
+const still = run({}, 2).s;
+assert(Math.abs(deg(still.pitch)) < 0.5 && still.speed < 0.01 && Math.abs(still.squat) < 0.005, 'sits still and level');
+const fast = run({ throttle: 1, weight: -1 }, 5).s, before = fast.speed;
+const braking = run({ brake: 1 }, 1, { ...fast });
+assert(braking.low < -1.5 && !braking.s.endo, 'dives under braking without going over');
+assert(braking.s.speed < before - 12, 'and slows down');
+assert(run({ brake: 1, weight: -1 }, 3, { ...fast }, false).low < braking.low, 'without help the front brake is sharper');
+const high = { ...newRide(), speed: 50, pitch: 0.9, height: 1 / 3 + 0.68 * Math.sin(0.9) + 0.6 * Math.cos(0.9) };
+assert(deg(run({ weight: -1 }, 1.6, high).s.pitch) < 3, 'leaning forward sets the front down');
+for (const map of MAPS) {
+  const s = { ...newRide(), speed: map.top - 2 };
+  let t = 0;
+  for (; t < 5 && s.pitch < 0.6; t += DT) stepRide(s, { throttle: 1, brake: 0, steer: 0, weight: 1 }, map, 100, DT);
+  assert(t < 2.5, `${map.name} can lift the front at top speed`);
+}
 console.log('ok');

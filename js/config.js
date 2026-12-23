@@ -1,24 +1,35 @@
 // Everything you are likely to tune. 3 units = 1 metre, speeds are units/second.
-export const PHYSICS = {
-  gravity: 29.4,
-  cgDistance: 3, // rear contact patch to centre of mass (bike + rider)
-  cgAngle: 36, // degrees above horizontal; the balance point is 90 minus this
-  inertia: 12,
-  leanTorque: 3.2, // rider shifting weight forward / back
-  damping: 1.8,
-  assistDamping: 6, // extra damping near the balance point. 0 = hardcore
-  assistRange: 28,
+export const UNITS = 3; // game units per metre
+export const PHYSICS = { // SI units: metres, kilograms, newtons, seconds
+  gravity: 9.81,
+  mass: 190, // 115 kg bike, 75 kg rider
+  inertia: 44, // pitching inertia about the centre of mass, kg m2
+  wheelbase: 4.4 / 3,
+  wheelRadius: 1 / 3,
+  cgAhead: 0.68, // centre of mass ahead of the rear axle
+  cgAbove: 0.6, // and above it
+  riderShift: 0.11, // how far leaning moves the combined centre of mass
+  spring: 9500, // each end, N/m
+  damper: 1150, // N s/m
+  bump: 60000, // stiffer once the travel runs out
+  travel: 0.27,
+  grip: 1.15, // knobbly tyre on warm asphalt
+  drag: 0.36, // half air density x drag area
+  rolling: 45,
+  brakeRear: 1500, // N at the tyre
+  brakeFront: 1200,
+  regen: 110, // motor drag with the throttle shut
+  maxLean: 40, // degrees
   loopAngle: 102, // past this you have looped out
-  brakeRear: 26,
-  brakeBoth: 44,
-  coast: 2.5,
-  maxLean: 38,
+  // The rider's reflexes: resisting torque (N m) and an educated throttle hand.
+  help: { damping: 20, range: 30, base: 1.4, torque: 1300, lift: 0.6, climb: 0.9, cruise: 0.2, hold: 0.75, limit: 950, tuck: 0.7, burst: 1.35, release: 0.6 },
 };
 export const FENDER = {
-  scrapeAngle: 84, // the tail touches the road here
-  bendAngle: 6, // a fully bent fender touches this much later
-  support: 220, // how hard the tail props the bike up
-  damping: 20, // and how much it cushions the slam
+  scrapeAngle: 84, // for the dial; the real contact is worked out from the tail's position
+  tail: [-0.385, 0.664], // tip of the tail from the rear axle, metres
+  stiffness: 42000,
+  damper: 900,
+  friction: 0.35,
   damagePerSecond: 16,
   cost: 150,
 };
@@ -26,11 +37,12 @@ export const WHEELIE = {
   minAngle: 12, minSpeed: 8, grace: 0.2, minDuration: 0.6,
   cashPerSecond: 12, multiplierEvery: 5, maxMultiplier: 8, scrapeBonus: 1.5, nearMiss: 25,
 };
+// force: peak thrust at the tyre in newtons. power: watts. top: geared top speed.
 export const MAPS = [
-  { name: '10 hp, learner', accel: 25, top: 62, cost: 0 },
-  { name: '35 hp, trail', accel: 30, top: 76, cost: 750 },
-  { name: '60 hp, race', accel: 36, top: 92, cost: 3000 },
-  { name: '80 hp, alpha', accel: 43, top: 112, cost: 9000 },
+  { name: '20 hp, learner', force: 1750, power: 15000, top: 62, cost: 0 },
+  { name: '35 hp, trail', force: 2100, power: 26000, top: 78, cost: 750 },
+  { name: '60 hp, race', force: 2600, power: 45000, top: 96, cost: 3000 },
+  { name: '80 hp, alpha', force: 3100, power: 60000, top: 116, cost: 9000 },
 ];
 export const COLORS = [
   { name: 'White', hex: '#eceae6', cost: 0 },

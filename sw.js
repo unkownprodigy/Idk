@@ -1,12 +1,13 @@
 // Newest version when online, last seen version when offline.
-const CACHE = 'wheelie-1';
-const FILES = ['./', 'manifest.webmanifest', 'icons/icon-192.png', ...['main', 'config', 'physics', 'track', 'mesher', 'bike', 'world', 'audio'].map(f => `js/${f}.js`),
+const CACHE = 'wheelie-2';
+const FILES = ['./', 'manifest.webmanifest', 'icons/icon-192.png', ...['main', 'config', 'physics', 'track', 'mesher', 'bike', 'world', 'audio', 'bodies'].map(f => `js/${f}.js`),
+  ...['sky', 'asphalt', 'asphalt-n', 'grass', 'grass-n', 'green', 'bark', 'bark-n'].map(f => `assets/${f}.jpg`),
   'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js'];
 self.addEventListener('install', e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(cache => Promise.allSettled(FILES.map(f => cache.add(f)))));
 });
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('wheelie-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   e.respondWith((async () => {

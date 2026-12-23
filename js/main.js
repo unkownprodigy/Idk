@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { MAPS, COLORS, FENDER, WHEELIE, PHYSICS, WHEELBASE, WHEEL_RADIUS, mph } from './config.js';
+import { MAPS, COLORS, FENDER, WHEELIE, PHYSICS, WHEELBASE, WHEEL_RADIUS, UNITS, mph } from './config.js';
 import { newRide, stepRide, turnRate, newScore, stepScore, multiplier, fenderWear, BALANCE } from './physics.js';
 import { TOTAL, RADIUS, EDGE, wrap, gap, place, frame } from './track.js';
 import { buildBike, buildRider } from './bike.js';
-import { buildWorld, buildCar } from './world.js';
+import { buildWorld, buildCar, groundShadow } from './world.js';
+import { Rigid, Ragdoll, JOINTS } from './bodies.js';
 import { startAudio, updateAudio, thud, chime, setMuted, pauseAudio } from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -15,7 +16,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway';
-const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, muted: false, learned: false };
+const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, muted: false, help: true, learned: false };
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || {}); } catch {}
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
@@ -24,15 +25,18 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, p
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1;
+renderer.toneMappingExposure = 0.95;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 2600);
-const world = buildWorld(renderer, scene, PHONE);
+const world = await buildWorld(renderer, scene, PHONE).catch(e => { $('start').textContent = 'Could not load. Check your connection and reload'; throw e; });
 const bike = buildBike(), rider = buildRider();
 bike.root.matrixAutoUpdate = false;
 bike.root.add(rider.group);
 scene.add(bike.root);
 bike.paint.color.set(COLORS[save.color].hex);
+const underBike = groundShadow(2.4, 8, 0.6), underWheel = groundShadow(1.1, 2.6, 0.9);
+underBike.matrixAutoUpdate = underWheel.matrixAutoUpdate = false;
+scene.add(underBike, underWheel);
 
 let ratio = Math.min(devicePixelRatio, PHONE ? 1.6 : 2);
 function resize() {
@@ -50,7 +54,7 @@ let mode = 'menu'; // menu, ride, crash
 let paused = false;
 let ride = newRide(), score = newScore();
 const START = 700;
-let d = START, x = 7, heading = 0, spin = 0, lean = 0, dip = 0, shake = 0, clock = 0, wear = 0;
+let d = START, x = 7, heading = 0, spin = 0, lean = 0, shake = 0, clock = 0, wear = 0;
 const input = { throttle: 0, brake: 0, steer: 0, weight: 0 };
 
 // ---------------------------------------------------------------- traffic
@@ -77,10 +81,18 @@ const fillTraffic = () => cars.forEach((c, i) => sendCar(c, 220 + i * 90));
 fillTraffic();
 
 // ---------------------------------------------------------------- sparks and debris
+function glowDot() {
+  const c = document.createElement('canvas'), g = c.getContext('2d'), f = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  c.width = c.height = 32;
+  for (const [t, a] of [[0, 1], [0.3, 0.8], [1, 0]]) f.addColorStop(t, `rgba(255,255,255,${a})`);
+  g.fillStyle = f;
+  g.fillRect(0, 0, 32, 32);
+  return new THREE.CanvasTexture(c);
+}
 const SPARKS = 160;
 const sparkPos = new Float32Array(SPARKS * 3).fill(-99), sparkVel = Array.from({ length: SPARKS }, () => V(0, 0, 0)), sparkLife = new Float32Array(SPARKS);
 const sparkGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
-const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: '#ffb45a', size: 0.22, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: '#ff9a3c', map: glowDot(), size: 0.3, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
 sparks.frustumCulled = false;
 scene.add(sparks);
 let nextSpark = 0;
@@ -105,31 +117,65 @@ function moveSparks(dt) {
   sparkGeo.attributes.position.needsUpdate = true;
 }
 
-// Loose things that tumble along the road: the snapped fender, the bike, the rider.
-const loose = new Set();
-// points: extremities in local space, so the body rests on whichever is lowest.
-function launch(object, velocity, turning, points = [V(0, 0, 0)]) {
-  const body = { object, velocity, turning, points };
-  loose.add(body);
-  return body;
+// Tyre smoke and dust: soft puffs that grow, drift and fade.
+const PUFFS = 70, puffs = Array.from({ length: PUFFS }, () => ({ p: V(0, -99, 0), v: V(0, 0, 0), age: 9, life: 1 }));
+const puffGeo = new THREE.BufferGeometry();
+for (const [k, n] of [['position', 3], ['look', 2]]) puffGeo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(PUFFS * n), n));
+const smoke = new THREE.Points(puffGeo, new THREE.ShaderMaterial({
+  uniforms: { high: { value: 800 } }, transparent: true, depthWrite: false,
+  vertexShader: 'attribute vec2 look;uniform float high;varying float a;void main(){a=look.y;vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=min(look.x*high*projectionMatrix[1][1]*.5/-m.z,400.);}',
+  fragmentShader: 'varying float a;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(.62,.58,.52,a*pow(max(0.,1.-r),1.6));\n#include <colorspace_fragment>\n}',
+}));
+smoke.frustumCulled = false;
+scene.add(smoke);
+let nextPuff = 0, puffDebt = 0;
+function puff(at, velocity, amount) {
+  for (puffDebt += amount; puffDebt >= 1; puffDebt--) {
+    const o = puffs[nextPuff = (nextPuff + 1) % PUFFS];
+    o.p.copy(at).add(V((Math.random() - 0.5) * 0.6, 0.2, (Math.random() - 0.5) * 0.6));
+    o.v.copy(velocity).add(V((Math.random() - 0.5) * 5, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 5));
+    o.age = 0;
+    o.life = 0.7 + Math.random() * 0.7;
+  }
 }
-const spinQ = new THREE.Quaternion(), corner = V(0, 0, 0);
+function movePuffs(dt) {
+  puffs.forEach((o, i) => {
+    o.age += dt;
+    o.v.multiplyScalar(Math.exp(-2.4 * dt));
+    o.p.addScaledVector(o.v, dt);
+    const t = o.age / o.life;
+    puffGeo.attributes.position.setXYZ(i, o.p.x, t < 1 ? o.p.y : -99, o.p.z);
+    puffGeo.attributes.look.setXY(i, 0.9 + t * 4.5, t < 1 ? 0.3 * (1 - t) : 0);
+  });
+  puffGeo.attributes.position.needsUpdate = puffGeo.attributes.look.needsUpdate = true;
+  smoke.material.uniforms.high.value = renderer.domElement.height;
+}
+// Black marks left by a sliding rear tyre.
+const MARKS = 260;
+const marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.34, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0c0b0b', transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), MARKS);
+marks.frustumCulled = false;
+for (let i = 0; i < MARKS; i++) marks.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, -99, 0));
+scene.add(marks);
+let nextMark = 0, lastMark = null;
+function mark(on) {
+  const p = axle(0.03);
+  if (!on) { lastMark = null; return; }
+  if (!lastMark) { lastMark = p; return; }
+  const run = p.clone().sub(lastMark), l = run.length();
+  if (l < 0.8) return;
+  if (l < 12) {
+    marks.setMatrixAt(nextMark = (nextMark + 1) % MARKS, new THREE.Matrix4().compose(lastMark.lerp(p, 0.5), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.atan2(run.x, run.z)), V(1, 1, l * 1.03)));
+    marks.instanceMatrix.needsUpdate = true;
+  }
+  lastMark = p;
+}
+
+// Everything moving under crash physics.
+const loose = new Set();
 function tumble(dt) {
   for (const b of loose) {
-    b.velocity.y -= 32 * dt;
-    b.object.position.addScaledVector(b.velocity, dt);
-    const w = b.turning.length();
-    if (w > 0.01) b.object.quaternion.premultiply(spinQ.setFromAxisAngle(b.turning.clone().divideScalar(w), w * dt));
-    let height = 0.15;
-    for (const p of b.points) height = Math.max(height, 0.15 - corner.copy(p).applyQuaternion(b.object.quaternion).y);
-    if (b.object.position.y < height) {
-      b.object.position.y = height;
-      if (b.velocity.y < -6) thud(0.25, 300, 0.2);
-      b.velocity.y = Math.max(0, -b.velocity.y * 0.3);
-      const slide = Math.exp(-2.2 * dt);
-      b.velocity.x *= slide; b.velocity.z *= slide;
-      b.turning.multiplyScalar(Math.exp(-3.5 * dt));
-    }
+    b.step(dt);
+    if (b.hit > 7) { thud(Math.min(0.6, b.hit / 60), 240, 0.22); if (b.object === bikeHolder) emit(bikeHolder.position.clone().setY(0.2), b.velocity.clone().multiplyScalar(0.7), 12, 14); }
   }
 }
 
@@ -141,7 +187,8 @@ function snapFender() {
   f.matrixWorld.decompose(looseFender.position, looseFender.quaternion, looseFender.scale);
   scene.add(looseFender);
   f.visible = false;
-  const old = launch(looseFender, velocity().multiplyScalar(0.55).add(V(0, 11, 0)), V(7, 3, 5));
+  const tail = bike.fenderTip, old = new Rigid(looseFender, [V(0, 0, 0), tail, V(0.2, tail.y / 2, tail.z / 2), V(-0.2, tail.y / 2, tail.z / 2)], velocity().multiplyScalar(0.7).add(V(0, 9, 0)), V(7, 3, 5), 0.5, 0.4, 0.4);
+  loose.add(old);
   setTimeout(() => { loose.delete(old); scene.remove(old.object); }, 7000);
   thud(0.6, 900, 0.25);
   buzz(80);
@@ -155,47 +202,50 @@ const velocity = () => {
 };
 
 // ---------------------------------------------------------------- crash and recovery
-let crashTimer = 0, bikeBody, riderBody;
-const bikeHolder = new THREE.Group(), riderHolder = new THREE.Group();
-scene.add(bikeHolder, riderHolder);
+let crashTimer = 0, bikeBody, doll, joints;
+const bikeHolder = new THREE.Group();
+scene.add(bikeHolder);
+const MIDDLE = V(0, 0.95, -2.1); // the bike's own centre of mass
+const EXTREMES = [[0, -1, 0], [0, -0.7, 0.7], [0, -1, -4.4], [0, -0.7, -5.1], [0, 0, -5.4], [0, 0, 1], [1.15, 2.75, -2.85], [-1.15, 2.75, -2.85], [0.55, 0.1, -1.55], [-0.55, 0.1, -1.55], [0, 2, 1], [0, 2.1, -0.4], [0, 2.6, -3.3], [0.4, 1.6, -2.4], [-0.4, 1.6, -2.4], [0.2, 1.8, -4.9], [-0.2, 1.8, -4.9]].map(p => V(...p).sub(MIDDLE));
 function crash(message) {
   if (mode !== 'ride') return;
   mode = 'crash';
-  crashTimer = 2.3;
+  crashTimer = 3;
   const lost = Math.floor(score.cash);
   toast(lost ? `${message}. Lost $${lost}` : message, 'hot');
   score = newScore();
-  const v = velocity(), side = V(1, 0, 0).applyAxisAngle(V(0, 1, 0), place(d).yaw);
+  const v = velocity(), side = V(1, 0, 0).applyAxisAngle(V(0, 1, 0), place(d).yaw - heading), car = message === 'Hit a car', wall = message === 'Into the barrier';
+  // Both bodies start with exactly the motion the ride had; the crash does the rest.
+  const turning = side.clone().multiplyScalar(ride.pitchVel), riderV = v.clone().setY(ride.rise * UNITS), bikeV = riderV.clone(), centre = bike.root.localToWorld(MIDDLE.clone());
+  for (const k of JOINTS) rider.group.localToWorld(joints[k]);
+  if (car) { bikeV.multiplyScalar(-0.15).y += 6; turning.addScaledVector(side, -5).y += 3; riderV.multiplyScalar(0.8).y += 17; }
+  if (wall) { const out = side.clone().multiplyScalar(Math.sign(x)); bikeV.addScaledVector(out, -1.35 * bikeV.dot(out)); turning.addScaledVector(v.clone().normalize(), Math.sign(x) * 5); riderV.y += 8; }
+  if (ride.endo) riderV.y += 4;
+  // No crash is perfectly straight.
+  turning.addScaledVector(v.lengthSq() ? v.clone().normalize() : V(0, 0, -1), (Math.random() < 0.5 ? 1 : -1) * (1.2 + Math.random() * 1.6)).y += (Math.random() - 0.5) * 2;
+  bikeHolder.position.copy(centre);
+  bikeHolder.quaternion.setFromRotationMatrix(bike.root.matrixWorld);
+  bikeHolder.updateMatrixWorld(true);
   bike.root.matrixAutoUpdate = true;
   bike.root.matrix.decompose(bike.root.position, bike.root.quaternion, bike.root.scale);
-  bike.root.updateMatrixWorld(true);
-  // Tumble about the middle of each body, not the rear axle.
-  for (const [holder, part, centre] of [[riderHolder, rider.group, V(0, 2.1, -1.35)], [bikeHolder, bike.root, V(0, 0.9, -2.1)]]) {
-    holder.position.copy(bike.root.localToWorld(centre));
-    holder.quaternion.copy(bike.root.quaternion);
-    holder.updateMatrixWorld(true);
-    holder.attach(part);
-  }
-  const hit = message !== 'Looped out', car = message === 'Hit a car';
-  bikeBody = launch(bikeHolder, v.clone().multiplyScalar(car ? -0.12 : hit ? 0.35 : 0.75).add(V(0, 9, 0)), side.clone().multiplyScalar(hit ? -2 : 3).add(V(0, 2, 0)),
-    [V(0, -1.9, 2.1), V(0, -1.9, -2.3), V(1, 1.8, -0.7), V(-1, 1.8, -0.7), V(0, 0.6, 4), V(0, 0, -3.3)]);
-  riderBody = launch(riderHolder, v.clone().multiplyScalar(hit ? 0.6 : 0.65).add(V(0, car ? 21 : 9, 0)), side.multiplyScalar(hit ? -5 : 4),
-    [V(0, 2.4, -0.6), V(1.2, 1.4, -0.8), V(-1.2, 1.4, -0.8), V(0.7, -1.9, -0.5), V(-0.7, -1.9, -0.5), V(0, 0.8, 0.5), V(0, -0.4, 0.4)]);
-  emit(bikeHolder.position, v.clone().multiplyScalar(0.4), 60, 22);
+  bikeHolder.attach(bike.root);
+  bikeBody = new Rigid(bikeHolder, EXTREMES, bikeV, turning.clone(), 1.45, 0.6);
+  scene.add(rider.group); // the ragdoll works in world space
+  doll = new Ragdoll(joints, p => turning.clone().multiplyScalar(0.8).cross(p.clone().sub(centre)).add(riderV));
+  loose.add(bikeBody).add(doll);
+  emit(centre, v.clone().multiplyScalar(0.4), 60, 22);
   shake = 1;
   buzz([90, 40, 140]);
   thud(0.9, 220, 0.6);
 }
 function recover() {
   loose.delete(bikeBody);
-  loose.delete(riderBody);
+  loose.delete(doll);
   bike.root.matrixAutoUpdate = false;
   scene.add(bike.root);
   bike.root.add(rider.group);
-  rider.group.position.set(0, 0, 0);
-  rider.group.quaternion.identity();
   ride = newRide();
-  heading = lean = dip = 0;
+  heading = lean = 0;
   x = 7;
   for (const c of cars) if (Math.abs(gap(d, c.d)) < 130) sendCar(c, 300);
   mode = 'ride';
@@ -300,7 +350,7 @@ function readInput(dt) {
 // ---------------------------------------------------------------- one fixed step of riding
 const STEP = 1 / 120;
 function step() {
-  stepRide(ride, input, MAPS[save.map], save.fender, STEP);
+  stepRide(ride, input, MAPS[save.map], save.fender, STEP, save.help);
   heading += turnRate(ride) * STEP;
   heading -= heading * (1 - Math.min(1, Math.abs(input.steer))) * 2.2 * STEP; // straightens up when you let go
   heading = clamp(heading, -0.6, 0.6);
@@ -316,7 +366,7 @@ function step() {
   }
 
   if (ride.scraping && ride.speed > 3) {
-    wear += fenderWear(ride.speed, STEP);
+    wear += fenderWear(ride, STEP);
     if (wear >= 1) {
       save.fender = Math.max(0, save.fender - 1);
       wear -= 1;
@@ -324,8 +374,9 @@ function step() {
       if (!save.fender) { snapFender(); store(); }
     }
   }
-  if (ride.landing > 0.5) { dip = Math.min(0.3, ride.landing * 0.14); shake = Math.max(shake, ride.landing * 0.12); thud(Math.min(0.5, ride.landing * 0.2), 180, 0.22); buzz(25); }
+  if (ride.landing > 0.5) { shake = Math.max(shake, ride.landing * 0.12); thud(Math.min(0.5, ride.landing * 0.2), 180, 0.22); buzz(25); }
   if (ride.looped) return crash('Looped out');
+  if (ride.endo) return crash('Over the bars');
 
   const done = stepScore(score, ride, STEP);
   if (done) {
@@ -365,12 +416,24 @@ function drive(dt) {
 }
 
 // ---------------------------------------------------------------- drawing the bike and rider
+// Height of the rear axle's resting point on the frame, from the physics.
+const rearAxle = () => {
+  const ahead = PHYSICS.cgAhead - PHYSICS.riderShift * ride.body;
+  return (ride.height - ahead * Math.sin(ride.pitch) - PHYSICS.cgAbove * Math.cos(ride.pitch)) * UNITS;
+};
 const hip = V(0, 2.1, -1.35), tmp = new THREE.Matrix4(), tmp2 = new THREE.Matrix4();
-let crouch = 0.45, slide = 0;
+let crouch = 0.45, slide = 0, frontSpin = 0, frontRoll = 0, sink = 0;
 function drawBike(dt) {
-  spin -= ride.speed / WHEEL_RADIUS * dt;
-  bike.rear.rotation.x = bike.front.rotation.x = spin;
-  bike.turn.rotation.y = -ride.lean * 0.4;
+  const roll = ride.speed / WHEEL_RADIUS;
+  // The rear overspins when it breaks loose and stops when locked; the front coasts in the air.
+  spin -= roll * (1 + ride.slip * 0.8) * (1 - ride.skid) * dt;
+  frontRoll += (roll - frontRoll) * (ride.front ? 1 : Math.min(1, dt * 0.25));
+  frontSpin -= frontRoll * dt;
+  bike.rear.rotation.x = spin;
+  bike.front.rotation.x = frontSpin;
+  // Steers into the lean, less the faster it goes.
+  bike.turn.rotation.y = -ride.lean * 0.5 / (1 + ride.speed / 40);
+  bike.suspend(ride.squat * UNITS, ride.dive * UNITS);
   const wobble = ride.scraping && mode === 'ride' ? 0.07 + Math.sin(clock * 70) * 0.04 : 0;
   // Bent by past damage, and pushed up further by whatever the road demands right now.
   let fold = (1 - save.fender / 100) * 0.62 + wobble;
@@ -383,29 +446,37 @@ function drawBike(dt) {
 
   if (mode !== 'crash') {
     // Curves get a natural lean of their own; the first half circle turns left, as does the second.
-    const curve = place(d + ride.speed * 0.25).bend ? Math.min(0.36, ride.speed ** 2 / (RADIUS * 75)) : 0;
+    const curve = place(d + ride.speed * 0.25).bend ? Math.min(0.6, Math.atan(ride.speed ** 2 / (RADIUS * PHYSICS.gravity * UNITS))) : 0;
     lean += (ride.lean - curve - lean) * Math.min(1, dt * 5);
-    dip += -dip * Math.min(1, dt * 9);
     frame(d, x, 0, -heading, bike.root.matrix);
-    bike.root.matrix.multiply(tmp.makeRotationZ(-lean)).multiply(tmp2.makeTranslation(0, WHEEL_RADIUS - dip * 0.4, 0)).multiply(tmp.makeRotationX(ride.pitch));
+    bike.root.matrix.multiply(tmp.makeRotationZ(-lean)).multiply(tmp2.makeTranslation(0, rearAxle(), 0)).multiply(tmp.makeRotationX(ride.pitch));
   }
   bike.root.updateMatrixWorld(true);
 
   // Rider: sits back in a wheelie, tucks forward under power, flails in a crash.
   const up = clamp(ride.pitch / BALANCE, 0, 1.3);
+  sink += (clamp((ride.squat + ride.dive) * 1.1, -0.1, 0.4) - sink) * Math.min(1, dt * 14); // legs soak up bumps
   slide += (input.weight * 0.22 + up * 0.18 - slide) * Math.min(1, dt * 8);
   crouch += (0.5 - input.weight * 0.2 - up * 0.2 + ride.speed * 0.0016 - crouch) * Math.min(1, dt * 8);
   if (mode === 'crash') {
-    const f = k => Math.sin(clock * 9 + k * 1.7);
-    rider.pose(V(0, 2.1, -1.35), 0.2 + f(0) * 0.25, 0.2 * f(1),
-      [V(1.2, 3.4 + f(2) * 0.7, -2.2), V(-1.3, 3.6 + f(3) * 0.7, -1.9)], [V(0.8, 0.3 + f(4) * 0.5, -2.2), V(-0.7, 0.3 + f(5) * 0.5, -1.4)]);
+    rider.draw(doll.now);
   } else {
-    hip.set(ride.lean * 0.25, 2.18 + dip * 0.6 + Math.sin(clock * 23) * 0.008 * Math.min(1, ride.speed / 30), -1.5 + slide);
+    hip.set(ride.lean * 0.25, 2.18 - sink + Math.sin(clock * 23) * 0.008 * Math.min(1, ride.speed / 30), -1.5 + slide);
     const grips = bike.grips.map(g => bike.root.worldToLocal(g.getWorldPosition(V(0, 0, 0))));
-    rider.pose(hip, crouch, -ride.pitch * 0.85 + 0.05, grips, [V(0.56, 0.16, -1.55), V(-0.56, 0.16, -1.55)]);
+    joints = rider.pose(hip, crouch, -ride.pitch * 0.85 + 0.05, grips, [V(0.56, 0.16, -1.55), V(-0.56, 0.16, -1.55)]);
   }
   if (ride.scraping && mode === 'ride' && ride.speed > 3) {
     emit(bike.fender.localToWorld(bike.fenderTip.clone()).setY(0.1), velocity().multiplyScalar(0.55), 3, 10);
+  }
+  const sliding = mode === 'ride' && ride.speed > 3 ? Math.max(ride.slip, ride.skid * 0.8) : 0;
+  if (sliding > 0.12) puff(axle(0), velocity().multiplyScalar(0.25), sliding * 60 * dt);
+  mark(sliding > 0.2);
+  // Soft shadows: under the frame, fading as the front climbs, and under the rear tyre.
+  underBike.visible = underWheel.visible = mode !== 'crash';
+  if (underBike.visible) {
+    frame(d, x, 0.05, -heading, underWheel.matrix);
+    underBike.matrix.copy(underWheel.matrix).multiply(tmp.makeTranslation(0, 0, -WHEELBASE / 2 * Math.max(0.2, Math.cos(ride.pitch))));
+    underBike.material.opacity = 0.6 * (1 - 0.6 * Math.min(1, Math.max(0, ride.pitch)));
   }
 }
 
@@ -436,11 +507,11 @@ function placeCamera(dt) {
     eye.set(v.from[0] * pull, v.from[1] - (view ? 0 : camUp * 0.9), v.from[2] * pull).applyMatrix4(tmp);
     aim.set(...v.to).applyMatrix4(tmp);
     if (mode === 'crash') { // chase the tumbling rider
-      const away = riderHolder.position.clone().sub(axle()).setY(0);
+      const away = doll.now.pelvis.clone().sub(axle()).setY(0);
       eye.add(away);
       crashRise += (9.5 - crashRise) * Math.min(1, dt * 9); // high enough to clear a van
       eye.y = crashRise;
-      aim.copy(riderHolder.position).setY(2);
+      aim.copy(doll.now.pelvis).setY(2);
     }
     camera.fov = 58 + narrow * 16 + (calm ? 0 : ride.speed * 0.13);
   }
@@ -512,6 +583,8 @@ function drawGarage() {
   $('repair').lastElementChild.textContent = save.fender >= 100 ? 'Like new' : `$${FENDER.cost}`;
   $('traffic').lastElementChild.textContent = save.traffic ? 'On' : 'Off';
   $('traffic').setAttribute('aria-pressed', save.traffic);
+  $('help').lastElementChild.textContent = save.help ? 'On' : 'Off';
+  $('help').setAttribute('aria-pressed', save.help);
   $('mute').lastElementChild.textContent = save.muted ? 'Off' : 'On';
   $('mute').setAttribute('aria-pressed', !save.muted);
   draw();
@@ -523,6 +596,7 @@ $('garage').addEventListener('click', e => {
   if (b.id === 'close') return garage(false);
   if (b.id === 'repair') { save.cash -= FENDER.cost; save.fender = 100; bike.fender.visible = true; chime([392, 523]); }
   else if (b.id === 'mute') mute();
+  else if (b.id === 'help') save.help = !save.help;
   else if (b.id === 'traffic') { save.traffic = !save.traffic; if (save.traffic) fillTraffic(); }
   else if (b.dataset.kind) {
     const i = +b.dataset.i, map = b.dataset.kind === 'map', owned = map ? save.maps : save.colors, item = (map ? MAPS : COLORS)[i];
@@ -575,9 +649,10 @@ function tick(dt) {
   tumble(dt);
   drawBike(dt);
   moveSparks(dt);
+  movePuffs(dt);
   placeCamera(dt);
-  world.follow(mode === 'crash' ? riderHolder.position : axle());
-  updateAudio(ride.speed, input.throttle, ride.scraping && mode === 'ride', mode === 'ride');
+  world.follow(mode === 'crash' ? doll.now.pelvis : axle());
+  updateAudio(ride.speed, input.throttle, ride.scraping && mode === 'ride', mode === 'ride', Math.max(ride.slip, ride.skid));
   draw();
   teach();
 }

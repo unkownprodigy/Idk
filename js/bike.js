@@ -1,7 +1,7 @@
 // The electric motocross bike and its rider, built in code.
 // Bike space: origin at the rear axle, forward is -z, right is +x.
 import * as THREE from 'three';
-import { Mesher, at, box, tube, panel } from './mesher.js';
+import { Mesher, at, box, tube, panel, loft } from './mesher.js';
 import { WHEELBASE } from './config.js';
 
 const BLACK = '#17181a', METAL = '#a9adb2', GOLD = '#94701a';
@@ -93,8 +93,7 @@ export function buildBike() {
   };
   const root = new THREE.Group();
   const part = (mesher, parent = root) => { const g = mesher.group(materials); parent.add(g); return g; };
-  const rear = part(wheel(1, 0.44, true));
-  const b = new Mesher();
+  const b = new Mesher(), arm = new Mesher(); // arm: everything that moves with the swingarm
   // Tube through photo points at a sideways offset
   const pipe = (m, x, points, r, color, set = 'metal') => {
     const p = outline(points);
@@ -138,9 +137,9 @@ export function buildBike() {
       b.add('metal', tube([0.29 * s, y, z], [0.33 * s, y, z], 0.018, 0.018, 6), '#6d7073');
     }
     // Swingarm, axle block and frame plate
-    b.add('metal', panel(outline('318,950 345,925 540,860 640,828 765,816 795,850 780,882 690,897 540,932 390,978 322,988'), 0.09, 0.3 * s, 0.03), '#b4b7ba');
-    b.add('metal', panel(outline('630,878 645,855 690,850 682,880'), 0.02, 0.365 * s, 0.008), '#85888b');
-    b.add('metal', tube([0.3 * s, 0, 0], [0.4 * s, 0, 0], 0.055, 0.045, 10), '#d5d7d9');
+    arm.add('metal', panel(outline('318,950 345,925 540,860 640,828 765,816 795,850 780,882 690,897 540,932 390,978 322,988'), 0.09, 0.3 * s, 0.03), '#b4b7ba');
+    arm.add('metal', panel(outline('630,878 645,855 690,850 682,880'), 0.02, 0.365 * s, 0.008), '#85888b');
+    arm.add('metal', tube([0.3 * s, 0, 0], [0.4 * s, 0, 0], 0.055, 0.045, 10), '#d5d7d9');
     b.add('metal', panel(outline('744,715 790,712 806,742 806,838 836,893 800,910 768,862 770,745'), 0.05, 0.3 * s, 0.02), '#b4b7ba');
     pipe(b, 0.31 * s, '1140,512 1050,640 985,745 955,768', 0.068, BLACK, 'plastic');
     pipe(b, 0.2 * s, '855,505 812,585 796,660 790,715', 0.05, BLACK, 'plastic');
@@ -163,11 +162,17 @@ export function buildBike() {
     b.add('metal', new THREE.TorusGeometry(0.115, 0.024, 6, 16).rotateX(Math.PI / 2), '#1b1c1e', at(0, y, z, -0.17));
   }
   // Chain, on the left
-  pipe(b, -0.2, '345,848 600,803 790,770', 0.026, GOLD);
-  pipe(b, -0.2, '365,1066 640,935 800,850', 0.026, GOLD);
+  pipe(arm, -0.2, '345,848 600,803 790,770', 0.026, GOLD);
+  pipe(arm, -0.2, '365,1066 640,935 800,850', 0.026, GOLD);
   // Rear caliper
-  b.add('metal', box(0.1, 0.16, 0.24), '#6d7073', at(0.24, 0.24, -0.22, 0.4));
+  arm.add('metal', box(0.1, 0.16, 0.24), '#6d7073', at(0.24, 0.24, -0.22, 0.4));
   part(b);
+  const [pz, py] = px(792, 838), swing = new THREE.Group(), carried = new THREE.Group();
+  swing.position.set(0, py, pz);
+  carried.position.set(0, -py, -pz);
+  root.add(swing.add(carried));
+  part(arm, carried);
+  const rear = part(wheel(1, 0.44, true), carried);
 
   // Rear mudguard on its own hinge, so it can bend and snap. Drawn slightly longer than
   // the photo so that it meets the road at the angle the physics expects.
@@ -185,15 +190,15 @@ export function buildBike() {
   steer.rotation.x = RAKE;
   steer.add(turn);
   root.add(steer);
-  const s = new Mesher(), S = (x, y) => steerSpace(px(x, y));
-  const fork = (x, a, c, r, color, r2 = r) => { const p = S(...a), q = S(...c); s.add('metal', tube([x, p[1], p[0]], [x, q[1], q[0]], r, r2, 16), color); };
+  const s = new Mesher(), low = new Mesher(), S = (x, y) => steerSpace(px(x, y));
+  const fork = (x, a, c, r, color, r2 = r, m = s) => { const p = S(...a), q = S(...c); m.add('metal', tube([x, p[1], p[0]], [x, q[1], q[0]], r, r2, 16), color); };
   for (const k of [1, -1]) {
     const x = 0.29 * k;
     fork(x, [1236, 232], [1452, 685], 0.092, GOLD);
     fork(x, [1440, 660], [1454, 690], 0.108, GOLD);
-    fork(x, [1452, 685], [1600, 945], 0.058, '#d5d7d9');
-    s.add('metal', box(0.13, 0.26, 0.22), '#3a3c40', at(x, -FORK + 0.02, 0.03));
-    s.add('paint', panel(steerOutline('1487,655 1500,682 1545,765 1592,860 1622,935 1575,952 1548,895 1508,785 1480,705'), 0.05, x + 0.075 * k, 0.02), '#fff');
+    fork(x, [1330, 445], [1600, 945], 0.058, '#d5d7d9', 0.058, low);
+    low.add('metal', box(0.13, 0.26, 0.22), '#3a3c40', at(x, -FORK + 0.02, 0.03));
+    low.add('paint', panel(steerOutline('1487,655 1500,682 1545,765 1592,860 1622,935 1575,952 1548,895 1508,785 1480,705'), 0.05, x + 0.075 * k, 0.02), '#fff');
     // Bars, grips, levers
     const p = (px1, py1) => S(px1, py1), rise = p(1236, 212), knee = p(1220, 178), inner = p(1212, 172), end = p(1160, 156);
     s.add('metal', tube([0.12 * k, rise[1], rise[0]], [0.4 * k, knee[1], knee[0]], 0.045), '#26282b');
@@ -213,47 +218,104 @@ export function buildBike() {
   s.add('plastic', box(0.26, 0.34, 0.05), BLACK, at(0, screen[1] - 0.02, screen[0] - 0.02, -0.75)).add('glow', box(0.21, 0.28, 0.01), '#7fd3ee', at(0, screen[1], screen[0] + 0.002, -0.75));
   s.add('paint', panel(steerOutline('1272,195 1292,216 1398,348 1400,366 1348,372 1322,318 1284,235'), 0.42, 0, 0.05), '#fff');
   s.add('paint', guard([[1350, 380, 436, 0.13], [1400, 367, 432, 0.18], [1500, 375, 426, 0.235], [1600, 382, 424, 0.24], [1680, 405, 430, 0.2], [1740, 434, 447, 0.13], [1785, 461, 464, 0.03]], steerSpace), '#fff');
-  s.add('metal', box(0.1, 0.24, 0.16), '#8a6a4a', at(0.24, -FORK + 0.12, 0.27));
+  low.add('metal', box(0.1, 0.24, 0.16), '#8a6a4a', at(0.24, -FORK + 0.12, 0.27));
   part(s, turn);
-  const front = part(wheel(1.03, 0.34, false), turn);
+  const slider = new THREE.Group();
+  turn.add(slider);
+  part(low, slider);
+  const front = part(wheel(1.03, 0.34, false), slider);
   front.position.y = -FORK;
 
   const hold = S(1184, 163);
   const grips = [1, -1].map(k => { const o = new THREE.Object3D(); o.position.set(1.0 * k, hold[1], hold[0]); turn.add(o); return o; });
-  return { root, rear, front, turn, fender, fenderTip, grips, paint: materials.paint };
+  // How far each wheel has moved up from its resting place, in units.
+  const reach = Math.hypot(pz, py);
+  const suspend = (squat, dive) => {
+    swing.rotation.x = Math.asin(Math.max(-0.35, Math.min(0.35, squat / reach)));
+    slider.position.y = Math.max(-0.3, Math.min(0.62, dive / Math.cos(RAKE)));
+  };
+  return { root, rear, front, turn, suspend, fender, fenderTip, grips, paint: materials.paint };
+}
+
+// Fine weave and soft creases for the riding gear.
+function clothBump() {
+  const n = 256, c = document.createElement('canvas'), h = new Float32Array(n * n);
+  c.width = c.height = n;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = x / n * Math.PI * 2, w = y / n * Math.PI * 2;
+    const crease = Math.sin(w * 5 + Math.sin(u * 2) * 1.6 + Math.sin(w * 2 + u) * 1.2);
+    h[y * n + x] = Math.max(0, crease) ** 3 * 2.4 + Math.sin(u * 3 + Math.sin(w * 3) * 1.5) * 0.7 + ((x + y) % 4 < 2 ? 0.12 : 0);
+  }
+  const g = c.getContext('2d'), img = g.createImageData(n, n), at = (x, y) => h[(y + n) % n * n + (x + n) % n];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) img.data.set([128 + (at(x - 1, y) - at(x + 1, y)) * 150, 128 + (at(x, y - 1) - at(x, y + 1)) * 150, 235, 255], (y * n + x) * 4);
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
 }
 
 export function buildRider() {
-  const group = new THREE.Group();
-  const cloth = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
-  const jersey = cloth('#24262c'), pants = cloth('#1b1c20'), glove = cloth('#c81f27'), boot = cloth('#dedbd4');
-  const shell = new THREE.MeshPhysicalMaterial({ color: '#f1efea', roughness: 0.25, clearcoat: 1 });
+  const group = new THREE.Group(), bump = clothBump();
+  const cloth = (c, rough = 0.88) => new THREE.MeshStandardMaterial({ color: c, roughness: rough, normalMap: bump, normalScale: new THREE.Vector2(0.55, 0.55) });
+  const jersey = cloth('#24262c'), pants = cloth('#1c1d22', 0.75), glove = cloth('#a81a21'), boot = new THREE.MeshStandardMaterial({ color: '#dedbd4', roughness: 0.42 });
+  const trim = new THREE.MeshStandardMaterial({ color: '#c3c6c8', roughness: 0.6 }), black = new THREE.MeshStandardMaterial({ color: '#131416', roughness: 0.5 });
+  const shell = new THREE.MeshPhysicalMaterial({ color: '#f1efea', roughness: 0.22, clearcoat: 1 });
   const add = (g, m, parent = group) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; parent.add(o); return o; };
-  const limb = (r1, r2, m) => {
-    const g = new THREE.CylinderGeometry(r2, r1, 1, 12);
-    const mesh = add(g, m);
-    const ball = add(new THREE.SphereGeometry(r1 * 1.02, 12, 10), m);
+  // Oval rings up the y axis: [y, half width, half depth, forward offset]
+  const oval = (list, sides = 18, square = 2.4) => loft(list.map(([y, w, d, z = 0]) => Array.from({ length: sides }, (_, i) => {
+    const a = i / sides * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), p = 2 / square;
+    return [Math.sign(c) * Math.abs(c) ** p * w, y, Math.sign(s) * Math.abs(s) ** p * d + z];
+  })));
+  // Limb from a to b, one unit long, thickness given along its length.
+  const limb = (radii, m) => {
+    const mesh = add(oval(radii.map((r, i) => [i / (radii.length - 1) - 0.5, r, r]), 14, 2), m), n = radii.length - 1;
+    const balls = [radii[0], radii[n]].map(r => add(new THREE.SphereGeometry(r * 1.01, 14, 10), m));
     return (a, b) => {
       mesh.position.lerpVectors(a, b, 0.5);
       mesh.scale.y = a.distanceTo(b);
       mesh.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize());
-      ball.position.copy(a);
+      balls[0].position.copy(a);
+      balls[1].position.copy(b);
     };
   };
-  const arms = [1, -1].map(() => ({ upper: limb(0.21, 0.15, jersey), lower: limb(0.16, 0.12, jersey), hand: add(new THREE.SphereGeometry(0.16, 10, 8).scale(1.25, 0.9, 1), glove) }));
-  const legs = [1, -1].map(() => ({ upper: limb(0.3, 0.21, pants), lower: limb(0.22, 0.17, boot), foot: add(box(0.26, 0.22, 0.8), boot) }));
+  const basis = new THREE.Matrix4();
+  // Turns an object so its up and right follow the given directions.
+  const face = (o, up, right) => {
+    const y = up.clone().normalize(), z = right.clone().cross(y).normalize(), x = y.clone().cross(z);
+    o.quaternion.setFromRotationMatrix(basis.makeBasis(x, y, z));
+  };
+  const arms = ['R', 'L'].map(side => {
+    const hand = new THREE.Group();
+    group.add(hand);
+    add(oval([[-0.19, 0.1, 0.1], [-0.05, 0.13, 0.15], [0.09, 0.13, 0.15], [0.17, 0.08, 0.11]], 12).rotateZ(Math.PI / 2), glove, hand);
+    for (let i = 0; i < 4; i++) add(new THREE.CapsuleGeometry(0.04, 0.12, 3, 8).rotateX(0.4), glove, hand).position.set(-0.12 + i * 0.08, -0.03, -0.13);
+    return { side, upper: limb([0.23, 0.22, 0.2, 0.17], jersey), lower: limb([0.17, 0.185, 0.155, 0.12], jersey), hand };
+  });
+  const legs = ['R', 'L'].map(side => {
+    const foot = new THREE.Group(), guard = new THREE.Group();
+    group.add(foot, guard);
+    add(panel([[0.34, -0.2], [0.36, 0.02], [0.2, 0.28], [-0.12, 0.26], [-0.34, 0.08], [-0.62, 0.0], [-0.68, -0.1], [-0.62, -0.2]], 0.2, 0, 0.05), boot, foot);
+    add(panel([[0.36, -0.27], [0.36, -0.19], [-0.66, -0.19], [-0.7, -0.24], [-0.6, -0.27]], 0.24, 0, 0.02), black, foot);
+    add(oval([[-0.3, 0.13, 0.05], [-0.1, 0.2, 0.11], [0.14, 0.2, 0.11], [0.3, 0.12, 0.05]], 12), trim, guard);
+    return { side, upper: limb([0.33, 0.32, 0.27, 0.23], pants), lower: limb([0.23, 0.225, 0.22, 0.17], boot), foot, guard };
+  });
   const torso = new THREE.Group();
   group.add(torso);
-  add(new THREE.CapsuleGeometry(0.4, 0.72, 6, 16).scale(1.08, 1, 0.78).translate(0, 0.78, 0), jersey, torso);
-  add(new THREE.SphereGeometry(0.42, 14, 10).scale(0.98, 0.8, 0.85).translate(0, 0.08, 0), pants, torso);
-  add(new THREE.CapsuleGeometry(0.2, 0.7, 4, 10).rotateZ(Math.PI / 2).scale(1, 1, 0.95).translate(0, 1.3, 0), jersey, torso);
-  add(box(0.5, 0.18, 0.02), glove, torso).position.set(0, 1.05, 0.325);
+  add(oval([[-0.02, 0.4, 0.3], [0.2, 0.41, 0.31], [0.5, 0.4, 0.31, 0.02], [0.85, 0.47, 0.35, 0.03], [1.15, 0.52, 0.35, 0.02], [1.35, 0.46, 0.29], [1.48, 0.28, 0.22], [1.6, 0.18, 0.17]], 22), jersey, torso);
+  add(oval([[-0.32, 0.25, 0.22], [-0.2, 0.38, 0.32], [0.04, 0.43, 0.34], [0.22, 0.42, 0.32]], 20), pants, torso);
+  add(new THREE.TorusGeometry(0.4, 0.035, 6, 24).rotateX(Math.PI / 2).scale(1.06, 1, 0.82).translate(0, 0.2, 0), black, torso);
+  add(box(0.5, 0.16, 0.02), glove, torso).position.set(0, 1.08, 0.375);
+  add(oval([[0, 0.17, 0.16], [0.35, 0.16, 0.15]], 12).translate(0, 1.5, 0), black, torso);
   const helmet = new THREE.Group();
   group.add(helmet);
-  add(new THREE.SphereGeometry(0.42, 22, 16).scale(0.92, 1, 1.08), shell, helmet);
-  add(panel([[-0.1, -0.12], [-0.62, -0.2], [-0.66, -0.34], [-0.45, -0.44], [0.02, -0.4]], 0.44, 0, 0.05), shell, helmet);
-  add(panel([[0.0, 0.33], [-0.72, 0.42], [-0.74, 0.37], [-0.36, 0.2]], 0.5, 0, 0.03), glove, helmet);
-  add(new THREE.SphereGeometry(0.4, 16, 10).scale(0.86, 0.42, 0.5).translate(0, 0.04, -0.3), new THREE.MeshStandardMaterial({ color: '#2b1a10', roughness: 0.08, metalness: 0.9 }), helmet);
+  add(new THREE.SphereGeometry(0.43, 32, 22).scale(0.9, 1, 1.1), shell, helmet);
+  add(panel([[-0.1, -0.14], [-0.6, -0.2], [-0.7, -0.3], [-0.62, -0.42], [-0.3, -0.46], [0.05, -0.4]], 0.4, 0, 0.07), shell, helmet);
+  add(box(0.2, 0.09, 0.06), black, helmet).position.set(0, -0.31, -0.74);
+  for (const s of [1, -1]) add(box(0.02, 0.07, 0.24), black, helmet).position.set(s * 0.275, -0.3, -0.5);
+  add(panel([[0.05, 0.36], [-0.4, 0.45], [-0.86, 0.43], [-0.88, 0.39], [-0.4, 0.27]], 0.44, 0, 0.03), glove, helmet);
+  add(new THREE.SphereGeometry(0.4, 24, 14).scale(0.87, 0.46, 0.5).translate(0, 0.04, -0.3), black, helmet);
+  add(new THREE.SphereGeometry(0.4, 24, 14).scale(0.78, 0.36, 0.5).translate(0, 0.04, -0.325), new THREE.MeshPhysicalMaterial({ color: '#3a1c0c', roughness: 0.04, metalness: 0.85, clearcoat: 1 }), helmet);
+  add(new THREE.TorusGeometry(0.43, 0.035, 6, 36).rotateX(Math.PI / 2).scale(0.905, 1.6, 1.1).translate(0, 0.05, 0), black, helmet);
 
   // Joint position for a two-bone limb, bending towards pole.
   const joint = (a, b, l1, l2, pole) => {
@@ -263,28 +325,49 @@ export function buildRider() {
     const side = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
     return a.clone().addScaledVector(dir, x).addScaledVector(side, h);
   };
+  // j: a position for every joint. look: extra helmet pitch.
+  function draw(j, look = 0) {
+    const right = j.shoulderR.clone().sub(j.shoulderL), up = j.neck.clone().sub(j.pelvis);
+    torso.position.copy(j.pelvis);
+    face(torso, up, right);
+    helmet.position.copy(j.head);
+    face(helmet, j.head.clone().sub(j.neck), right);
+    helmet.rotateX(look);
+    for (const arm of arms) {
+      const [s, e, h] = ['shoulder', 'elbow', 'hand'].map(k => j[k + arm.side]);
+      arm.upper(s, e);
+      arm.lower(e, h);
+      arm.hand.position.copy(h);
+      face(arm.hand, e.clone().sub(h).add(V(0, 0.01, 0)).cross(right).cross(e.clone().sub(h)).negate(), right);
+    }
+    const across = j.hipR.clone().sub(j.hipL);
+    for (const leg of legs) {
+      const [h, k, a] = ['hip', 'knee', 'ankle'].map(n => j[n + leg.side]), shin = k.clone().sub(a), thigh = h.clone().sub(k);
+      leg.upper(h, k);
+      leg.lower(k, a);
+      const front = shin.clone().normalize().sub(thigh.normalize()).normalize(); // points out of the kneecap
+      leg.guard.position.copy(k).addScaledVector(front, -0.13);
+      face(leg.guard, shin, across);
+      leg.foot.position.copy(a);
+      face(leg.foot, shin.normalize().lerp(up.clone().normalize(), 0.35), across);
+    }
+  }
   // hip: seat position, bend: torso forward lean, look: helmet pitch, hands/feet: targets
   function pose(hip, bend, look, hands, feet) {
-    torso.position.copy(hip);
-    torso.rotation.x = -bend;
-    const along = V(0, Math.cos(bend), -Math.sin(bend));
-    const neck = hip.clone().addScaledVector(along, 1.95);
-    helmet.position.copy(neck).add(V(0, 0, -0.08));
-    helmet.rotation.x = look;
-    arms.forEach((arm, i) => {
-      const s = i ? -1 : 1, shoulder = hip.clone().addScaledVector(along, 1.3).add(V(0.44 * s, 0, 0));
-      const elbow = joint(shoulder, hands[i], 0.98, 0.95, V(s * 1.2, 0.1, 0.5));
-      arm.upper(shoulder, elbow);
-      arm.lower(elbow, hands[i]);
-      arm.hand.position.copy(hands[i]);
+    const along = V(0, Math.cos(bend), -Math.sin(bend)), j = { pelvis: hip.clone() };
+    j.neck = hip.clone().addScaledVector(along, 1.62);
+    j.head = j.neck.clone().add(V(0, 0.36, -0.08));
+    ['R', 'L'].forEach((side, i) => {
+      const s = i ? -1 : 1;
+      j['shoulder' + side] = hip.clone().addScaledVector(along, 1.3).add(V(0.46 * s, 0, 0));
+      j['hand' + side] = hands[i].clone();
+      j['elbow' + side] = joint(j['shoulder' + side], hands[i], 0.98, 0.95, V(s * 1.2, 0.1, 0.5));
+      j['hip' + side] = hip.clone().add(V(0.22 * s, 0, 0));
+      j['ankle' + side] = feet[i].clone().add(V(0, 0.3, 0.12));
+      j['knee' + side] = joint(j['hip' + side], j['ankle' + side], 1.3, 1.25, V(s * 0.45, 0.35, -1));
     });
-    legs.forEach((leg, i) => {
-      const s = i ? -1 : 1, top = hip.clone().add(V(0.22 * s, 0, 0)), ankle = feet[i].clone().add(V(0, 0.22, 0.12));
-      const knee = joint(top, ankle, 1.3, 1.3, V(s * 0.45, 0.35, -1));
-      leg.upper(top, knee);
-      leg.lower(knee, ankle);
-      leg.foot.position.copy(feet[i]).add(V(0, 0.08, -0.12));
-    });
+    draw(j, look);
+    return j;
   }
-  return { group, pose };
+  return { group, pose, draw };
 }
