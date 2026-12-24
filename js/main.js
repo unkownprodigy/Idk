@@ -62,6 +62,18 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
+// Phones take the graphics chip away when memory runs short. Usually they give it straight back;
+// if not, start over. Progress is already saved.
+let lost = false;
+$('view').addEventListener('webglcontextlost', () => {
+  lost = true;
+  if (!window.game) return loading.fail();
+  game.halt();
+  const wait = () => { if (lost) document.hidden ? setTimeout(wait, 1000) : loading.restart(); };
+  setTimeout(wait, 2500);
+});
+$('view').addEventListener('webglcontextrestored', () => { lost = false; if (window.game) resize(); });
+
 // ---------------------------------------------------------------- game state
 let mode = 'menu'; // menu, ride, crash
 let paused = false;
@@ -1019,7 +1031,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   const real = (now - last) / 1000;
   last = now;
-  if (document.hidden) return;
+  if (document.hidden || lost) return;
   if (paused) { if (showroom) { clock += Math.min(real, 0.05); placeCamera(0); renderer.render(scene, camera); } return; }
   pace += (1 - pace) * Math.min(1, real * 1.6);
   tick(Math.min(real, 0.05) * (mode === 'crash' ? pace : 1));

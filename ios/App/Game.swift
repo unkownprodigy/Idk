@@ -55,6 +55,7 @@ final class Game: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigati
         guard let body = message.body as? [String: Any] else { return }
         if let save = body["save"] as? String { UserDefaults.standard.set(save, forKey: Game.saveKey) }
         if let awake = body["awake"] as? Bool { UIApplication.shared.isIdleTimerDisabled = awake }
+        if body["reload"] != nil { load() }
         if let pattern = body["buzz"] as? [NSNumber] { buzz(pattern.map(\.doubleValue)) }
         #if DEBUG
         if let line = body["log"] as? String { print("GAME", line); fflush(stdout) }
@@ -92,7 +93,7 @@ final class Game: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigati
         return """
         window.log = (...a) => webkit.messageHandlers.game.postMessage({ log: a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') });
         addEventListener('error', e => log('ERROR', e.message || (e.target && (e.target.src || e.target.href)) || 'unknown', e.filename || '', e.lineno || 0), true);
-        addEventListener('unhandledrejection', e => log('ERROR', String(e.reason && e.reason.stack || e.reason)));
+        addEventListener('unhandledrejection', e => log('ERROR', String(e.reason), String(e.reason && e.reason.stack || '').slice(0, 300).replace(/\\n/g, ' < ')));
         (function wait() {
           if (!window.game || document.getElementById('load')) return setTimeout(wait, 100);
           \(script)

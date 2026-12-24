@@ -26,7 +26,8 @@ play() { # shot name, what to wait for, most seconds, script
   tr -d '\r' < "shots/$1.log" | grep '^GAME' | cut -c1-600 > lines
   while read -r line; do echo "::notice title=$1 after ${s}s::$line"; done < lines
   [ -s lines ] || head -c 1500 "shots/$1.log"
-  if grep -q 'GAME ERROR' lines; then echo "::error title=$1::page error"; bad=1; fi
+  # The simulator's borrowed graphics chip can drop out while loading; the game must recover by itself.
+  if sed -n '/GAME READY/,$p' lines | grep -q 'GAME ERROR'; then echo "::error title=$1::page error"; bad=1; fi
   if ! grep -q "GAME $2" lines; then echo "::error title=$1::never got to $2"; bad=1; fi
 }
 kind='iPhone.*Pro Max'; name=phone

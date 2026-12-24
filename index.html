@@ -244,7 +244,8 @@ const tips=[touch?'Pull the stick back to lift the front, and keep the marker in
 let n=Math.random()*tips.length|0;const tip=()=>{if(!over)$('tip').textContent=tips[n++%tips.length]};tip();const timer=setInterval(tip,3800);
 const arrived=url=>{for(const k in size)if(url.includes(k))got[k]=size[k]};
 try{new PerformanceObserver(l=>l.getEntries().forEach(e=>arrived(e.name))).observe({type:'resource',buffered:true})}catch{}
-window.loading={part(k,kb){got[k]=Math.min(size[k],kb)},done(){ended=true}};
+const app=window.webkit?.messageHandlers?.game,tries=n=>{try{if(n!==undefined)sessionStorage.setItem('tries',n);return +sessionStorage.getItem('tries')}catch{return 9}};
+window.loading={part(k,kb){got[k]=Math.min(size[k],kb)},done(){ended=true;tries(0)},restart(){app?app.postMessage({reload:true}):location.reload()}};
 const draw=()=>{if(over)return;
   const real=ended?1:Math.min(.99,Object.values(got).reduce((a,b)=>a+b,0)/total);
   shown=Math.max(shown,shown+(real-shown)*.12);if(real-shown<.004)shown=Math.max(shown,real);
@@ -252,8 +253,10 @@ const draw=()=>{if(over)return;
   if(shown>=1&&performance.now()-born>900){over=true;clearInterval(timer);root.classList.add('done');setTimeout(()=>root.remove(),950);return}
   requestAnimationFrame(draw)};
 draw();
-loading.fail=()=>{if(over)return;over=true;clearInterval(timer);root.classList.add('failed');$('percent').remove();
-  $('tip').textContent="The game couldn't start. It needs WebGL and a connection the first time. ";const b=document.createElement('button');b.id='again';b.textContent='Try again';b.onclick=()=>location.reload();$('tip').append(document.createElement('br'),b)};
+loading.fail=()=>{if(over)return;over=true;clearInterval(timer);
+  if(tries()<2){tries(tries()+1);setTimeout(loading.restart,600);return} // a dropped file or a busy graphics chip: start over quietly, twice at most
+  tries(0);root.classList.add('failed');$('percent').remove();
+  $('tip').textContent="The game couldn't start. "+(app?'Close some other apps and try again. ':'It needs WebGL and a connection the first time. ');const b=document.createElement('button');b.id='again';b.textContent='Try again';b.onclick=loading.restart;$('tip').append(document.createElement('br'),b)};
 addEventListener('error',e=>{if(!window.game&&(!e.target.tagName||e.target.tagName==='SCRIPT'))loading.fail()},true);
 addEventListener('unhandledrejection',()=>{if(!window.game)loading.fail()})}
 </script>
