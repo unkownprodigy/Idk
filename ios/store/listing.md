@@ -1,0 +1,85 @@
+# App Store listing
+
+Copy each block into the field with the same name in App Store Connect.
+
+**Name** (30 characters at most)
+
+    Wheelie Highway
+
+**Subtitle** (30 at most)
+
+    Balance, swerve, flip, repeat
+
+**Category**: Games, then Racing and Sports. **Price**: your choice; free is the usual start.
+
+**Promotional text** (170 at most)
+
+    Lift the front, find the balance point and hold it. Knock your knees, swerve through traffic, send backflips off the ramps and land it all on one wheel.
+
+**Keywords** (100 at most)
+
+    dirt bike,motorbike,stunt,bikelife,moto,trick,ramp,backflip,motocross,ebike,combo,supermoto,3d
+
+**Description**
+
+    One wheel up. How long can you hold it?
+
+    Wheelie Highway is a 3D stunt game about one perfect skill: balancing a dirt bike on its back wheel. Pull the stick back, feed in the gas and find the balance point. Every second you hold it pays, and every trick you add pays more.
+
+    RIDE ON REAL PHYSICS
+    Weight, grip, suspension and power are worked out as real forces. Lean too far and you loop it. Get greedy with the brake and the front slams down.
+
+    STACK YOUR TRICKS
+    Knee knockers, one leg, one hand. Swerve lane to lane without dropping the front. Mix different moves to raise your multiplier, then set both wheels down to get paid.
+
+    HIT THE RAMPS
+    Backflips, frontflips, 360s, heel clickers, can-cans and Supermans. Land a flip on the back wheel and it pays double.
+
+    SHARE THE ROAD
+    Cars, vans, pickups and big rigs signal, brake and change lanes around you. Pass them close for extra cash. Not too close.
+
+    BUILD YOUR BIKE
+    Spend what you earn on more power and new colors, and fix the fender you just scraped away.
+
+    ALSO
+    - First person view and three chase cameras
+    - Plays upright or sideways, on iPhone and iPad
+    - Works with no internet connection
+    - No ads, no purchases, no account, no data collected
+
+    These stunts are for the game only. Don't try them on a real road.
+
+**What's new**
+
+    First release.
+
+**Copyright**: the year and your legal name or company, such as `2026 Your Name`.
+
+**Support URL**: `https://unkownprodigy.github.io/idk/support.html`
+
+**Privacy policy URL**: `https://unkownprodigy.github.io/idk/privacy.html`
+
+(Both work once GitHub Pages is switched on; see ios/README.md.)
+
+**Screenshots**: `iphone/` for the 6.9-inch iPhone and `ipad/` for the 13-inch iPad, in order.
+
+## Questions Apple asks
+
+- **App privacy**: choose "No, we do not collect data from this app".
+- **Age rating**: answer no or none to everything except "Cartoon or Fantasy Violence", which is
+  infrequent or mild (the rider falls off in a crash).
+- **Encryption**: already answered inside the app; it uses none of its own.
+- **Third-party content** (content rights): yes, and you have the rights. See the next section.
+- **Sign-in needed**: no.
+
+## Notes for App Review
+
+    The game needs no account and works offline. Hold the red Gas button and pull the left stick back to lift the front wheel. Pause, then Settings, then About and privacy shows the privacy statement and licenses.
+
+If the bike is meant to be recognised as a Stark VARG, attach your written licence from Stark Future
+in the App Review attachments and add this line to the notes:
+
+    The motorcycle is used under licence from Stark Future. The agreement is attached.
+
+Do not put "Stark" or "VARG" in the name, keywords, description or screenshots unless the licence
+says you may use the names for this.

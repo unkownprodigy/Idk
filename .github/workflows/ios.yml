@@ -5,7 +5,7 @@
 name: iPhone app
 on:
   push:
-    paths: ['ios/**', '.github/workflows/ios.yml', 'index.html', 'js/**', 'assets/**', 'vendor/**', 'licenses.txt']
+    paths: ['ios/**', '!ios/store/**', '!ios/README.md', '.github/workflows/ios.yml', 'index.html', 'js/**', 'assets/**', 'vendor/**', 'licenses.txt']
   workflow_dispatch:
     inputs:
       upload:
@@ -22,7 +22,7 @@ defaults:
     working-directory: ios
 jobs:
   check:
-    runs-on: macos-26
+    runs-on: macos-26-intel # a separate pool, often quicker to get
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4

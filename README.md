@@ -34,6 +34,11 @@ The joystick appears wherever the left thumb lands and follows it. Phones get sm
 resolution cap, which drop further if the frame rate falls below 27. On its own https site the game can be
 added to the home screen and played offline (`manifest.webmanifest`, `sw.js`).
 
+## On the App Store
+
+`ios/` is the iPhone and iPad app: the same game, bundled. GitHub builds it, so no Mac is needed.
+`ios/README.md` has the steps and `ios/store/` the listing and screenshots.
+
 ## Physics
 
 `js/physics.js` steps a rigid bike on two sprung, damped wheels 480 times a second in SI
