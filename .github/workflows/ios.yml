@@ -12,6 +12,11 @@ on:
         description: Send to App Store Connect
         type: boolean
         default: false
+      machine:
+        description: Kind of Mac. If none is free, try the other
+        type: choice
+        options: [macos-26, macos-26-intel]
+        default: macos-26
 permissions:
   contents: read
 concurrency:
@@ -22,7 +27,7 @@ defaults:
     working-directory: ios
 jobs:
   check:
-    runs-on: macos-26-intel # a separate pool, often quicker to get than macos-26
+    runs-on: ${{ inputs.machine || 'macos-26' }} # GitHub has two pools of Macs, and either can be fully booked
     timeout-minutes: 60 # the simulator can stall for minutes
     strategy:
       fail-fast: false
@@ -43,7 +48,7 @@ jobs:
           name: ${{ matrix.device }}
           path: ios/shots
   archive:
-    runs-on: macos-26-intel
+    runs-on: ${{ inputs.machine || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5

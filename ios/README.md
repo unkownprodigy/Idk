@@ -32,6 +32,7 @@ GitHub's Macs do the building (`.github/workflows/ios.yml`). You do these steps 
 
 6. **Send it.** In this repository: Actions, iPhone app, Run workflow, tick "Send to App Store Connect".
    Within the hour it shows up in App Store Connect under TestFlight.
+   If it stops after 15 minutes because no Mac was free, run it again with the other kind of Mac.
 7. **Play it on your own phone** with Apple's TestFlight app before anyone else does.
 8. **Switch on the privacy and support pages.** In this repository: Settings, Pages, Deploy from a branch,
    pick the branch `claude/upbeat-lamport-hh87hg` (the only one, so also the main one) and `/ (root)`. The pages are then at
