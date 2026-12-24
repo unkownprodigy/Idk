@@ -75,11 +75,12 @@ export function buildStudio(renderer, scene, bike, light) {
     open(clock) {
       if (kept) return;
       const { root } = bike;
-      kept = { parent: root.parent, auto: root.matrixAutoUpdate, matrix: root.matrix.clone(), env: scene.environment, near: scene.fog.near, far: scene.fog.far, color: light.color.clone(), power: light.intensity };
+      kept = { parent: root.parent, auto: root.matrixAutoUpdate, matrix: root.matrix.clone(), env: scene.environment, turn: scene.environmentRotation.y, near: scene.fog.near, far: scene.fog.far, color: light.color.clone(), power: light.intensity };
       scene.add(root);
       root.matrixAutoUpdate = false;
       turn = clock;
       scene.environment = air;
+      scene.environmentRotation.y = 0;
       scene.fog.near = 900; scene.fog.far = 1000;
       light.color.set('#f4f8ff');
       light.intensity = 3.4;
@@ -91,6 +92,7 @@ export function buildStudio(renderer, scene, bike, light) {
       root.matrixAutoUpdate = kept.auto;
       root.matrix.copy(kept.matrix);
       scene.environment = kept.env;
+      scene.environmentRotation.y = kept.turn;
       scene.fog.near = kept.near; scene.fog.far = kept.far;
       light.color.copy(kept.color);
       light.intensity = kept.power;

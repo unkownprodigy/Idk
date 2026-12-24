@@ -1,0 +1,125 @@
+// Night: the black and silver of the main menu, out on the road. Everything that changes between
+// day and night reads the one switch here; the street lights and the glow round every lamp are here too.
+import * as THREE from 'three';
+import { HALF, RADIUS, TOTAL, ROAD } from './track.js';
+
+export const night = { value: 1 }; // 1 at night, 0 by day
+export const high = { value: 800 }; // the picture's height in pixels
+const n = v => v.toFixed(3), ARC = Math.PI * RADIUS;
+// The street lights stand all along the outside of the loop: the first one, how far apart, and where each lamp hangs.
+export const LAMP = { first: 60, every: TOTAL / Math.round(TOTAL / 190), x: ROAD / 2 - 2.1, y: 26 };
+
+// How much light the nearest street light throws on a place in the world, facing `up` that much.
+export const LAMPLIGHT = `
+  uniform float night;
+  float lamplight(vec3 p, float up){
+    float past=abs(p.z)-${n(HALF)}, r=abs(p.x), s=p.x>0.?${n(HALF)}-p.z:${n(3 * HALF + ARC)}+p.z;
+    if(past>0.){ r=length(vec2(p.x,past)); s=(p.z<0.?${n(2 * HALF)}:${n(4 * HALF + ARC)})+atan(past,p.z<0.?p.x:-p.x)*${n(RADIUS)}; }
+    vec3 l=vec3(${n(RADIUS + LAMP.x)}-r,${n(LAMP.y)}-p.y,mod(s+${n(LAMP.every / 2 - LAMP.first)},${n(LAMP.every)})-${n(LAMP.every / 2)});
+    float far=length(l), down=max(l.y,0.)/far;
+    return night*down*down*${n(LAMP.y ** 2)}/(far*far)*clamp(.3+.7*up,0.,1.);
+  }`;
+
+// Makes a material answer to the street lights. grey: how far its colour goes at night, and dim: what is left of its
+// brightness then. rim: a silver edge from the light behind, like the bike on the main menu has.
+export function lit(material, grey = 0, rim = 0, dim = 0.7) {
+  const before = material.onBeforeCompile, key = material.customProgramCacheKey();
+  material.onBeforeCompile = (s, r) => {
+    before.call(material, s, r);
+    s.uniforms.night = night;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;').replace('#include <skinning_vertex>', `#include <skinning_vertex>
+      vec4 inWorld=vec4(transformed,1.);
+      #ifdef USE_INSTANCING
+        inWorld=instanceMatrix*inWorld;
+      #endif
+      vWorld=(modelMatrix*inWorld).xyz;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;${LAMPLIGHT}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>${grey ? `\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11)))*${n(dim)},night*${n(grey)});` : ''}`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(.94,.97,1.)*1.5*lamplight(vWorld,inverseTransformDirection(normal,viewMatrix).y);'
+        + (rim ? `\n{ float side=1.-abs(dot(normal,normalize(vViewPosition))); totalEmissiveRadiance+=night*${n(rim)}*vec3(.94,.97,1.)*side*side*side*(.35+.65*clamp(inverseTransformDirection(normal,viewMatrix).y+.3,0.,1.)); }` : ''));
+  };
+  material.customProgramCacheKey = () => `${key}lit${grey},${rim},${dim}`;
+  return material;
+}
+
+// The bike and rider seen from below the road, for the wet road to show. They are on a layer of their own as well.
+export class Mirror {
+  constructor(renderer) {
+    this.renderer = renderer;
+    this.target = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
+    this.lay = new THREE.Matrix4();
+    this.at = new THREE.Vector3(0, -999, 0);
+    this.camera = new THREE.PerspectiveCamera();
+    this.camera.matrixWorldAutoUpdate = false;
+    this.camera.layers.set(MIRROR);
+    this.on = true;
+  }
+  show(...things) { for (const o of things) o.traverse(m => m.layers.enable(MIRROR)); }
+  // at: where the bike is. Nothing to see once it is well off the ground.
+  draw(scene, eye, at, high) {
+    if (!this.on || !night.value || high > 9) { this.at.y = -999; return; }
+    const { renderer, target, camera } = this, w = 300 * Math.min(1.4, eye.aspect) | 0, h = w / eye.aspect | 0;
+    if (target.width !== w || target.height !== h) target.setSize(w, h);
+    this.at.set(at.x, 0, at.z);
+    // The same view upside down. Turned over once more, so that front faces stay front faces.
+    camera.matrixWorld.multiplyMatrices(OVER, eye.matrixWorld).multiply(FLIP);
+    camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+    camera.projectionMatrix.copy(eye.projectionMatrix);
+    camera.projectionMatrixInverse.copy(eye.projectionMatrixInverse);
+    this.lay.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse);
+    const { autoUpdate } = renderer.shadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(target);
+    renderer.setClearColor(0, 0);
+    renderer.render(scene, camera);
+    renderer.setClearColor(0, 1);
+    renderer.setRenderTarget(null);
+    renderer.shadowMap.autoUpdate = autoUpdate;
+  }
+}
+const MIRROR = 3, OVER = new THREE.Matrix4().makeScale(1, -1, 1), FLIP = new THREE.Matrix4().makeScale(1, -1, 1);
+
+// The glow round lamps, and the streak each one leaves on the wet road: the same points again, upside down
+// below the road, showing only where the road is in front of them.
+export class Glows {
+  constructor(scene, count) {
+    const g = this.geometry = new THREE.BufferGeometry();
+    for (const [k, size] of [['position', 3], ['toward', 3], ['tint', 3], ['size', 1]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(count * size), size).setUsage(THREE.DynamicDrawUsage));
+    g.setDrawRange(0, 0);
+    this.count = 0;
+    this.all = [1, -1].map(side => {
+      const m = new THREE.Points(g, new THREE.ShaderMaterial({
+        uniforms: { high, side: { value: side } }, blending: THREE.AdditiveBlending, depthWrite: false,
+        transparent: side > 0, ...(side < 0 && { depthFunc: THREE.GreaterDepth }), // opaque things are drawn first, in order: the road, then its reflections, then whatever stands on it
+        vertexShader: `
+          attribute vec3 toward, tint; attribute float size; uniform float high, side; varying vec3 vTint;
+          void main(){
+            vec3 p=vec3(position.x,position.y*side,position.z), look=cameraPosition-p;
+            float far=length(look), face=dot(toward,toward)>0.?smoothstep(.1,.8,dot(look,toward)/far):1.;
+            vec4 m=viewMatrix*vec4(p,1.);
+            gl_Position=face>0.?projectionMatrix*m:vec4(2.,2.,2.,1.);
+            gl_PointSize=clamp(size*(side>0.?1.:2.2)*high*projectionMatrix[1][1]*.5/max(-m.z,.1),2.,420.);
+            vTint=tint*face*exp(-far*.0012);
+          }`,
+        fragmentShader: side > 0
+          ? 'varying vec3 vTint;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vTint*(exp(-r*r*70.)+pow(max(0.,1.-r),3.)*.3),1.);}'
+          : 'varying vec3 vTint;void main(){vec2 q=(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vTint*exp(-q.x*q.x*90.)*pow(max(0.,1.-abs(q.y)),1.6)*.5,1.);}',
+      }));
+      m.frustumCulled = false;
+      m.renderOrder = side > 0 ? 3 : -4;
+      scene.add(m);
+      return m;
+    });
+  }
+  clear() { this.count = 0; }
+  add(x, y, z, tx, ty, tz, r, g, b, size) {
+    const a = this.geometry.attributes, i = this.count++;
+    a.position.setXYZ(i, x, y, z); a.toward.setXYZ(i, tx, ty, tz); a.tint.setXYZ(i, r, g, b); a.size.setX(i, size);
+  }
+  // Call when they have all been added.
+  done() {
+    this.geometry.setDrawRange(0, this.count);
+    for (const m of this.all) m.visible = night.value > 0 && this.count > 0;
+    for (const a of Object.values(this.geometry.attributes)) a.needsUpdate = true;
+  }
+}

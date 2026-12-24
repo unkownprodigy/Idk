@@ -10,6 +10,7 @@ import { RAMPS } from './ramps.js';
 import { buildBike, buildRider } from './bike.js';
 import { buildWorld, groundShadow } from './world.js';
 import { buildStudio } from './studio.js';
+import { night, high, Mirror } from './night.js';
 import { Traffic } from './traffic.js';
 import { Fleet } from './vehicles.js';
 import { Rigid, Ragdoll, setOpen } from './bodies.js';
@@ -24,7 +25,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway'; // the game's first name; changing it would lose everyone's progress
-const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, muted: false, help: true, learned: false, flipped: false, tricked: false, goals: [], view: 0, stats: {} };
+const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, night: true, muted: false, help: true, learned: false, flipped: false, tricked: false, goals: [], view: 0, stats: {} };
 // Inside the iPhone and iPad app (ios/) this hands saves, vibration and the screen lock to iOS.
 const native = window.webkit?.messageHandlers?.game;
 try { Object.assign(save, JSON.parse(window.savedGame || localStorage.getItem(KEY)) || {}); } catch {}
@@ -44,18 +45,28 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.95;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 2600);
-const [world, rider] = await Promise.all([buildWorld(renderer, scene, PHONE), buildRider(e => loading.part('rider.glb', e.loaded / 1000))]).catch(e => { loading.fail(); throw e; });
+const mirror = new Mirror(renderer);
+const [world, rider] = await Promise.all([buildWorld(renderer, scene, PHONE, mirror), buildRider(e => loading.part('rider.glb', e.loaded / 1000))]).catch(e => { loading.fail(); throw e; });
 const bike = buildBike();
 bike.root.matrixAutoUpdate = false;
 scene.add(bike.root, rider.group);
+mirror.show(bike.root, rider.group, world.light);
 bike.paint.color.set(COLORS[save.color].hex);
 const underBike = groundShadow(2.4, 8, 0.6), underWheel = groundShadow(1.1, 2.6, 0.9);
 underBike.matrixAutoUpdate = underWheel.matrixAutoUpdate = false;
 scene.add(underBike, underWheel);
 
+const dark = on => { world.dark(on); document.body.classList.toggle('night', on); };
+dark(save.night);
 const studio = buildStudio(renderer, scene, bike, world.light);
 let showroom = false; // the garage is open
-const paint = () => showroom ? studio.draw(clock, tall, 1 - save.fender / 100, calm) : renderer.render(scene, camera);
+const wheel = V(0, 0, 0);
+const paint = () => {
+  if (showroom) return studio.draw(clock, tall, 1 - save.fender / 100, calm);
+  camera.updateMatrixWorld();
+  mirror.draw(scene, camera, wheel.setFromMatrixPosition(bike.root.matrixWorld), free ? 99 : mode === 'crash' ? 0 : (ride.height - 1) * UNITS);
+  renderer.render(scene, camera);
+};
 
 let ratio = Math.min(devicePixelRatio, PHONE ? 1.6 : 2);
 let tall = false; // panels sit below him on a tall screen, and next to him on a wide one; same rule as in index.html
@@ -65,6 +76,7 @@ function resize() {
   tall = TALL.matches;
   renderer.setPixelRatio(ratio);
   renderer.setSize(w, h, false);
+  high.value = renderer.domElement.height;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   if (!window.game) return;
@@ -168,9 +180,9 @@ const PUFFS = 70, puffs = Array.from({ length: PUFFS }, () => ({ p: V(0, -99, 0)
 const puffGeo = new THREE.BufferGeometry();
 for (const [k, n] of [['position', 3], ['look', 2]]) puffGeo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(PUFFS * n), n));
 const smoke = new THREE.Points(puffGeo, new THREE.ShaderMaterial({
-  uniforms: { high: { value: 800 } }, transparent: true, depthWrite: false,
+  uniforms: { high, night }, transparent: true, depthWrite: false,
   vertexShader: 'attribute vec2 look;uniform float high;varying float a;void main(){a=look.y;vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=min(look.x*high*projectionMatrix[1][1]*.5/-m.z,400.);}',
-  fragmentShader: 'varying float a;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(.62,.58,.52,a*pow(max(0.,1.-r),1.6));\n#include <colorspace_fragment>\n}',
+  fragmentShader: 'varying float a;uniform float night;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(mix(vec3(.62,.58,.52),vec3(.11,.115,.125),night),a*pow(max(0.,1.-r),1.6));\n#include <colorspace_fragment>\n}',
 }));
 smoke.frustumCulled = false;
 scene.add(smoke);
@@ -194,7 +206,6 @@ function movePuffs(dt) {
     puffGeo.attributes.look.setXY(i, 0.9 + t * 4.5, t < 1 ? 0.3 * (1 - t) : 0);
   });
   puffGeo.attributes.position.needsUpdate = puffGeo.attributes.look.needsUpdate = true;
-  smoke.material.uniforms.high.value = renderer.domElement.height;
 }
 // Wind: faint streaks past the camera, stronger with speed.
 const STREAKS = 46, windPos = new Float32Array(STREAKS * 6), windAt = Array.from({ length: STREAKS }, () => ({ a: Math.random() * 6.28, r: 5 + Math.random() * 9, z: -Math.random() * 90 }));
@@ -204,7 +215,7 @@ camera.add(wind);
 scene.add(camera);
 function blow(dt) {
   const force = calm || mode !== 'ride' ? 0 : clamp((ride.speed - 48) / 70, 0, 1) + kick * 0.3;
-  wind.material.opacity += (force * 0.3 - wind.material.opacity) * Math.min(1, dt * 4);
+  wind.material.opacity += (force * (night.value ? 0.16 : 0.3) - wind.material.opacity) * Math.min(1, dt * 4);
   wind.visible = wind.material.opacity > 0.01;
   if (!wind.visible) return;
   windAt.forEach((o, i) => {
@@ -832,6 +843,7 @@ function look(to = view === EYES ? outside : EYES) {
   view = save.view = to;
   store();
   $('eyes').setAttribute('aria-pressed', view === EYES);
+  follow();
 }
 // First person: the camera rides where his eyes are. He looks where he is going, so the horizon
 // stays put through a wheelie, but a flip takes the view right round with it.
@@ -1019,13 +1031,15 @@ function show(name) {
   if (showroom !== (name === 'garage')) {
     showroom = !showroom;
     list.toggle('studio', showroom);
-    if (showroom) studio.open(clock); else { studio.close(); world.follow(axle(floor())); }
+    if (showroom) studio.open(clock); else { studio.close(); follow(); }
   }
   native?.postMessage({ awake: !name });
   if (name) { drawPage(); $(name).scrollTop = 0; $(name).querySelector('.lit, button.back')?.focus({ preventScroll: true }); }
   aside();
 }
 const back = () => show(trail.pop() || home());
+// Keeps the light and its shadows on him.
+const follow = dt => world.follow(mode === 'crash' ? doll.now.pelvis : axle(floor()), (free ? here.yaw : road.place(d).yaw) + (view === 2 ? Math.PI / 2 + 0.09 : 0), free ? dt : undefined); // from the side it shines behind him
 // While a panel is open the frozen ride moves over into the space beside it.
 function aside() {
   const w = innerWidth, h = innerHeight;
@@ -1056,6 +1070,7 @@ function drawPage() {
   $('mute').setAttribute('aria-checked', !save.muted);
   $('traffic').setAttribute('aria-checked', save.traffic);
   $('help').setAttribute('aria-checked', save.help);
+  $('dark').setAttribute('aria-checked', save.night);
   $('cam').lastElementChild.textContent = NAMES[view];
   draw();
 }
@@ -1074,6 +1089,7 @@ $('menus').addEventListener('click', e => {
   if (b.id === 'repair') { save.cash -= FENDER.cost; save.fender = 100; bike.fender.visible = true; chime([392, 523]); }
   else if (b.id === 'mute') mute();
   else if (b.id === 'help') save.help = !save.help;
+  else if (b.id === 'dark') { save.night = !save.night; dark(save.night); follow(); fleet.draw(0, onRoad().d, save.traffic && save.learned); aside(); }
   else if (b.id === 'cam') look((view + 1) % (EYES + 1));
   else if (b.id === 'traffic') { save.traffic = !save.traffic; if (save.traffic) fillTraffic(); }
   else if (b.dataset.kind) {
@@ -1105,6 +1121,7 @@ function settle() {
   x = free ? 0 : 7;
   camLift = floor();
   camYaw = here.yaw;
+  follow();
 }
 // Into the open world, or back on to the highway.
 function travel(open) {
@@ -1180,7 +1197,7 @@ function tick(dt) {
   movePuffs(dt);
   blow(dt);
   placeCamera(dt);
-  world.follow(mode === 'crash' ? doll.now.pelvis : axle(floor()));
+  follow(dt);
   updateAudio(ride.speed, input.throttle, ride.scraping && mode === 'ride', mode === 'ride', Math.max(ride.slip, ride.skid));
   draw();
   seek();
@@ -1202,7 +1219,7 @@ function loop(now) {
   slow = real > 1 / 27 ? slow + (real < 0.5 ? 1 : 8) : Math.max(0, slow - 0.5);
   if (slow > 45) {
     slow = 0;
-    if (ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.8); resize(); } else world.cheaper();
+    if (ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.8); resize(); } else { world.cheaper(); mirror.on = false; }
   }
 }
 // Prepare every material and draw one frame behind the loading screen, so the first second is smooth.

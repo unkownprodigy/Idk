@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Mesher, at, box, tube, panel, loft } from './mesher.js';
 import { WHEELBASE } from './config.js';
+import { lit } from './night.js';
 
 const BLACK = '#17181a', METAL = '#a9adb2', GOLD = '#94701a';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -86,10 +87,10 @@ function wheel(radius, width, rear) {
 
 export function buildBike() {
   const materials = {
-    paint: new THREE.MeshPhysicalMaterial({ color: '#eceae6', roughness: 0.38, clearcoat: 0.4, side: THREE.DoubleSide }),
-    plastic: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }),
-    metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.7 }),
-    rubber: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }),
+    paint: lit(new THREE.MeshPhysicalMaterial({ color: '#eceae6', roughness: 0.38, clearcoat: 0.4, side: THREE.DoubleSide }), 0, 0.3),
+    plastic: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), 0, 0.3),
+    metal: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.7 }), 0, 0.3),
+    rubber: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), 0, 0.22),
     glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
   };
   const root = new THREE.Group();
@@ -216,7 +217,7 @@ export function buildBike() {
     for (const k of [1, -1]) s.add('metal', tube([0.29 * k, yy - h / 2, z], [0.29 * k, yy + h / 2, z], 0.135, 0.135, 18), '#c3c6c8');
   }
   const screen = S(1222, 190);
-  s.add('plastic', box(0.26, 0.34, 0.05), BLACK, at(0, screen[1] - 0.02, screen[0] - 0.02, -0.75)).add('glow', box(0.21, 0.28, 0.01), '#7fd3ee', at(0, screen[1], screen[0] + 0.002, -0.75));
+  s.add('plastic', box(0.26, 0.34, 0.05), BLACK, at(0, screen[1] - 0.02, screen[0] - 0.02, -0.75)).add('glow', box(0.21, 0.28, 0.01), '#c4ced9', at(0, screen[1], screen[0] + 0.002, -0.75));
   s.add('paint', panel(steerOutline('1272,195 1292,216 1398,348 1400,366 1348,372 1322,318 1284,235'), 0.42, 0, 0.05), '#fff');
   s.add('paint', guard([[1350, 380, 436, 0.13], [1400, 367, 432, 0.18], [1500, 375, 426, 0.235], [1600, 382, 424, 0.24], [1680, 405, 430, 0.2], [1740, 434, 447, 0.13], [1785, 461, 464, 0.03]], steerSpace), '#fff');
   low.add('metal', box(0.1, 0.24, 0.16), '#8a6a4a', at(0.24, -FORK + 0.12, 0.27));
@@ -246,12 +247,13 @@ export async function buildRider(progress) {
   const group = new THREE.Group(), bones = {}, meshes = [];
   scene.updateMatrixWorld(true);
   scene.traverse(o => { if (o.isBone) bones[o.name] = o; else if (o.isSkinnedMesh) meshes.push(o); });
-  const { skeleton } = meshes[0], still = new THREE.Matrix4();
+  const { skeleton } = meshes[0], still = new THREE.Matrix4(), seen = new Set();
   for (const m of meshes) {
     m.bind(skeleton, still); // one shared skeleton
     m.castShadow = m.name !== 'print' && m.name !== 'eye';
     m.receiveShadow = true;
     m.frustumCulled = false; // it moves away from its bind pose
+    if (!seen.has(m.material)) seen.add(lit(m.material, 0, 0.3));
     group.add(m);
   }
   for (const b of Object.values(bones)) group.add(b); // every bone is placed directly

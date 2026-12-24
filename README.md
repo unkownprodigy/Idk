@@ -1,8 +1,9 @@
 # Rearbound
 
-A 3D browser game: balance an electric dirt bike on its back wheel. **Play** is a coastal highway at golden hour
-with traffic, ramps and a fender you can snap. **Open World** is the country inside that highway: hills, a dirt
-trail with more ramps, and a light to ride to, then another. Every second on one wheel pays.
+A 3D browser game: balance an electric dirt bike on its back wheel. **Play** is a coastal highway with traffic, ramps
+and a fender you can snap. **Open World** is the country inside that highway: hills, a dirt trail with more ramps,
+and a light to ride to, then another. Every second on one wheel pays. It is night, in the black and silver of the
+main menu; Settings has a switch for a sunny afternoon.
 
 ## Run it
 
@@ -68,6 +69,7 @@ The figures in `js/config.js` are estimates, not the manufacturer's data.
   `assets/rider.glb`, a standard rigged model
 - `js/bike.js`: the bike, and posing the rider; `js/world.js`: sky, road, scenery
 - `js/traffic.js`: how the other drivers behave (`npm test` checks it); `js/vehicles.js`: what they drive
+- `js/night.js`: night and day: the switch, street lights, the glow round lamps and its reflections
 - `js/studio.js`: the garage: lights and the mirror floor
 - `js/main.js`: game loop, controls, camera, menus
 

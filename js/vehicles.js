@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { KINDS } from './traffic.js';
 import { place, TOTAL } from './track.js';
 import { at, box } from './mesher.js';
+import { night, lit, Glows } from './night.js';
 
 // A surface: red, green, blue, [how much of the paint colour it takes, roughness, metalness, lamp]
 const PAINT = [1, 1, 1, 1, 0.3, 0.35, 0], PLASTIC = [0.018, 0.018, 0.02, 0, 0.62, 0, 0], RUBBER = [0.016, 0.016, 0.017, 0, 0.92, 0, 0], GAP = [0.004, 0.004, 0.004, 0, 1, 0, 0];
@@ -332,14 +333,14 @@ const paintwork = () => {
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat*=vSurf.x*(1.-grime*.7); if(vSurf.y>.95){ material.specularColor=vec3(0.); material.specularF90=0.; }')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       int lamp=int(vSurf.w+.5);
-      if(lamp==1) totalEmissiveRadiance+=vec3(1.,.012,.012)*(.05+1.15*vLamps.x);
+      if(lamp==1) totalEmissiveRadiance+=vec3(1.,.012,.012)*(.05+.5*night+1.15*vLamps.x);
       else if(lamp==2) totalEmissiveRadiance+=vec3(1.,.34,.015)*4.*vLamps.y;
       else if(lamp==3) totalEmissiveRadiance+=vec3(1.,.34,.015)*4.*vLamps.z;
-      else if(lamp==4) totalEmissiveRadiance+=vec3(1.,.95,.86)*(.7+9.*vLamps.w);
-      else if(lamp==5) totalEmissiveRadiance+=vec3(1.,.012,.012)*.35;
+      else if(lamp==4) totalEmissiveRadiance+=mix(vec3(1.,.95,.86),vec3(.94,.97,1.),night)*(.7+9.*vLamps.w+3.*night);
+      else if(lamp==5) totalEmissiveRadiance+=vec3(1.,.012,.012)*(.35+.5*night);
       else if(lamp==6) totalEmissiveRadiance+=vec3(1.,.38,.03)*.9;`);
   };
-  return material;
+  return lit(material);
 };
 
 // The dark patch on the road under a vehicle: a soft-edged rectangle.
@@ -351,6 +352,23 @@ function underneath() {
   t.needsUpdate = true;
   return t;
 }
+
+// The patch of light in front of a vehicle: two cones that run together, bright close up.
+function ahead() {
+  const w = 64, h = 128, data = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const far = 1 - (y + 0.5) / h, a = ((x + 0.5) / w - 0.5) * 2, wide = 0.2 + far * 0.55; // far: 0 at the bumper
+    let v = 0;
+    for (const s of [0.28, -0.28]) v += Math.exp(-(((a - s * (1 + far * 0.4)) / wide) ** 2) * 3.2);
+    v *= Math.min(1, far * 9) * (1 - far) ** 1.4 * 0.34 * clamp((1 - Math.abs(a)) * 5, 0, 1);
+    data.set([255 * v, 255 * v, 255 * v, 255], (y * w + x) * 4);
+  }
+  const t = new THREE.DataTexture(data, w, h);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+const LAMPS = { sedan: 2.1, hatch: 2.2, suv: 2.7, pickup: 3, van: 2.7, box: 2.9, semi: 3.4, trailer: 3.2 }; // how high they sit
 
 // Colours as they turn up on a real road: mostly white, black, grey and silver.
 const COLOURS = ['#e9e8e4', '#e4e4e0', '#0d0e10', '#121316', '#3a3d42', '#55585c', '#9fa3a6', '#8b9094', '#1b2c4a', '#6e1216', '#24447a', '#c9c7bf', '#4b4a42', '#17191c', '#a8221c', '#2f4238'];
@@ -375,7 +393,11 @@ export class Fleet {
     });
     this.shade = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: underneath(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), n * 2);
     this.shade.frustumCulled = false; this.shade.renderOrder = 1; this.shade.position.y = 0.04;
-    scene.add(this.shade);
+    // At night: the light their headlamps throw on the road, and the glow of the lamps themselves.
+    this.beam = new THREE.InstancedMesh(this.shade.geometry, new THREE.MeshBasicMaterial({ map: ahead(), color: '#dfe7f5', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), n);
+    this.beam.frustumCulled = false; this.beam.renderOrder = 1; this.beam.position.y = 0.05;
+    this.glows = new Glows(scene, n * 4);
+    scene.add(this.shade, this.beam);
     this.looks = traffic.cars.map((c, i) => { const list = FLEET[c.kind] || COLOURS; return { paint: new THREE.Color(list[(i * 7 + 3) % list.length]), dip: 0, dipV: 0, roll: 0, brake: 0, left: 0, right: 0, old: 0 }; });
     this.clock = 0;
   }
@@ -383,7 +405,8 @@ export class Fleet {
     this.clock += dt;
     const all = Object.values(this.sets).flat();
     for (const m of all) m.count = 0;
-    this.shade.count = 0;
+    this.shade.count = this.beam.count = 0;
+    this.glows.clear();
     if (show) this.traffic.cars.forEach((c, i) => {
       if (!c.on) return;
       const look = this.looks[i], ease = (k, to, speed) => { look[k] += (to - look[k]) * Math.min(1, dt * speed); };
@@ -406,11 +429,12 @@ export class Fleet {
         this.put('trailer', look, lamps, motion, c, d, pin, c.xr, end, c.xt, -(pin - (22 - c.len)), c.wide, 23);
       }
     });
-    for (const m of [...all, this.shade]) {
+    this.glows.done();
+    for (const m of [...all, this.shade, this.beam]) {
       m.visible = m.count > 0;
       if (!m.visible) continue;
       m.instanceMatrix.needsUpdate = true;
-      if (m !== this.shade) for (const k of ['paint', 'lamps', 'motion']) m.geometry.attributes[k].needsUpdate = true;
+      if (m.geometry.attributes.paint) for (const k of ['paint', 'lamps', 'motion']) m.geometry.attributes[k].needsUpdate = true;
     }
   }
   // Stands a model on the road with one point of it (front, frontX) and another (rear, rearX) in place.
@@ -424,7 +448,18 @@ export class Fleet {
     look.paint.toArray(a.paint.array, i * 3);
     a.lamps.array.set(lamps, i * 4);
     a.motion.array.set(motion, i * 4);
-    this.shade.setMatrixAt(this.shade.count++, M.scale(S.set(wide * 3, 1, len * 2 + wide * 1.1)));
+    this.shade.setMatrixAt(this.shade.count++, AT.copy(M).scale(S.set(wide * 3, 1, len * 2 + wide * 1.1)));
+    if (!night.value) return;
+    const x = M.elements[12], z = M.elements[14], y = LAMPS[kind];
+    if (kind !== 'trailer') {
+      this.beam.setMatrixAt(this.beam.count++, AT.copy(M).scale(S.set(wide * 5, 1, 34)).setPosition(x + fx * (len + 17), 0, z + fz * (len + 17)));
+      const on = 0.55 + lamps[3];
+      for (const s of [1, -1]) this.glows.add(x + fx * (len + 0.3) - fz * s * wide * 0.72, y, z + fz * (len + 0.3) + fx * s * wide * 0.72, fx, 0, fz, on, on * 1.02, on * 1.08, 5);
+    }
+    if (kind !== 'semi' || !c.tow) for (const s of [1, -1]) {
+      const on = 0.4 + 0.75 * look.brake;
+      this.glows.add(x - fx * (len + 0.3) - fz * s * wide * 0.76, y * 1.12, z - fz * (len + 0.3) + fx * s * wide * 0.76, -fx, 0, -fz, on, on * 0.05, on * 0.04, 3.6);
+    }
   }
 }
-const M = new THREE.Matrix4(), S = new THREE.Vector3(), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const M = new THREE.Matrix4(), AT = M.clone(), S = new THREE.Vector3(), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
