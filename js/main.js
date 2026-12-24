@@ -438,6 +438,9 @@ const sticks = [joystick(), buttons()];
 const showTouch = () => { touching = true; document.body.classList.add('touch'); };
 if (PHONE) showTouch();
 addEventListener('touchstart', showTouch, { once: true, passive: true });
+// The ring around the chosen button shows for keys only
+addEventListener('keydown', () => document.body.classList.add('typing'), true);
+addEventListener('pointerdown', () => document.body.classList.remove('typing'), true);
 
 function readInput(dt) {
   const on = (...c) => c.some(k => keys[k]) ? 1 : 0;

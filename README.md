@@ -72,7 +72,7 @@ The figures in `js/config.js` are estimates, not the manufacturer's data.
 - `js/main.js`: game loop, controls, camera, menus
 
 The sky, asphalt, grass and bark photos in `assets/` are from Poly Haven (public domain, CC0).
-The Saira typeface (`assets/saira*.woff2`) is by Omnibus-Type, SIL Open Font License 1.1. The menu picture
+The Roboto Condensed typeface (`assets/roboto-condensed*.woff2`) is by Google, SIL Open Font License 1.1. The menu picture
 (`assets/menu.jpg`), the logo (`assets/logo.svg`) and the icons come from the owner's own menu design.
 
 Progress is saved in the player's own browser (still under the game's first name, `wheelie-highway`, so nobody loses theirs), so scores can be edited by anyone who

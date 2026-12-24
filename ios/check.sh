@@ -6,7 +6,7 @@ app="$1"; id=com.unkownprodigy.rearbound; bad=0
 cd "$(dirname "$0")"; mkdir -p shots
 
 report='const report = (name, more) => { const s = getComputedStyle(document.documentElement); log(name, { size: [innerWidth, innerHeight], safe: ["--t", "--r", "--b", "--l"].map(k => parseFloat(s.getPropertyValue(k))), waited: Math.round(performance.now()), cash: game.state.save.cash, native: !!window.savedGame, ...more }); };'
-menu="$report"' report("READY", { audio: navigator.audioSession && navigator.audioSession.type, font: document.fonts.check("900 20px Saira") });'
+menu="$report"' report("READY", { audio: navigator.audioSession && navigator.audioSession.type, font: document.fonts.check("700 20px Roboto Condensed") });'
 start="$report"' const press = (c, on) => dispatchEvent(new KeyboardEvent(on ? "keydown" : "keyup", { code: c })), tap = q => document.querySelector(q).click();
 Object.assign(game.state.save, { learned: true, flipped: true, tricked: true }); report("READY");
 const ride = (then, button = "#start") => { tap(button); if (button === "#start") game.set({ x: 21 }); let frames = 0, best = 0, from = performance.now(), told = false;

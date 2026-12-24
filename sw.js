@@ -1,8 +1,8 @@
 // Newest version when online, last seen version when offline.
-const CACHE = 'rearbound-1';
+const CACHE = 'rearbound-2';
 const FILES = ['./', 'manifest.webmanifest', 'icons/icon-192.png', ...['main', 'config', 'physics', 'track', 'ramps', 'land', 'mesher', 'bike', 'world', 'studio', 'audio', 'bodies', 'rider', 'score', 'traffic', 'vehicles'].map(f => `js/${f}.js`),
   ...['sky', 'asphalt', 'asphalt-n', 'grass', 'grass-n', 'green', 'bark', 'bark-n'].map(f => `assets/${f}.jpg`),
-  'assets/rider.glb', 'assets/menu.jpg', 'assets/logo.svg', 'assets/saira.woff2', 'assets/saira-italic.woff2', 'licenses.txt', ...['three.module.min', 'addons/loaders/GLTFLoader', 'addons/utils/BufferGeometryUtils'].map(f => `vendor/three/${f}.js`)];
+  'assets/rider.glb', 'assets/menu.jpg', 'assets/logo.svg', 'assets/roboto-condensed.woff2', 'assets/roboto-condensed-italic.woff2', 'licenses.txt', ...['three.module.min', 'addons/loaders/GLTFLoader', 'addons/utils/BufferGeometryUtils'].map(f => `vendor/three/${f}.js`)];
 self.addEventListener('install', e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(cache => Promise.allSettled(FILES.map(f => cache.add(f)))));
