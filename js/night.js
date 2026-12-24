@@ -6,6 +6,7 @@ import { HALF, RADIUS, TOTAL, ROAD } from './track.js';
 export const night = { value: 1 }; // 1 at night, 0 by day
 export const high = { value: 800 }; // the picture's height in pixels
 export const flash = { value: 0 }; // a soft light on the bike and rider from where we watch, so he stands out in the dark; stronger in big jumps
+export const dash = { value: 0 }; // how far the lights that run up every ramp have got
 const n = v => v.toFixed(3), ARC = Math.PI * RADIUS;
 // The street lights stand all along the outside of the loop: the first one, how far apart, and where each lamp hangs.
 export const LAMP = { first: 60, every: TOTAL / Math.round(TOTAL / 190), x: ROAD / 2 - 2.1, y: 26 };

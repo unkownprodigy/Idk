@@ -10,11 +10,11 @@ import { RAMPS } from './ramps.js';
 import { buildBike, buildRider } from './bike.js';
 import { buildWorld, groundShadow } from './world.js';
 import { buildStudio } from './studio.js';
-import { night, high, flash, Mirror } from './night.js';
+import { night, high, flash, dash, Mirror } from './night.js';
 import { Traffic } from './traffic.js';
 import { Fleet } from './vehicles.js';
 import { Rigid, Ragdoll, setOpen } from './bodies.js';
-import { startAudio, updateAudio, thud, chime, whoosh, knock, horn, setMuted, pauseAudio } from './audio.js';
+import { startAudio, updateAudio, thud, chime, whoosh, knock, surge, horn, setMuted, pauseAudio } from './audio.js';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -62,7 +62,7 @@ const studio = buildStudio(renderer, scene, bike, world.light);
 let showroom = false; // the garage is open
 const wheel = V(0, 0, 0);
 const paint = () => {
-  flash.value = showroom ? 0 : night.value * (0.4 + 0.6 * cine);
+  flash.value = showroom ? 0 : night.value * (0.4 + 0.6 * Math.max(cine, rush));
   if (showroom) return studio.draw(clock, tall, 1 - save.fender / 100, calm);
   camera.updateMatrixWorld();
   mirror.draw(scene, camera, wheel.setFromMatrixPosition(bike.root.matrixWorld), free ? 99 : mode === 'crash' ? 0 : (ride.height - 1) * UNITS);
@@ -121,6 +121,7 @@ function frame(d, x = 0, y = 0, turn = 0, out = new THREE.Matrix4()) {
 const ground = (d, x, o) => free ? land.ground(...spotAt(d, x), o) : road.ground(d, x, o);
 // The ground he is on, without ramps, and standing still on it.
 const floor = () => free ? land.height(here.x, here.z) : 0;
+const feet = () => Math.max(0, Math.round((ride.height - floor() / UNITS - 1.2) * 3.281)); // how high he is over it
 const stand = () => { const r = newRide(); r.height += floor() / UNITS; return r; };
 
 // ---------------------------------------------------------------- traffic
@@ -215,17 +216,40 @@ wind.frustumCulled = false;
 camera.add(wind);
 scene.add(camera);
 function blow(dt) {
-  const force = calm || mode !== 'ride' ? 0 : clamp((ride.speed - 48) / 70, 0, 1) + kick * 0.3;
+  const force = calm || mode !== 'ride' ? 0 : clamp((ride.speed - 48) / 70, 0, 1) + kick * 0.3 + rush;
   wind.material.opacity += (force * (night.value ? 0.16 : 0.3) - wind.material.opacity) * Math.min(1, dt * 4);
   wind.visible = wind.material.opacity > 0.01;
   if (!wind.visible) return;
   windAt.forEach((o, i) => {
-    o.z += ride.speed * 1.5 * dt;
+    o.z += (ride.speed + rush * 50) * 1.5 * dt;
     if (o.z > 0) { o.z = -70 - Math.random() * 30; o.a = Math.random() * 6.28; o.r = 5 + Math.random() * 9; }
     const x = Math.cos(o.a) * o.r * 1.3, y = Math.sin(o.a) * o.r;
     windPos.set([x, y, o.z, x, y, o.z - 2 - ride.speed * 0.045], i * 6);
   });
   wind.geometry.attributes.position.needsUpdate = true;
+}
+// The streak of light his back wheel leaves in the air once a ramp has thrown him: a thin strip turned to face us.
+const TAIL = 46, tail = Array.from({ length: TAIL }, () => ({ p: V(0, -99, 0), on: 0 })), tailPos = new Float32Array(TAIL * 9), tailLit = new Float32Array(TAIL * 9); // bright down the middle, nothing at the edges
+const streak = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(tailPos, 3)).setAttribute('color', new THREE.BufferAttribute(tailLit, 3))
+  .setIndex(Array.from({ length: TAIL - 1 }, (_, i) => [0, 1, 3, 3, 1, 4, 1, 2, 4, 4, 2, 5].map(k => i * 3 + k)).flat()),
+new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+streak.frustumCulled = false;
+scene.add(streak);
+function trace(dt) {
+  const on = mode === 'ride' && view !== EYES && ride.air ? rush * rush : 0, side = V(0, 0, 0), to = V(0, 0, 0);
+  if (!(streak.visible = on > 0.02 || tail.some(o => o.on > 0.02))) return;
+  bike.rear.getWorldPosition(spot);
+  if (tail[1].p.distanceTo(spot) > 1.6) tail.unshift(tail.pop());
+  tail[0].p.copy(spot);
+  tail[0].on = tail[1].p.distanceTo(spot) < 12 ? on : 0; // not across a jump back after a crash
+  tail.forEach((o, i) => {
+    if (i) o.on *= Math.exp(-2.2 * dt);
+    const next = tail[Math.min(i + 1, TAIL - 1)].p, last = tail[Math.max(i - 1, 0)].p, thin = 1 - i / TAIL, k = o.on * thin * thin * 2.2;
+    side.subVectors(last, next).cross(to.subVectors(camera.position, o.p)).setLength(0.12 + 0.3 * thin);
+    tailPos.set([o.p.x + side.x, o.p.y + side.y, o.p.z + side.z, o.p.x, o.p.y, o.p.z, o.p.x - side.x, o.p.y - side.y, o.p.z - side.z], i * 9);
+    tailLit.set([k * 0.86, k * 0.93, k], i * 9 + 3);
+  });
+  streak.geometry.attributes.position.needsUpdate = streak.geometry.attributes.color.needsUpdate = true;
 }
 // Black marks left by a sliding rear tyre.
 const MARKS = 260;
@@ -546,6 +570,8 @@ const nextGoal = () => { const i = current(save.goals)[0]; if (i !== undefined &
 // ---------------------------------------------------------------- one fixed step of riding
 const STEP = 1 / 120;
 const ramps = RAMPS, under = {}, under2 = {};
+// How far he will fly from here, and then ride in `more` seconds. A ramp's boost speeds him up on the way down.
+const reaching = more => { const fast = Math.max(ride.speed, ride.owed * UNITS); return (ride.speed + fast) / 2 * ride.left + fast * more; };
 // Along the highway. True if that ended in a crash.
 function followRoad() {
   if (!ride.air) {
@@ -553,6 +579,11 @@ function followRoad() {
     // Riding help eases off towards the barrier, so a hard swerve ends beside it and not in it.
     const out = Math.sign(heading), room = EDGE - 0.6 - x * out;
     if (save.help && heading) heading = out * Math.min(Math.abs(heading), Math.asin(clamp(Math.max(0, room) * 5.5 / Math.max(ride.speed, 1), 0, 1)));
+  } else if (ride.air > 0.1) {
+    // He can't steer up there, so a long flight bends back to come down on the road, and riding help straightens it out.
+    const out = Math.sign(heading), most = Math.asin(clamp(Math.max(0, EDGE - 5 - x * out) / Math.max(reaching(0), 1), 0, 1));
+    heading -= out * Math.max(0, Math.abs(heading) - most) * STEP * 4;
+    if (save.help) heading *= 1 - STEP * 3;
   }
   const bend = place(d).bend;
   d = wrap(d + ride.speed * Math.cos(heading) * STEP * (bend ? RADIUS / (RADIUS + x) : 1));
@@ -585,6 +616,12 @@ function followLand() {
     // Riding help lines him up with a ramp just ahead, unless he steers away from it.
     if (!ride.air && save.help && save.learned && Math.abs(input.steer) < 0.2 && ride.speed > 10 && land.ahead(here.x, here.z, here.yaw, next)) rate += clamp((clamp(-next.w / 26, -0.4, 0.4) - next.a) * 3.4, -1, 1);
     here.yaw = wrapAngle(here.yaw - rate * STEP);
+  } else {
+    // In the air he can't steer, so if he would come down past the highway's far side, the air slows him in time.
+    const far = reaching(1.3), over = part => locate(here.x - Math.sin(here.yaw) * far * part, here.z - Math.cos(here.yaw) * far * part).x > EDGE - 6;
+    let part = 1;
+    while (part > 0.15 && over(part)) part -= 0.1;
+    if (part < 1) { ride.speed *= 1 - STEP * 2.5 * (1 - part); ride.owed = Math.min(ride.owed, ride.speed / UNITS); }
   }
   const s = Math.sin(here.yaw), c = Math.cos(here.yaw), run = ride.speed * STEP;
   // What the front wheel, then the middle of the bike, is about to touch.
@@ -623,6 +660,12 @@ function step() {
   stepRide(ride, input, MAPS[save.map], save.fender, STEP, save.help, near ? (u, o) => ground(d + u * UNITS, x, o) : undefined);
   if (free ? followLand() : followRoad()) return;
 
+  // A ramp's booster cuts in, and then throws him off the lip.
+  if (ride.boost && !boosted) { boosted = true; surge(); buzz([10, 45, 12, 40, 16, 35, 20, 30, 30]); }
+  else if (boosted && ride.lift < PHYSICS.boost.throw) {
+    boosted = false;
+    if (ride.air) { thud(0.7, 320, 0.4); whoosh(0.8, 950); buzz(60); puff(bike.rear.getWorldPosition(V(0, 0, 0)), velocity().multiplyScalar(0.2), 14); }
+  }
   if (ride.scraping && ride.speed > 3) {
     wear += fenderWear(ride, STEP);
     if (wear >= 1) {
@@ -658,6 +701,7 @@ function step() {
     for (const n of landedTricks) goal(n, 1);
   }
   if (!ride.air && wasAir) { top('air', wasAir); landedTricks.clear(); }
+  if (ride.air > 0.35) top('high', feet());
   wasAir = ride.air;
   count('far', ride.speed * STEP);
   if (up(ride, score) && !ride.air) count('up', ride.speed * STEP);
@@ -683,7 +727,7 @@ function step() {
     store();
   }
 }
-let wasAir = 0, kick = 0;
+let wasAir = 0, kick = 0, boosted = false, rush = 0, shown = 0; // rush: how much of a ramp's boost is still in the air
 // Where the rear tyre touches (or would): it swings round the centre of mass as the bike turns over.
 const reach = () => {
   const ahead = PHYSICS.cgAhead - PHYSICS.riderShift * ride.body;
@@ -868,7 +912,7 @@ function placeEyes(dt, narrow) {
   shake *= Math.exp(-6 * dt);
   kick *= Math.exp(-4 * dt);
   camera.near = 0.14;
-  camera.fov = 74 + narrow * 16 + (calm ? 0 : ride.speed * 0.1 + kick * 6);
+  camera.fov = 74 + narrow * 16 + (calm ? 0 : ride.speed * 0.1 + kick * 6 + rush * 9);
   camera.updateProjectionMatrix();
 }
 let camYaw = 0, camHeading = 0, camX = x, camUp = 0, crashRise = 5, camLift = 0, cine = 0, close = 0, roll = 0, push = 0, clear = 1;
@@ -890,7 +934,7 @@ function placeCamera(dt) {
     camUp += ((ride.air ? 0 : ride.rel) - camUp) * Math.min(1, dt * 3);
     if (mode === 'ride') {
       camLift += (Math.max(0, ride.height - 1.24 + (ride.air ? ride.rise / 9 : 0)) * UNITS - camLift) * Math.min(1, dt * 9);
-      cine += ((ride.air > 0.1 && ride.air + ride.left > 1.3 && ride.left > 0.45 && !calm && view < 2 ? 1 : 0) - cine) * Math.min(1, dt * 3.2);
+      cine += ((ride.air > 0.1 && ride.air + ride.left > 1.3 && ride.left > 0.8 && !calm && view < 2 ? 1 : 0) - cine) * Math.min(1, dt * 3.2);
     } else cine *= Math.exp(-3 * dt);
     const base = VIEWS[view] || VIEWS[0], mix = (a, b, w) => a.map((n, i) => n + (b[i] - n) * w), v = { from: mix(mix(base.from, SHOW.from, close), SIDE.from, cine), to: mix(mix(base.to, SHOW.to, close), SIDE.to, cine) };
     // Tucks in behind him when a ramp he is passing would block the view.
@@ -904,8 +948,10 @@ function placeCamera(dt) {
     aim.set(...v.to).applyMatrix4(tmp);
     if (mode === 'ride') {
       const behind = free ? Math.max(land.height(eye.x, eye.z), land.rampAt(eye.x, eye.z, under) ? under.h * UNITS : 0) : ground(d - v.from[2] * pull, camX + v.from[0], under).h * UNITS;
-      eye.y = Math.max(eye.y + camLift * (1 - cine * 0.12), behind + 1.6);
-      aim.y += camLift * (1 + cine * 0.03);
+      // From the side: looking up at him off the lip, then from above as he climbs, so the road is far below him.
+      const over = clamp((camLift - 24) / 36, 0, 1);
+      eye.y = Math.max(eye.y + camLift + cine * (over * 11 - Math.min(3, camLift * 0.12)), behind + 1.6);
+      aim.y += camLift - cine * over * 1.6;
     }
     if (mode === 'crash') { // chase the tumbling rider
       const away = doll.now.pelvis.clone().sub(axle()).setY(0);
@@ -916,7 +962,7 @@ function placeCamera(dt) {
       aim.y = Math.max(2, aim.y);
       eye.y = Math.max(eye.y, aim.y + 4);
     }
-    camera.fov = 57 + narrow * 16 + (calm ? 0 : ride.speed * 0.14 + push * 2.5 + kick * 7);
+    camera.fov = 57 + narrow * 16 + (calm ? 0 : ride.speed * 0.14 + push * 2.5 + kick * 7 + rush * 11);
   }
   camera.position.copy(eye);
   if (shake > 0.01 && !calm) camera.position.add(V(Math.sin(clock * 71), Math.sin(clock * 93), Math.sin(clock * 57)).multiplyScalar(shake * 0.35));
@@ -984,7 +1030,7 @@ function seek() {
   if (!free) return;
   const [lx, lz] = light, y = land.height(lx, lz), dx = lx - here.x, dz = lz - here.z, far = Math.hypot(dx, dz);
   world.beacon(lx, y, lz, clock);
-  if (mode === 'ride' && far < 10 && ride.height * UNITS - y < 45) {
+  if (mode === 'ride' && far < 10 && ride.height * UNITS - y < 170) { // anywhere up the beam
     const pay = Math.min(150, 50 + found++ * 10);
     save.cash += pay;
     count('lights');
@@ -1000,7 +1046,7 @@ function seek() {
 let shownAir = null;
 function draw() {
   write('cash', `$${save.cash.toLocaleString('en-US')}`);
-  write('speed', `${mph(ride.speed)}`);
+  write('speed', `${mph(mode === 'ride' ? shown : ride.speed)}`);
   write('fender', save.fender >= 40 ? '' : save.fender ? `Fender ${save.fender}%` : 'No fender');
   const angle = ride.rel * 180 / Math.PI, flying = mode === 'ride' && ride.air > 0.35, m = multiplier(score);
   $('run').classList.toggle('show', score.active);
@@ -1014,7 +1060,7 @@ function draw() {
     $('run').style.setProperty('--left', 1 - clamp(score.down / COMBO.link, 0, 1));
   } else if (texts.move !== '') { $('move').textContent = ''; }
   const flips = Math.floor(Math.abs(ride.flip) / (Math.PI * 2) + 0.35), spins = Math.floor(Math.abs(ride.turned) / (Math.PI * 2) + 0.15);
-  write('trick', flying ? [flips && `${flips > 1 ? flips + 'x ' : ''}${ride.flip < 0 ? 'Frontflip' : 'Backflip'}`, spins && spins * 360].filter(Boolean).join('  ') || `${ride.air.toFixed(1)}s air` : '');
+  write('trick', flying ? [flips && `${flips > 1 ? flips + 'x ' : ''}${ride.flip < 0 ? 'Frontflip' : 'Backflip'}`, spins && spins * 360].filter(Boolean).join('  ') || `${ride.air.toFixed(1)}s  ${feet()} ft` : mode === 'ride' && rush > 0.55 ? 'Boost' : '');
   if (shownAir !== flying) { shownAir = flying; TRICKS.forEach((k, i) => { $(`t${i}`).textContent = k[flying ? 'air' : 'ground'].short; }); }
 }
 
@@ -1058,7 +1104,7 @@ function drawPage() {
   $('allgoals').innerHTML = GOALS.map((g, i) => line(i, save.goals.includes(i) ? 'done' : left.includes(i) ? 'next' : '')).join('');
   $('progress').firstChild.style.width = `${save.goals.length / GOALS.length * 100}%`;
   $('numbers').innerHTML = [['Best wheelie', `${save.best.toFixed(1)}s`], ['Best payout', dollars(n.paid || 0)], ['Cash', dollars(save.cash)], ['Achievements', tally],
-    ['Ridden', `${((n.far || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['On one wheel', `${((n.up || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['Top speed', `${mph(n.fast || 0)} mph`], ['Longest air', `${(n.air || 0).toFixed(1)}s`], ['Flips landed', n.flips || 0], ['Lights found', n.lights || 0], ['Crashes', n.crashes || 0]].map(([k, v]) => `<li><b>${v}</b>${k}</li>`).join('');
+    ['Ridden', `${((n.far || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['On one wheel', `${((n.up || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['Top speed', `${mph(n.fast || 0)} mph`], ['Longest air', `${(n.air || 0).toFixed(1)}s`], ['Highest jump', `${n.high || 0} ft`], ['Flips landed', n.flips || 0], ['Lights found', n.lights || 0], ['Crashes', n.crashes || 0]].map(([k, v]) => `<li><b>${v}</b>${k}</li>`).join('');
   $('prices').innerHTML = [['Wheelie', `$${COMBO.cashPerSecond} a second`], ['Holding a trick', `+$${COMBO.trickPerSecond} a second`], ['Swerve', `from $${COMBO.swerve + 2}`], ['Close pass', `$${COMBO.close}`], ['Inches away', `$${COMBO.inches}`], ['Over a car', `$${COMBO.jumpCar}`], ['360 spin', `$${COMBO.spin}`], ['Backflip', `$${COMBO.backflip}`], ['Frontflip', `$${COMBO.frontflip}`], ['Landing on one wheel', 'pays double'], ['Lights in Open World', '$50 to $150'], ['Achievements', `up to ${dollars(Math.max(...GOALS.map(g => g.pay)))}`]].map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('');
   $('stake').textContent = score.cash >= 1 ? `Loses ${dollars(Math.floor(score.cash))}` : '';
   const price = (item, owned, on) => on ? 'Fitted' : owned ? 'Fit' : save.cash >= item.cost ? `<span class="buy">${dollars(item.cost)}</span>` : dollars(item.cost);
@@ -1191,6 +1237,10 @@ function tick(dt) {
     spare = Math.min(spare + dt, 0.1);
     while (spare >= STEP && mode === 'ride') { spare -= STEP; step(); }
   } else if (mode === 'crash' && (crashTimer -= dt) <= 0) recover();
+  const pushed = mode === 'ride' && (ride.boost || ride.air && ride.lift > 0.01);
+  rush += ((pushed ? 1 : 0) - rush) * Math.min(1, dt * (pushed ? 8 : 1.1));
+  dash.value = (dash.value + dt * (0.9 + rush * 3)) % 1000;
+  shown += (Math.max(ride.speed, ride.owed * UNITS) - shown) * Math.min(1, dt * 10); // the speed he is being given, not what the climb leaves him
   drive(dt);
   tumble(dt);
   drawBike(dt);
@@ -1198,6 +1248,7 @@ function tick(dt) {
   movePuffs(dt);
   blow(dt);
   placeCamera(dt);
+  trace(dt);
   follow(dt);
   updateAudio(ride.speed, input.throttle, ride.scraping && mode === 'ride', mode === 'ride', Math.max(ride.slip, ride.skid));
   draw();

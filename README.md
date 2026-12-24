@@ -1,8 +1,8 @@
 # Rearbound
 
-A 3D browser game: balance an electric dirt bike on its back wheel. **Play** is a coastal highway with traffic, ramps
-and a fender you can snap. **Open World** is the country inside that highway: hills, a dirt trail with more ramps,
-and a light to ride to, then another. Every second on one wheel pays. It is night, in the black and silver of the
+A 3D browser game: balance an electric dirt bike on its back wheel. **Play** is a coastal highway with traffic,
+boost ramps and a fender you can snap. **Open World** is the country inside that highway: hills, a dirt trail with
+more ramps, and a light to ride to, then another. Every second on one wheel pays. It is night, in the black and silver of the
 main menu; Settings has a switch for a sunny afternoon.
 
 ## Run it
@@ -29,6 +29,9 @@ same buttons do a heel clicker, can-can and Superman, on top of flips and spins.
 passes and jumping cars count too. Each different move raises the multiplier; repeating one of the
 last few pays less. The combo is paid 1.3 seconds after both wheels come down, and lost in a crash.
 Goals (pause screen) pay extra.
+
+Every ramp is a booster: it pushes him up the deck, throws him off the lip and brings him down faster than he came.
+The next one in the same line is always further off than the fastest bike can fly.
 
 ## Open World
 
@@ -58,7 +61,7 @@ The figures in `js/config.js` are estimates, not the manufacturer's data.
 
 ## Change it
 
-- `js/config.js`: power, payouts, prices, colours, balance help
+- `js/config.js`: power, the ramps' boost, payouts, prices, colours, balance help
 - `js/ramps.js`: ramp shapes and where they stand round the loop
 - `js/land.js`: the open world: hills, trail, ramps, trees, rocks and lights
 - `js/physics.js`: riding model; `js/score.js`: tricks, combos and goals (`npm test` checks all of these)

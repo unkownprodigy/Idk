@@ -77,6 +77,21 @@ export function whoosh(volume = 0.4, freq = 600) {
   s.connect(b); b.connect(g); g.connect(master);
   s.start(t, Math.random()); s.stop(t + 0.38);
 }
+// A ramp's booster: a howl that climbs all the way to the lip.
+export function surge() {
+  if (!ctx) return;
+  const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime;
+  s.buffer = noise; b.type = 'bandpass'; b.Q.value = 2.2;
+  b.frequency.setValueAtTime(260, t);
+  b.frequency.exponentialRampToValueAtTime(2600, t + 0.7);
+  g.gain.setValueAtTime(0.001, t);
+  g.gain.linearRampToValueAtTime(0.7, t + 0.45);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 1.1);
+  s.connect(b); b.connect(g); g.connect(master);
+  s.start(t, Math.random()); s.stop(t + 1.1);
+  beep('triangle', 105, 0.34, 0, 0.9, 4.2);
+  beep('sawtooth', 52, 0.1, 0, 0.9, 4.2);
+}
 const beep = (type, f, volume, from, length, bend = 1) => {
   const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + from;
   o.type = type;

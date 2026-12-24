@@ -5,7 +5,7 @@ import { Mesher, at, box, tube, loft } from './mesher.js';
 import { TOTAL, ROAD, HALF, RADIUS, frame } from './track.js';
 import { RAMPS, RAMP_HALF, profile } from './ramps.js';
 import * as country from './land.js';
-import { night, lit, LAMP, LAMPLIGHT, Glows } from './night.js';
+import { night, dash, lit, LAMP, LAMPLIGHT, Glows } from './night.js';
 
 // Compass bearing (radians right of the first straight) and height of the sun.
 const BEARING = 1.72, HEIGHT = 0.24, MOON = 0.34; // and how high the light is at night, when it keeps ahead of the rider
@@ -513,7 +513,6 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       light.intensity = on ? 2.2 : 4.6;
       bulb.color.set(on ? '#ffffff' : '#ffe2b0').multiplyScalar(on ? 3 : 1);
       towers.forEach(m => { m.emissiveIntensity = on ? 0.5 : 0; });
-      glowing.forEach(m => { m.emissiveIntensity = on ? 1 : 0; });
       glows.done();
     },
     // Draws everything in the open world once, wherever it is, so the graphics chip has it all ready.
@@ -548,10 +547,9 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   };
 }
 
-// Ramps: black decks on a steel frame, marked in white, with a flag each side to spot from afar.
+// Ramps: black decks on a steel frame, marked in white, with lights running up the arrows, and a banner of the same each side to spot from afar.
 // where(ramp, metres along, units across, height, matrix) puts a part in its place.
 let ply, marks;
-const glowing = []; // what lights up at night
 const arrows = (g, w, h, color, edge = color) => {
   g.fillStyle = color;
   for (const y of [40, 296]) { g.beginPath(); g.moveTo(w * 0.2, y + 150); g.lineTo(w / 2, y + 40); g.lineTo(w * 0.8, y + 150); g.lineTo(w * 0.8, y + 100); g.lineTo(w / 2, y - 10); g.lineTo(w * 0.2, y + 100); g.fill(); }
@@ -565,10 +563,8 @@ function buildRamps(list, where) {
     for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(16,14,13,${random(0.05, 0.2)})`; g.fillRect(w / 2 + random(-60, 40), 0, random(4, 22), h); } // tyre marks
     g.fillStyle = 'rgba(0,0,0,.55)'; for (const y of [0, 128, 256, 384]) { g.fillRect(0, y, w, 2); for (let x = 30; x < w; x += 48) g.fillRect(x, y + 6, 4, 4); }
   });
-  marks ||= canvasTexture(256, 512, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); arrows(g, w, h, '#8a8f96', '#fff'); });
+  marks ||= canvasTexture(256, 512, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); arrows(g, w, h, '#c8ccd2', '#fff'); });
   const pos = [], uv = [], idx = [], m = new THREE.Matrix4(), v = new THREE.Vector3(), o = {}, steel = new Mesher();
-  const flag = new THREE.PlaneGeometry(1.5, 5, 1, 5).translate(0.85, 0, 0);
-  const flagIn = flag.clone().translate(-1.7, 0, 0);
   for (const r of list) {
     const k = r.kind, n = Math.ceil(k.whole / 0.75), first = pos.length / 3;
     const spot = (u, x, y) => { where(r, u, x, y, m); return v.setFromMatrixPosition(m).toArray(); };
@@ -590,7 +586,9 @@ function buildRamps(list, where) {
     }
     for (const x of [-RAMP_HALF, RAMP_HALF]) { // clear of the lanes either side
       bar(spot(0, x, 0), spot(0, x, 8.4), 0.07, '#d8d5cd');
-      steel.add('steel', x < 0 ? flag : flagIn, r.name === 'mega' ? '#ffffff' : '#c9ced4', where(r, 0, x, 5.9, new THREE.Matrix4()));
+      const a = pos.length / 3, left = x < 0 ? x + 0.1 : x - 1.6;
+      for (const v of [0, 5]) for (const u of [0, 1]) { pos.push(...spot(0, left + u * 1.5, 3.4 + v)); uv.push(u, v / 3); }
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
     }
   }
   const deck = new THREE.BufferGeometry();
@@ -598,8 +596,9 @@ function buildRamps(list, where) {
   deck.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   deck.setIndex(idx);
   deck.computeVertexNormals();
-  const group = new THREE.Group(), top = lit(new THREE.MeshStandardMaterial({ map: ply, emissiveMap: marks, emissive: '#fff', emissiveIntensity: night.value, roughness: 0.7, side: THREE.DoubleSide }));
-  glowing.push(top);
+  const group = new THREE.Group(), top = lit(patch(new THREE.MeshStandardMaterial({ map: ply, emissiveMap: marks, roughness: 0.7, side: THREE.DoubleSide }), { dash }, 'uniform float dash;', {
+    emissivemap_fragment: 'totalEmissiveRadiance+=texture2D(emissiveMap,vEmissiveMapUv).rgb*(night*.45+1.8*pow(1.-fract(dash-vEmissiveMapUv.y*.5),3.));',
+  }));
   for (const mesh of [new THREE.Mesh(deck, top), new THREE.Mesh(steel.geometry('steel'), lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide })))]) {
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);

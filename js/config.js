@@ -24,6 +24,9 @@ export const PHYSICS = { // SI units: metres, kilograms, newtons, seconds
   // The rider's reflexes: resisting torque (N m) and an educated throttle hand.
   // In the air: how fast he can throw the bike round, radians/second, and how quickly.
   air: { flip: 7.2, turn: 6.4, quick: 4.5, goal: 45 },
+  // Ramps are boosters. They push him up the deck (m/s2, until he is going `limit` m/s), throw him off the lip
+  // (m/s, straight up) and bring him down faster than he came by `gain` m/s, up to `over` times the bike's top speed.
+  boost: { push: 12, limit: 34, throw: 3, gain: 4, over: 1.12 },
   help: { damping: 17, range: 30, base: 1.4, torque: 1300, lift: 0.6, climb: 0.9, cruise: 0.2, hold: 0.75, limit: 950, tuck: 0.7, burst: 1.35, release: 0.6, trick: 0.3 },
 };
 export const FENDER = {

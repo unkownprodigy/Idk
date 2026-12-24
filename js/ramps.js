@@ -43,13 +43,12 @@ export function profile(k, u, o) {
   return o;
 }
 
-// Distance round the loop, sideways place, kind. Two straights with a bend after each.
-// Between-lane places only (0 and 14 either side), so traffic never drives through one.
-const plan = ['kicker 14', 'big 0', 'table 14', 'kicker 0', 'mega 14', 'kicker 14', 'big 14', 'table 0', 'kicker -14', 'big 14'];
-export const RAMPS = [];
-for (const [start, list] of [[1080, plan], [3260, ['kicker 14', 'kicker 0']], [4240, [...plan.slice(4), ...plan.slice(0, 4)]], [7220, ['kicker 0', 'kicker 14']]]) {
-  list.forEach((p, i) => { const [name, x] = p.split(' '); RAMPS.push({ d: start + i * (list.length > 2 ? 275 : 370), x: +x, name, kind: KINDS[name] }); });
-}
+// Every ramp round the loop: kind and sideways place. Between-lane places only (0 and 14 either side), so traffic
+// never drives through one. They throw him a long way, so the next in the same line is always further off than the
+// fastest bike can fly: two along, or three after a mega.
+export const RAMPS = ['kicker 14', 'big 0', 'table 14', 'kicker 0', 'mega 14', 'kicker 0', 'kicker -14', 'big 14', 'table 0', 'big 14', 'kicker 0',
+  'table 14', 'big 0', 'kicker 14', 'mega 0', 'big 14', 'kicker -14', 'table 0', 'big 14', 'kicker 0', 'kicker 14', 'big 0']
+  .map((p, i) => { const [name, x] = p.split(' '); return { d: 1080 + i * 320, x: +x, name, kind: KINDS[name] }; });
 
 // Ramps standing on the loop. Heights here are in metres, like the physics.
 export const rampNear = (d, x, before = 90, after = 90) => RAMPS.find(r => Math.abs(x - r.x) <= RAMP_HALF && gap(r.d, d) > -before && gap(r.d, d) < r.kind.whole * 3 + after);

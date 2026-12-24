@@ -29,10 +29,19 @@ limit() { perl -e 'alarm shift; exec @ARGV or exit 1' "$@"; } # macOS has no tim
 settled() { tr -d '\r' < "$1" | awk -v want="GAME $2" '/^GAME READY/ { ok = bad = 0 } /^GAME ERROR/ { bad = 1 } index($0, want) == 1 { ok = 1 } END { exit !(ok && !bad) }'; }
 dropped='get(Shader|Program)(InfoLog|Parameter|PrecisionFormat)' # how three.js trips over a chip that has gone; any other error is a fault
 
+# A busy simulator can ignore a request for minutes. If the old copy of the app is still there,
+# launching only brings that one back to the front, and nothing new is tried.
+running() { pgrep -f 'Rearbound[.]app/Rearbound' >/dev/null; }
+stop() {
+  for try in 1 2 3 4 5 6; do running || return; limit 30 xcrun simctl terminate "$device" $id >/dev/null 2>&1; sleep 2; done
+  running && { say "it would not close, so it is made to"; pkill -9 -f 'Rearbound[.]app/Rearbound'; sleep 2; }
+}
+
 play() { # shot name, what to wait for, most seconds, script
   say "playing $1"
-  limit 30 xcrun simctl terminate "$device" $id >/dev/null 2>&1
+  stop
   SIMCTL_CHILD_GAME_SCRIPT="$4" xcrun simctl launch --console-pty "$device" $id > "shots/$1.log" 2>&1 < /dev/null &
+  for ((s = 0; s < 240; s += 2)); do running && break; sleep 2; done # until it has opened
   for ((s = 0; s < $3; s += 2)); do settled "shots/$1.log" "$2" && break; sleep 2; done
   sleep 3; limit 60 xcrun simctl io "$device" screenshot "shots/$1.png" >/dev/null 2>&1 || say "no screenshot"
   tr -d '\r' < "shots/$1.log" | grep '^GAME' | cut -c1-600 > lines
@@ -59,7 +68,7 @@ kept=$(grep 'GAME READY' lines | grep -oE '"cash":[0-9]+' | cut -d: -f2)
 # An iPad app may not turn its own window, so only the iPhone is tried sideways.
 if [ $name = phone ]; then play $name-sideways RODE 240 "$sideways"; else play $name-open RODE 240 "$open"; fi
 # The home screen, to see the icon and its name.
-limit 30 xcrun simctl terminate "$device" $id >/dev/null 2>&1
+stop
 sleep 4; limit 60 xcrun simctl io "$device" screenshot "shots/$name-home.png" >/dev/null 2>&1
 rm -f lines
 kill $(jobs -p) 2>/dev/null

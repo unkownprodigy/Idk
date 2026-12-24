@@ -14,7 +14,7 @@ Copy each block into the field with the same name in App Store Connect.
 
 **Promotional text** (170 at most)
 
-    Lift the front, find the balance point and hold it. Swerve through traffic, send backflips off the ramps, or leave the road and roam the open world.
+    Lift the front, find the balance point and hold it. Hit the boost ramps, backflip high over the traffic, or leave the road and roam the open world.
 
 **Keywords** (100 at most)
 
@@ -33,7 +33,7 @@ Copy each block into the field with the same name in App Store Connect.
     Knee knockers, one leg, one hand. Swerve lane to lane without dropping the front. Mix different moves to raise your multiplier, then set both wheels down to get paid.
 
     HIT THE RAMPS
-    Backflips, frontflips, 360s, heel clickers, can-cans and Supermans. Land a flip on the back wheel and it pays double.
+    Every ramp speeds you up and throws you high over the road. Backflips, frontflips, 360s, heel clickers, can-cans and Supermans. Land a flip on the back wheel and it pays double.
 
     EXPLORE THE OPEN WORLD
     Leave the highway for hills, dirt trails and big ramps. Go wherever you point the bike and chase the lights, which pay more as you go.

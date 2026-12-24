@@ -1,7 +1,7 @@
 // node tests/physics.test.js : simulated riders, from pinned throttle to a careful human.
 import assert from 'node:assert/strict';
-import { MAPS, mph } from '../js/config.js';
-import { KINDS, profile } from '../js/ramps.js';
+import { MAPS, PHYSICS, mph } from '../js/config.js';
+import { KINDS, RAMPS, RAMP_HALF, wrap, profile } from '../js/ramps.js';
 import { newRide, stepRide, fenderWear, turn, aim, BALANCE } from '../js/physics.js';
 import { judge, newScore, stepScore, addMove, multiplier, newSwerve, stepSwerve, GOALS, current, meet } from '../js/score.js';
 
@@ -83,8 +83,8 @@ for (const map of MAPS) {
   assert(t < 2.5, `${map.name} can lift the front at top speed`);
 }
 // Ramps: ride up on the back wheel, throw flips, let go, and land still in the wheelie.
-function jump(kind, speed, wheelie, air, help = true) {
-  const s = newRide(), score = newScore(), out = { top: 0, air: 0, trick: null, crash: '' };
+function jump(kind, speed, wheelie, air, help = true, map = MAPS[1]) {
+  const s = newRide(), score = newScore(), out = { top: 0, air: 0, far: 0, trick: null, crash: '' }; // far: where he comes down, from the foot of the ramp
   s.speed = speed;
   if (wheelie) Object.assign(s, { pitch: 0.8, height: 1 / 3 + 0.68 * Math.sin(0.8) + 0.6 * Math.cos(0.8) });
   const start = 12;
@@ -92,9 +92,10 @@ function jump(kind, speed, wheelie, air, help = true) {
     const from = s.dist, land = (u, o) => profile(KINDS[kind], from + u - start, o);
     const e = deg(s.rel) + deg(s.pitchVel) * 0.3 - 47;
     const ground = !wheelie ? { throttle: 1, weight: -1 } : e < -4 ? { throttle: 1, weight: 1 } : e > 4 ? { weight: -0.3 } : { throttle: 1 };
-    stepRide(s, { throttle: 0, brake: 0, steer: 0, weight: 0, ...(s.air ? { throttle: 1, ...air(s) } : ground) }, MAPS[1], 100, DT, help, land);
+    stepRide(s, { throttle: 0, brake: 0, steer: 0, weight: 0, ...(s.air ? { throttle: 1, ...air(s) } : ground) }, map, 100, DT, help, land);
     stepScore(score, s, DT);
     out.top = Math.max(out.top, s.height);
+    if (s.trick && !out.trick) out.far = (s.dist - start) * 3;
     out.air = Math.max(out.air, s.air);
     if (s.trick && s.trick.air > (out.trick?.air ?? 0)) out.trick = s.trick;
     if (out.trick) after += DT;
@@ -115,6 +116,25 @@ for (const kind of Object.keys(KINDS)) for (const speed of [36, 50, 70, 100]) {
   row(`${kind} ${speed} backflip`, flip);
   if (flip.air > 1.3) assert(!flip.crash && flip.wheelie && flip.trick.flips === 1 && flip.trick.clean, 'backflip to wheelie');
 }
+// The boost: a good deal higher than the ramp alone would send him, and faster out than in.
+const boost = { ...PHYSICS.boost };
+for (const kind of Object.keys(KINDS)) for (const speed of [30, 45, 65]) {
+  const r = jump(kind, speed, true, () => ({}));
+  Object.assign(PHYSICS.boost, { push: 0, throw: 0, gain: 0 });
+  const plain = jump(kind, speed, true, () => ({}));
+  Object.assign(PHYSICS.boost, boost);
+  console.log(`${kind} at ${mph(speed)} mph: ${plain.top.toFixed(1)} m without the boost, ${r.top.toFixed(1)} m with it, and away at ${mph(r.s.speed)} mph`);
+  assert(!r.crash && r.top > plain.top + 2.5 && r.top > plain.top * 1.25, 'the boost shoots him higher');
+  assert(r.s.speed > speed + 6, 'and he leaves faster than he came');
+}
+// However fast the bike, he never comes down on the next ramp in the same line.
+for (const map of MAPS) for (const wheelie of [true, false]) {
+  const far = Object.fromEntries(Object.keys(KINDS).map(kind => [kind, jump(kind, map.top, wheelie, () => ({}), true, map).far]));
+  for (const r of RAMPS) for (const o of RAMPS) if (o !== r && Math.abs(o.x - r.x) < RAMP_HALF * 2) {
+    assert(wrap(o.d - r.d) > far[r.name] + 25, `${map.name}, ${r.name} at ${r.d} flies ${far[r.name].toFixed(0)}, on to the ${o.name} at ${o.d}`);
+  }
+}
+assert(RAMPS.every((r, i) => !i || r.d - RAMPS[i - 1].d > 200), 'spread out round the loop');
 const twice = jump('big', 70, true, flipFor(2));
 row('big 70 double', twice);
 assert(twice.trick.flips === 2 && twice.wheelie && !twice.crash, 'double backflip to wheelie');

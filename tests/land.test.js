@@ -38,13 +38,22 @@ function rider(x, z, yaw, speed) {
   };
   return p;
 }
-// Every ramp takes a learner up, into the air and down again in one piece.
-for (const r of land.JUMPS) for (const speed of [45, 60, 75]) {
+// Every ramp takes a learner up, into the air and down again in one piece, with a second to spare before anything is in his way.
+for (const r of land.JUMPS) for (const speed of [45, 60, 75, 90]) {
   const p = rider(r.x + r.sin * 45, r.z + r.cos * 45, r.yaw, speed);
-  let air = 0, far = '';
-  for (let t = 0; t < 5 && !far; t += DT) { far = p.go({ throttle: 1 }, MAPS[2]); air = Math.max(air, p.s.air); }
+  let air = 0, far = '', down = 0;
+  for (let t = 0; t < 9 && !far && down < 1; t += DT) {
+    far = p.go({ throttle: 1 }, MAPS[2]);
+    air = Math.max(air, p.s.air);
+    if (air > 1 && !p.s.air) down ||= DT;
+    if (down) down += DT;
+    const at = [p.x - Math.sin(p.yaw) * 5, p.z - Math.cos(p.yaw) * 5];
+    if (land.bump(...at, 0.5, (p.s.height - 0.93) * 3 - land.height(p.x, p.z))) far ||= 'into a palm or a rock';
+    if (locate(...at).x > 31) far ||= 'into the barrier';
+    if (down && land.rampAt(...at, {})) far ||= 'on to another ramp';
+  }
   assert.equal(far, '', `${r.name} at ${r.x.toFixed(0)}, ${r.z.toFixed(0)}: ${far} at ${speed}`);
-  assert(air > 0.25, `${r.name} at ${r.x.toFixed(0)}, ${r.z.toFixed(0)} throws him up: ${air.toFixed(2)} s at ${speed}`);
+  assert(air > 2, `${r.name} at ${r.x.toFixed(0)}, ${r.z.toFixed(0)} throws him up: ${air.toFixed(2)} s at ${speed}`);
 }
 // Riders who go wherever they like.
 let seed = 9;

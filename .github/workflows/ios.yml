@@ -23,7 +23,7 @@ defaults:
 jobs:
   check:
     runs-on: macos-26-intel # a separate pool, often quicker to get than macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45 # the simulator can stall for minutes
     strategy:
       fail-fast: false
       matrix:

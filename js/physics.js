@@ -20,6 +20,7 @@ export const newRide = () => ({
   // In the air: time since either wheel touched, time left, and how far it has turned over and round.
   air: 0, left: 0, flip: 0, turn: 0, turnVel: 0, turned: 0, slope: 0, rel: 0, stick: 0,
   trick: null, crashed: '', hill: false,
+  boost: false, lift: 0, owed: 0, // from a ramp: being pushed now, the throw still to come, the speed he is to land with
 });
 const TAU = Math.PI * 2;
 export const wrapAngle = a => a - TAU * Math.round(a / TAU);
@@ -165,6 +166,28 @@ function substep(s, input, map, fender, help, dt, land, moved) {
     }
   }
   s.stick = Math.max(0, s.stick - dt);
+
+  // A ramp's boost: along the deck on the way up, then straight up as he leaves the lip. It acts on
+  // the bike as a whole, so it never tips him. The speed it owes him comes on the way down.
+  const deck = !back.soft && back.t > 0.02, nose = !fore.soft && fore.t > 0.02;
+  s.boost = deck && rearLoad > 0 || nose && !up;
+  if (s.boost) {
+    const B = P.boost, t = Math.max(deck ? back.t : 0, nose ? fore.t : 0), push = P.mass * B.push * clamp((B.limit - v / Math.cos(t)) / 4, 0, 1) * (1 - input.brake);
+    along += push * Math.cos(t);
+    upward += push * Math.sin(t);
+    if (!s.owed || s.air > 0.3) s.owed = Math.max(v, Math.min(v + B.gain, map.top / UNITS * B.over)); // a bounce on the deck is still the same ramp
+    s.lift = B.throw;
+  } else if (!deck && s.owed) {
+    if (flying) {
+      const throwing = Math.min(s.lift / dt, P.boost.throw / 0.2);
+      upward += P.mass * throwing;
+      s.lift -= throwing * dt;
+      if (s.rise < 0) along += P.mass * clamp((s.owed - v) / Math.max(0.25, s.left), 0, 14);
+    } else {
+      along += P.mass * clamp((s.owed - v) * 10, 0, 14) * (1 - input.brake);
+      if ((s.owed -= dt * 10) < v) s.owed = s.lift = 0;
+    }
+  }
 
   // In the air the rider throws the bike round with his body. Let go and it keeps its spin,
   // or with help on he finishes the flip he is in and holds the bike ready to land.

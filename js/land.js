@@ -9,7 +9,7 @@ export const DROP = 0.35; // the grass lies this much below the road
 const INSIDE = r => 1 - smooth(-78, -42, r); // 1 well inside the loop, 0 beside the road
 
 // x, z, half width across and along, height
-const HILLS = [[0, -40, 98, 150, 30], [-28, -745, 74, 92, 20], [52, -905, 62, 74, 15], [0, -1262, 128, 64, 14], [18, 1105, 92, 78, 17], [-150, 560, 64, 78, 11], [158, 330, 58, 66, 9], [-150, -545, 60, 82, 12], [172, -640, 50, 80, 10], [-165, -1040, 60, 84, 12], [165, -1290, 56, 70, 10], [-160, 1130, 56, 80, 11], [60, 1390, 84, 64, 13], [-70, -1545, 80, 60, 12]];
+const HILLS = [[0, -40, 98, 150, 30], [-28, -745, 74, 92, 20], [52, -905, 62, 74, 15], [0, -1262, 128, 64, 14], [18, 1105, 92, 78, 17], [-160, 280, 64, 78, 11], [160, 655, 58, 66, 9], [-155, -795, 60, 82, 12], [172, -382, 50, 80, 10], [-175, -1335, 60, 84, 12], [160, 130, 56, 70, 10], [-157, 845, 56, 80, 11], [60, 1390, 84, 64, 13], [-70, -1545, 80, 60, 12]];
 const BOWLS = [[0, 620, 62, 54, 13]]; // x, z, radius of the rim, half its width, height
 const WHOOPS = [[-62, 330, 5], [70, -420, 6]].flatMap(([x, z, n]) => Array.from({ length: n }, (_, i) => [x, z - i * 62, 48, 31, 4]));
 
@@ -21,14 +21,16 @@ export const TRAIL = POINTS.flatMap((_, i) => {
   return Array.from({ length: 28 }, (_, j) => [0, 1].map(k => curve(a[k], b[k], c[k], d[k], j / 28)));
 });
 const heading = ([ax, az], [bx, bz]) => Math.atan2(ax - bx, az - bz);
-// Ramps on the trail, [how far along it, kind], and out in the open, [x, z, heading, kind].
+// Ramps on the trail, [how far along it, kind], and out in the open, [x, z, heading, kind]. Those on the trail
+// stand where it heads inland: they throw him 100 metres and more, and the other way lies the highway.
 export const JUMPS = [
-  ...[[0.52, 'kicker'], [2.5, 'table'], [4.5, 'big'], [6.55, 'kicker'], [8.52, 'big'], [12.4, 'table'], [14.5, 'kicker'], [16.5, 'big'], [18.5, 'table'], [20.5, 'kicker'], [22.45, 'big']].map(([at, kind]) => {
+  ...[[1.5, 'kicker'], [3.5, 'table'], [5.5, 'big'], [7.5, 'big'], [9.5, 'kicker'], [13.5, 'table'], [15.5, 'kicker'], [17.5, 'big'], [19.5, 'table'], [21.5, 'kicker']].map(([at, kind]) => {
     const i = Math.round(at * 28);
     return { x: TRAIL[i][0], z: TRAIL[i][1], yaw: heading(TRAIL[i], TRAIL[(i + 5) % TRAIL.length]), name: kind, kind: KINDS[kind] };
   }),
-  ...[[0, 905, 0, 'mega'], [36, 262, 0, 'big'], [-30, -520, 0, 'mega'], [0, -1085, 0, 'big'], [30, -300, Math.PI, 'big'], [0, 340, Math.PI, 'mega'], [-40, 1330, 0, 'table']].map(([x, z, yaw, kind]) => ({ x, z, yaw, name: kind, kind: KINDS[kind] })),
+  ...[[-53, 924, 0, 'mega'], [42, 212, 0, 'big'], [-27, -596, 0, 'mega'], [0, -1086, 0, 'big'], [-49, -232, Math.PI, 'big'], [59, 321, Math.PI, 'mega'], [-25, 1329, 0, 'table']].map(([x, z, yaw, kind]) => ({ x, z, yaw, name: kind, kind: KINDS[kind] })),
 ].map(r => ({ ...r, sin: Math.sin(r.yaw), cos: Math.cos(r.yaw) }));
+const FLIGHT = k => k.whole * 3 + 470 + k.tall * 25; // from the foot of a ramp to where the fastest bike comes down, and a bit more
 // Where a point is in a ramp's own terms: u along it, w to its right.
 const from = (r, x, z, o) => { const dx = x - r.x, dz = z - r.z; o.u = -dx * r.sin - dz * r.cos; o.w = dx * r.cos - dz * r.sin; return o; };
 
@@ -145,10 +147,12 @@ export function ground(x, z, yaw, o) {
 // Trees and rocks: x, z, how wide they are to run into, and how tall.
 let seed = 77;
 const random = (a = 0, b = 1) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647);
+export const START = { x: -200, z: 1050, yaw: 0.04 }; // on the trail, with nothing in the way for 300 metres
 const clear = (x, z, room) => {
   if (locate(x, z).x > -46) return false;
+  if (z < START.z + 20 && z > START.z - 920 && Math.abs(START.x - START.yaw * (START.z - z) - x) < room + 5) return false;
   for (let i = 0; i < TRAIL.length; i += 2) if (Math.hypot(x - TRAIL[i][0], z - TRAIL[i][1]) < room + 9) return false;
-  for (const r of JUMPS) { from(r, x, z, o1); if (Math.abs(o1.w) < room + 6 && o1.u > -90 && o1.u < r.kind.whole * 3 + 260) return false; }
+  for (const r of JUMPS) { from(r, x, z, o1); if (Math.abs(o1.w) < room + 6 + Math.max(0, o1.u) * 0.02 && o1.u > -90 && o1.u < FLIGHT(r.kind)) return false; }
   for (const [cx, cz, r, w] of BOWLS) if (Math.hypot(x - cx, z - cz) < r + w) return false;
   return true;
 };
@@ -172,4 +176,3 @@ export const bump = (x, z, reach, high = 0) => solid.find(s => high < s.tall && 
 export const LIGHTS = [...HILLS.filter(h => h[4] > 9).map(([x, z]) => [x, z]), ...BOWLS.map(([x, z]) => [x, z]),
   ...JUMPS.map(r => [r.x - r.sin * (r.kind.whole * 3 + 120), r.z - r.cos * (r.kind.whole * 3 + 120)]).filter(([x, z]) => locate(x, z).x < -40),
   ...TRAIL.filter((_, i) => i % 56 === 20), ...[350, 1500, 2600, 4400, 5400, 6300, 7300].map(d => { const p = place(d); return [p.x + 7 * Math.cos(p.yaw), p.z - 7 * Math.sin(p.yaw)]; })].filter(([x, z]) => !bump(x, z, 4) && !rampAt(x, z, {}));
-export const START = { x: -200, z: 1050, yaw: 0.04 }; // on the trail, with nothing in the way for 300 metres
