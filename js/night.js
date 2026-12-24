@@ -5,6 +5,7 @@ import { HALF, RADIUS, TOTAL, ROAD } from './track.js';
 
 export const night = { value: 1 }; // 1 at night, 0 by day
 export const high = { value: 800 }; // the picture's height in pixels
+export const flash = { value: 0 }; // a soft light on the bike and rider from where we watch, so he stands out in the dark; stronger in big jumps
 const n = v => v.toFixed(3), ARC = Math.PI * RADIUS;
 // The street lights stand all along the outside of the loop: the first one, how far apart, and where each lamp hangs.
 export const LAMP = { first: 60, every: TOTAL / Math.round(TOTAL / 190), x: ROAD / 2 - 2.1, y: 26 };
@@ -27,16 +28,19 @@ export function lit(material, grey = 0, rim = 0, dim = 0.7) {
   material.onBeforeCompile = (s, r) => {
     before.call(material, s, r);
     s.uniforms.night = night;
+    s.uniforms.flash = flash;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;').replace('#include <skinning_vertex>', `#include <skinning_vertex>
       vec4 inWorld=vec4(transformed,1.);
       #ifdef USE_INSTANCING
         inWorld=instanceMatrix*inWorld;
       #endif
       vWorld=(modelMatrix*inWorld).xyz;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;${LAMPLIGHT}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;${rim ? 'uniform float flash;' : ''}${LAMPLIGHT}`)
       .replace('#include <color_fragment>', `#include <color_fragment>${grey ? `\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11)))*${n(dim)},night*${n(grey)});` : ''}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(.94,.97,1.)*1.5*lamplight(vWorld,inverseTransformDirection(normal,viewMatrix).y);'
-        + (rim ? `\n{ float side=1.-abs(dot(normal,normalize(vViewPosition))); totalEmissiveRadiance+=night*${n(rim)}*vec3(.94,.97,1.)*side*side*side*(.35+.65*clamp(inverseTransformDirection(normal,viewMatrix).y+.3,0.,1.)); }` : ''));
+        + (rim ? `\n{ float side=1.-abs(dot(normal,normalize(vViewPosition))); totalEmissiveRadiance+=night*${n(rim)}*vec3(.94,.97,1.)*side*side*side*(.35+.65*clamp(inverseTransformDirection(normal,viewMatrix).y+.3,0.,1.));
+        const vec3 from=vec3(.47,.52,.71); float shine=max(0.,dot(normal,normalize(from+normalize(vViewPosition))));
+        totalEmissiveRadiance+=flash*vec3(.94,.97,1.)*(diffuseColor.rgb*max(0.,dot(normal,from))*1.5+.1*pow(shine,20.)); }` : ''));
   };
   material.customProgramCacheKey = () => `${key}lit${grey},${rim},${dim}`;
   return material;

@@ -10,7 +10,7 @@ import { RAMPS } from './ramps.js';
 import { buildBike, buildRider } from './bike.js';
 import { buildWorld, groundShadow } from './world.js';
 import { buildStudio } from './studio.js';
-import { night, high, Mirror } from './night.js';
+import { night, high, flash, Mirror } from './night.js';
 import { Traffic } from './traffic.js';
 import { Fleet } from './vehicles.js';
 import { Rigid, Ragdoll, setOpen } from './bodies.js';
@@ -62,6 +62,7 @@ const studio = buildStudio(renderer, scene, bike, world.light);
 let showroom = false; // the garage is open
 const wheel = V(0, 0, 0);
 const paint = () => {
+  flash.value = showroom ? 0 : night.value * (0.4 + 0.6 * cine);
   if (showroom) return studio.draw(clock, tall, 1 - save.fender / 100, calm);
   camera.updateMatrixWorld();
   mirror.draw(scene, camera, wheel.setFromMatrixPosition(bike.root.matrixWorld), free ? 99 : mode === 'crash' ? 0 : (ride.height - 1) * UNITS);
@@ -1039,7 +1040,7 @@ function show(name) {
 }
 const back = () => show(trail.pop() || home());
 // Keeps the light and its shadows on him.
-const follow = dt => world.follow(mode === 'crash' ? doll.now.pelvis : axle(floor()), (free ? here.yaw : road.place(d).yaw) + (view === 2 ? Math.PI / 2 + 0.09 : 0), free ? dt : undefined); // from the side it shines behind him
+const follow = dt => world.follow(mode === 'crash' ? doll.now.pelvis : axle(floor()), free ? here.yaw : road.place(d).yaw, free ? dt : undefined, view === 2 ? Math.PI / 2 + 0.09 : cine * 0.55); // seen from the side, it moves round behind him
 // While a panel is open the frozen ride moves over into the space beside it.
 function aside() {
   const w = innerWidth, h = innerHeight;

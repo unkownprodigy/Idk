@@ -537,13 +537,13 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     cheaper() { light.castShadow = false; },
     // Keep the shadow window over the rider, snapped so edges don't shimmer. By day the sun stays where it is.
     // At night the light is always ahead: down the road he is on (yaw), and in the open it drifts round after him (dt).
-    follow(p, yaw, dt) {
+    follow(p, yaw, dt, side = 0) {
       const off = ((0.1 - yaw - bearing + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI, much = Math.min(1, Math.max(0, (Math.abs(off) - 0.45) / 0.8));
       bearing = !night.value ? BEARING : dt === undefined ? 0.1 - yaw : bearing + Math.sign(off) * Math.min(Math.abs(off), 0.3 * much * dt);
-      const h = night.value ? MOON : HEIGHT;
-      air.turn(bearing);
+      const h = night.value ? MOON : HEIGHT, to = night.value ? bearing - side : BEARING;
+      air.turn(to);
       light.target.position.set(Math.round(p.x / 4) * 4, Math.round(Math.max(0, p.y) / 4) * 4, Math.round(p.z / 4) * 4);
-      light.position.set(Math.sin(bearing) * Math.cos(h), Math.sin(h), -Math.cos(bearing) * Math.cos(h)).multiplyScalar(220).add(light.target.position);
+      light.position.set(Math.sin(to) * Math.cos(h), Math.sin(h), -Math.cos(to) * Math.cos(h)).multiplyScalar(220).add(light.target.position);
     },
   };
 }
