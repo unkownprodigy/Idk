@@ -52,7 +52,8 @@ The figures in `js/config.js` are estimates, not the manufacturer's data.
 - `tools/make-rider.py`: sculpts the rider (skin, hair, clothes) from the character sheet in
   `tools/rider-ref.png` and `tools/rider-body.png` and writes
   `assets/rider.glb`, a standard rigged model
-- `js/bike.js`: the bike, and posing the rider; `js/world.js`: sky, road, scenery, cars
+- `js/bike.js`: the bike, and posing the rider; `js/world.js`: sky, road, scenery
+- `js/traffic.js`: how the other drivers behave (`npm test` checks it); `js/vehicles.js`: what they drive
 - `js/main.js`: game loop, controls, camera, garage
 
 The sky, asphalt, grass and bark photos in `assets/` are from Poly Haven (public domain, CC0).

@@ -1,4 +1,10 @@
-// Ramp shapes and where they stand. No graphics in here, so tests/ can run it.
+// The loop's length, ramp shapes and where they stand. No graphics in here, so tests/ can run it.
+export const HALF = 1500, RADIUS = 300; // of a straight, of a bend
+export const TOTAL = 4 * HALF + 2 * Math.PI * RADIUS;
+export const wrap = d => ((d % TOTAL) + TOTAL) % TOTAL;
+// Signed shortest distance from a to b around the loop.
+export const gap = (a, b) => wrap(b - a + TOTAL / 2) - TOTAL / 2;
+
 // A ramp is an arc that starts flush with the road and steepens up to its lip.
 const rad = a => a * Math.PI / 180;
 const kind = (length, angle, flat = 0) => { // metres, degrees at the lip, metres of deck on top

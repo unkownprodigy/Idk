@@ -1,4 +1,4 @@
-// Sky, sun, road, barriers, palms, street lights, skyline and traffic models.
+// Sky, sun, road, barriers, palms, street lights, skyline.
 import * as THREE from 'three';
 import { Mesher, at, box, tube, loft } from './mesher.js';
 import { TOTAL, ROAD, HALF, RADIUS, frame } from './track.js';
@@ -333,6 +333,7 @@ function buildRamps(scene) {
   });
   const pos = [], uv = [], idx = [], m = new THREE.Matrix4(), v = new THREE.Vector3(), o = {}, steel = new Mesher();
   const flag = new THREE.PlaneGeometry(1.5, 5, 1, 5).translate(0.85, 0, 0);
+  const flagIn = flag.clone().translate(-1.7, 0, 0);
   for (const r of RAMPS) {
     const k = r.kind, n = Math.ceil(k.whole / 0.75), first = pos.length / 3;
     const spot = (u, x, y) => { frame(r.d + u * 3, r.x + x, y, 0, m); return v.setFromMatrixPosition(m).toArray(); };
@@ -352,9 +353,9 @@ function buildRamps(scene) {
         last = { foot, head };
       }
     }
-    for (const x of [-RAMP_HALF - 1, RAMP_HALF + 1]) {
+    for (const x of [-RAMP_HALF, RAMP_HALF]) { // clear of the lanes either side
       bar(spot(0, x, 0), spot(0, x, 8.4), 0.07, '#d8d5cd');
-      steel.add('steel', flag, r.name === 'mega' ? '#f2c521' : '#e8431f', frame(r.d, r.x + x, 5.9));
+      steel.add('steel', x < 0 ? flag : flagIn, r.name === 'mega' ? '#f2c521' : '#e8431f', frame(r.d, r.x + x, 5.9));
     }
   }
   const deck = new THREE.BufferGeometry();
@@ -381,58 +382,3 @@ export function groundShadow(width, length, strength = 0.75) {
   m.renderOrder = 1;
   return m;
 }
-
-export function buildCar(kind, color) {
-  const m = new Mesher(), suv = kind === 1, up = suv ? 1.22 : 1, W = suv ? 2.9 : 2.75, L = suv ? 7 : 6.8;
-  // Body: rings from nose to tail. [z, half width, underside, shoulder, top, crown]
-  const ring = (z, w, low, mid, top, crown) => {
-    const half = [[0.55, low], [0.93, low + 0.06], [1, low + 0.38], [1.005, (low + mid) / 2], [1, mid], [0.95, top - 0.12], [0.86, top], [0.45, top + crown * 0.8]];
-    return [...half.map(([a, y]) => [a * w, y, z]), [0, top + crown, z], ...half.reverse().map(([a, y]) => [-a * w, y, z])];
-  };
-  const k = (z, w, low, mid, top, crown) => ring(z / 6.8 * L, w * W, low * (suv ? 1.25 : 1), mid * up, top * up, crown);
-  m.add('paint', loft([k(-6.8, 0.66, 1.0, 1.5, 1.75, 0.04), k(-6.72, 0.8, 0.8, 1.6, 1.95, 0.06), k(-6.45, 0.92, 0.66, 1.75, 2.15, 0.1), k(-5.8, 0.985, 0.6, 1.95, 2.38, 0.14), k(-4.6, 1, 0.6, 2.15, 2.62, 0.16), k(-2.9, 1, 0.6, 2.35, 2.92, 0.12),
-    k(-1, 1, 0.6, 2.45, 2.98, 0.08), k(2, 1, 0.6, 2.5, 3.02, 0.08), k(4.6, 1, 0.62, 2.55, 3.08, 0.1), k(5.9, 0.98, 0.68, 2.55, 3.1, 0.08), k(6.5, 0.93, 0.8, 2.45, 2.98, 0.05), k(6.75, 0.84, 0.95, 2.2, 2.65, 0.02), k(6.8, 0.74, 1.1, 1.9, 2.3, 0.01)]), color);
-  // Glasshouse, then the roof skin and pillars over it
-  const cabin = (z, low, high, y0, y1) => { const h = [[1, y0], [0.985, y0 + (y1 - y0) * 0.35]].map(([a, y]) => [a * low, y]); h.push([high * 1.02, y1 - 0.14], [high * 0.93, y1]); return [...h.map(([x, y]) => [x, y, z]), [0, y1 + 0.07, z], ...h.reverse().map(([x, y]) => [-x, y, z])]; };
-  const base = 2.95 * up, roof = suv ? 5.35 : 4.35, back = suv ? 6.3 : 5.1, end = suv ? 5.7 : 2.7;
-  m.add('glass', loft([cabin(-2.95, 2.35, 2.2, base - 0.1, base), cabin(-1.9, 2.42, 2.1, base - 0.1, base + (roof - base) * 0.52), cabin(-0.75, 2.45, 1.95, base - 0.1, roof), cabin(1, 2.46, 1.97, base - 0.1, roof + 0.06), cabin(end, 2.42, 1.92, base - 0.1, roof), cabin((end + back) / 2, 2.36, 2.0, base - 0.1, base + (roof - base) * 0.55), cabin(back, 2.28, 2.1, base - 0.1, base)]), '#0d1114');
-  const top = (z, w, y) => { const h = [[1, y - 0.2], [1.0, y - 0.06], [0.93, y + 0.04], [0.5, y + 0.09]]; return [...h.map(([a, b]) => [a * w, b, z]), [0, y + 0.11, z], ...h.reverse().map(([a, b]) => [-a * w, b, z])]; };
-  m.add('paint', loft([top(-0.85, 1.93, roof - 0.03), top(0, 2.02, roof + 0.03), top(1.2, 2.02, roof + 0.06), top(end - 0.4, 1.98, roof + 0.02), top(end + 0.1, 1.9, roof - 0.05)]), color);
-  for (const s of [1, -1]) {
-    m.add('paint', tube([s * 2.32, base - 0.05, -2.85], [s * 1.97, roof - 0.05, -0.8], 0.09, 0.08, 6), color);
-    m.add('paint', tube([s * 2.28, base - 0.05, back - 0.1], [s * 1.93, roof - 0.08, end], 0.2, 0.14, 6), color);
-    m.add('dark', tube([s * 2.47, base - 0.05, 1.35], [s * 2.0, roof - 0.05, 1.2], 0.09, 0.08, 6), '#0c0d0e');
-    m.add('paint', loft([[-1.75, 0.09, 0.12], [-1.6, 0.17, 0.2], [-1.35, 0.17, 0.2], [-1.25, 0.12, 0.14]].map(([z, a, b]) => Array.from({ length: 10 }, (_, i) => [s * (W + 0.2) + Math.cos(i / 10 * 6.283) * a * 1.5, base + 0.18 + Math.sin(i / 10 * 6.283) * b, z]))), color);
-    // Door gaps, sill and handles
-    for (const z of [-1.9, 1.35, suv ? 4.2 : 3.6]) m.add('dark', box(0.02, 1.65 * up, 0.035), '#0a0a0b', at(s * (W + 0.008), 1.85 * up, z));
-    for (const z of [0.8, 3.1]) m.add('dark', box(0.05, 0.09, 0.42), '#a5a8ab', at(s * (W + 0.02), 2.35 * up, z));
-    m.add('dark', box(0.12, 0.26, 7), '#111213', at(s * (W - 0.04), 0.74 * (suv ? 1.25 : 1), 0));
-    // Lights
-    m.add('lens', loft([[-L - 0.0, 0.5, 0.16], [-L + 0.3, 0.72, 0.22], [-L + 0.85, 0.6, 0.18]].map(([z, a, b], i) => Array.from({ length: 12 }, (_, q) => [s * (W * 0.7 + i * 0.16) + Math.cos(q / 12 * 6.283) * a, 1.78 * up + i * 0.1 + Math.sin(q / 12 * 6.283) * b, z]))), '#dfe4e8');
-    m.add('glow', box(0.62, 0.06, 0.05), '#fff6e0', at(s * W * 0.66, 1.7 * up, -L - 0.03, 0, s * -0.2));
-    m.add('tail', box(1.25, 0.42, 0.3), '#7d0a0a', at(s * W * 0.68, 2.35 * up, L - 0.16, -0.1, s * 0.22));
-    m.add('glow', box(1.05, 0.07, 0.05), '#ff2214', at(s * W * 0.67, 2.42 * up, L + 0.05, -0.1, s * 0.22));
-    for (const z of [-L + 2.5, L - 2.6]) {
-      // Arch, tyre, alloy with spokes
-      m.add('dark', tube([s * (W - 0.6), 1.05, z], [s * (W + 0.012), 1.05, z], 1.24, 1.24, 28), '#060607');
-      m.add('dark', new THREE.TorusGeometry(0.8, 0.26, 12, 28).scale(1, 1, 1.35).rotateY(Math.PI / 2), '#151516', at(s * (W - 0.26), 1.04, z));
-      m.add('alloy', new THREE.TorusGeometry(0.66, 0.045, 6, 28).rotateY(Math.PI / 2), '#b9bcc0', at(s * (W + 0.02), 1.04, z));
-      for (let i = 0; i < 10; i++) { const a = Math.floor(i / 2) * 1.2566 + (i % 2 ? 0.16 : -0.16); m.add('alloy', tube([s * (W + 0.03), 1.04, z], [s * (W + 0.01), 1.04 + Math.cos(a) * 0.66, z + Math.sin(a) * 0.66], 0.06, 0.05, 5), '#a9acb0'); }
-      m.add('dark', tube([s * (W - 0.05), 1.04, z], [s * (W - 0.03), 1.04, z], 0.62, 0.62, 20), '#1c1d1f');
-    }
-  }
-  m.add('dark', box(W * 1.05, 0.42, 0.12), '#0b0c0d', at(0, 1.18 * up, -L + 0.02)).add('dark', box(W * 0.8, 0.2, 0.1), '#0b0c0d', at(0, 1.72 * up, -L - 0.02)).add('dark', box(W * 1.5, 0.4, 0.2), '#101112', at(0, 1.05 * up, L - 0.05));
-  m.add('dark', box(1.55, 0.4, 0.05), '#d8d5cb', at(0, 1.85 * up, L + 0.06)).add('dark', box(1.35, 0.06, 0.06), '#20304a', at(0, 1.85 * up, L + 0.07));
-  const group = m.group(carMaterials ||= {
-    paint: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.04, side: THREE.DoubleSide }),
-    glass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.05, metalness: 0.75 }),
-    dark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65 }),
-    alloy: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.9 }),
-    lens: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.5, clearcoat: 1 }),
-    tail: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.1, clearcoat: 1 }),
-    glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
-  });
-  group.add(groundShadow(W * 3, L * 2.5, 0.85));
-  return group;
-}
-let carMaterials;

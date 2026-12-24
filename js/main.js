@@ -3,10 +3,12 @@ import { MAPS, COLORS, FENDER, WHEELIE, COMBO, PHYSICS, WHEELBASE, WHEEL_RADIUS,
 import { newRide, stepRide, turn, fenderWear, BALANCE } from './physics.js';
 import { TRICKS, HOLD, GOALS, newScore, stepScore, addMove, multiplier, judge, up, newSwerve, stepSwerve, current, meet } from './score.js';
 import { Body, KNOCK } from './rider.js';
-import { TOTAL, RADIUS, EDGE, wrap, gap, place, frame, ground, rampNear } from './track.js';
+import { TOTAL, RADIUS, EDGE, wrap, gap, place, frame, ground, rampNear, locate } from './track.js';
 import { RAMPS } from './ramps.js';
 import { buildBike, buildRider } from './bike.js';
-import { buildWorld, buildCar, groundShadow } from './world.js';
+import { buildWorld, groundShadow } from './world.js';
+import { Traffic } from './traffic.js';
+import { Fleet } from './vehicles.js';
 import { Rigid, Ragdoll } from './bodies.js';
 import { startAudio, updateAudio, thud, chime, whoosh, knock, horn, setMuted, pauseAudio } from './audio.js';
 
@@ -60,26 +62,9 @@ let d = START, x = 7, heading = 0, spin = 0, lean = 0, shake = 0, clock = 0, wea
 const input = { throttle: 0, brake: 0, steer: 0, weight: 0, trick: 0 };
 
 // ---------------------------------------------------------------- traffic
-const PAINT = ['#8f1d22', '#d9d6cf', '#24303f', '#3c3d42', '#b98a3a', '#e6e3dc', '#355a52', '#17181c'];
-const LANES = [7, 21, -7, -21];
-const cars = PAINT.map((color, i) => {
-  const mesh = buildCar(i % 4 === 1 ? 1 : 0, color);
-  mesh.matrixAutoUpdate = false;
-  scene.add(mesh);
-  return { mesh, d: 0, x: 0, v: 0, passed: false, tall: i % 4 === 1 };
-});
-function sendCar(car, ahead) {
-  for (let tries = 0; tries < 12; tries++) {
-    const lane = LANES[Math.random() * 4 | 0], at = wrap(d + ahead + Math.random() * 500);
-    if (cars.some(o => o !== car && o.x === lane && Math.abs(gap(o.d, at)) < 60)) continue;
-    car.x = lane; car.d = at;
-    break;
-  }
-  // One speed per lane, so cars never drive through each other.
-  car.v = { 7: 34, 21: 28, [-7]: -38, [-21]: -32 }[car.x] || 30;
-  car.passed = false;
-}
-const fillTraffic = () => cars.forEach((c, i) => sendCar(c, 220 + i * 90));
+const traffic = new Traffic(PHONE ? 18 : 22), cars = traffic.cars;
+const fleet = new Fleet(scene, traffic, PHONE);
+const fillTraffic = () => traffic.fill({ d, x, v: 0 });
 fillTraffic();
 
 // ---------------------------------------------------------------- sparks and debris
@@ -272,7 +257,8 @@ function recover() {
   camLift = cine = 0;
   heading = lean = 0;
   x = 7;
-  for (const c of cars) if (Math.abs(gap(d, c.d)) < 130) sendCar(c, 300);
+  // Whoever stopped right where he gets back on is moved along; the rest wait for him to go.
+  for (const c of cars) if (c.on && Math.abs(c.x - x) < c.wide + 3 && Math.abs(gap(d, c.d)) < c.len + 45) traffic.send(c, { d, x, v: 60 });
   mode = 'ride';
 }
 
@@ -572,29 +558,36 @@ const rearSpot = (y = 0) => { const at = d + reach() * Math.cos(heading), p = pl
 const axle = (y = 0) => { const p = place(d); return V(p.x + x * Math.cos(p.yaw), y, p.z - x * Math.sin(p.yaw)); };
 
 function drive(dt) {
+  const show = save.traffic && save.learned; // an empty road until the first wheelie is learned
+  if (show) {
+    // What the other drivers see: the bike, or after a crash whatever is lying in the road.
+    const seen = [];
+    if (mode !== 'crash') { if (!ride.air || ride.height * UNITS < 5) seen.push({ d: wrap(d + WHEELBASE / 2), x, v: ride.speed, len: 2.8, wide: 0.6 }); }
+    else for (const p of [bikeHolder.position, doll.now.pelvis]) { const at = locate(p.x, p.z); seen.push({ ...at, v: 0, len: 3, wide: 1.6, wreck: true }); }
+    traffic.step(dt, { d, x, v: ride.speed }, seen);
+    for (const e of traffic.events) horn(e.car.dir < 0, clamp(1.5 - Math.abs(gap(d, e.car.d)) / 130, 0, 1) * (e.hard ? 1.3 : 0.9), e.car.heavy, e.hard ? 0.8 : 0.3);
+    traffic.events.length = 0;
+  }
+  fleet.draw(dt, d, show);
+  if (!show || mode !== 'ride') return;
   for (const car of cars) {
-    car.mesh.visible = save.traffic && save.learned; // an empty road until the first wheelie is learned
-    if (!car.mesh.visible) continue;
-    car.d = wrap(car.d + car.v * dt);
-    const ahead = gap(d, car.d);
-    if (ahead < -160 || ahead > 1300) sendCar(car, 650);
-    frame(car.d, car.x, 0, car.v < 0 ? Math.PI : 0, car.mesh.matrix);
-    if (mode !== 'ride') continue;
-    const dx = Math.abs(x - car.x);
-    // The bike covers d to d + wheelbase; cars are about 13.5 long and 5.6 wide.
-    const along = Math.abs(ahead - WHEELBASE / 2);
-    const clear = ride.air && (ride.height - 1) * UNITS > (car.tall ? 5.6 : 4.6); // over the roof
-    if (dx < 3.3 && along < 9 && !clear) { crash('Hit a car'); continue; }
+    if (!car.on) continue;
+    const ahead = gap(d, car.d), along = Math.abs(ahead - WHEELBASE / 2);
+    if (along > car.len + 30) { car.passed = car.passed && along < 200; continue; }
+    const dx = Math.abs(x - traffic.middle(car, -car.dir * ahead)), beside = dx < car.wide + 0.55 && along < car.len + 2.2;
+    const clear = ride.air && (ride.height - 1) * UNITS > car.tall + 0.2; // over the roof
+    if (beside && !clear) { car.hit = 4; crash('Hit a car'); return; }
     if (car.passed) continue;
-    if (dx < 3.3 && along < 9) { car.passed = true; move('Over a car', COMBO.jumpCar); goal('over', 1); }
-    else if (ahead < 0 && ahead > -20) {
+    const rush = Math.abs(ride.speed - car.dir * car.v), space = dx - car.wide;
+    if (beside) { car.passed = true; move('Over a car', COMBO.jumpCar); goal('over', 1); }
+    else if (along < car.len + 1) {
       car.passed = true;
-      const rush = Math.abs(ride.speed - car.v);
-      if (dx > 9 || ride.air || rush < 14) continue;
-      whoosh(clamp(rush / 110, 0.2, 0.9), car.v < 0 ? 900 : 600);
+      if (space < 24 && rush > 8) whoosh(clamp(rush / 110, 0.15, 0.9) * clamp(1.25 - space / 22, 0.12, 1) * (car.heavy ? 1.3 : 1), (car.dir < 0 ? 900 : 600) * (car.heavy ? 0.6 : 1));
+      if (space > 6 || ride.air || rush < 10) continue;
+      if (space < 3 && car.dir > 0 && Math.random() < 0.4) car.tap = 0.5; // he made them jump
       if (ride.speed < 30 || (!score.active && ride.speed < 50)) continue;
-      const near = dx < 5.2;
-      if (near || Math.random() < 0.3) horn(car.v < 0);
+      const near = space < 2.4;
+      if (near && Math.random() < 0.6) horn(car.dir < 0, 1, car.heavy);
       move(near ? 'Inches away' : 'Close pass', near ? COMBO.inches : COMBO.close);
       goal('close', (score.tally['Close pass'] || 0) + (score.tally['Inches away'] || 0));
     }

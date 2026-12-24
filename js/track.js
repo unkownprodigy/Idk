@@ -1,13 +1,10 @@
 // The highway: two straights joined by half circles. A place on it is a distance d
 // along the centre line and a sideways offset x (positive = right of travel).
 import * as THREE from 'three';
-import { RAMPS, RAMP_HALF, profile } from './ramps.js';
-export const HALF = 1500, RADIUS = 300, ROAD = 56, EDGE = 31;
+import { RAMPS, RAMP_HALF, profile, HALF, RADIUS, TOTAL, wrap, gap } from './ramps.js';
+export { HALF, RADIUS, TOTAL, wrap, gap };
+export const ROAD = 56, EDGE = 31;
 const ARC = Math.PI * RADIUS;
-export const TOTAL = 4 * HALF + 2 * ARC;
-export const wrap = d => ((d % TOTAL) + TOTAL) % TOTAL;
-// Signed shortest distance from a to b around the loop.
-export const gap = (a, b) => wrap(b - a + TOTAL / 2) - TOTAL / 2;
 
 export function place(d) {
   d = wrap(d);

@@ -89,6 +89,8 @@ const beep = (type, f, volume, from, length, bend = 1) => {
   o.connect(g); g.connect(master); o.start(t); o.stop(t + length + 0.02);
 };
 export function knock(n = 1) { if (ctx) { beep('sine', 210 + Math.min(n, 12) * 14, 0.5, 0, 0.09, 0.5); thud(0.35, 1400, 0.05); } }
-export function horn(coming) { if (ctx) for (const f of [370, 466]) beep('sawtooth', f * (coming ? 1.08 : 1), 0.05, 0.04, 0.38, coming ? 0.84 : 0.94); }
+export function horn(coming, volume = 1, lorry = false, length = 0.38) {
+  if (ctx && volume > 0.03) for (const f of lorry ? [147, 185, 220] : [370, 466]) beep('sawtooth', f * (coming ? 1.08 : 1), 0.05 * volume, 0.04, length * (lorry ? 1.5 : 1), coming ? 0.84 : 0.94);
+}
 export function setMuted(m) { muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.6, ctx.currentTime, 0.02); }
 export function pauseAudio(p) { if (ctx) p ? ctx.suspend() : ctx.resume(); }
