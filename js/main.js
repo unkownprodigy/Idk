@@ -19,7 +19,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway';
-const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, muted: false, help: true, learned: false, flipped: false, tricked: false, goals: [] };
+const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, muted: false, help: true, learned: false, flipped: false, tricked: false, goals: [], view: 0 };
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || {}); } catch {}
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
@@ -284,7 +284,8 @@ addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !paused) e.preventDefault();
   if (e.repeat) return;
   keys[e.code] = true;
-  if (e.code === 'KeyC') view = (view + 1) % VIEWS.length;
+  if (e.code === 'KeyC') look((view + 1) % (EYES + 1));
+  if (e.code === 'KeyV') look();
   if (e.code === 'KeyM') mute();
   if (e.code === 'KeyG' || e.code === 'Escape') mode === 'menu' ? 0 : garage(!paused);
   if (e.code === 'Enter' && mode === 'menu') begin();
@@ -649,18 +650,21 @@ function drawBike(dt) {
   const high = clamp(ride.rel / BALANCE, 0, 1.3);
   sink += (clamp((ride.squat + ride.dive) * 1.1, -0.1, 0.4) - sink) * Math.min(1, dt * 14); // legs soak up bumps
   slide += (input.weight * 0.22 + high * 0.18 - slide) * Math.min(1, dt * 8);
-  crouch += (0.5 - input.weight * 0.2 - high * 0.2 + ride.speed * 0.0016 - crouch) * Math.min(1, dt * 8);
+  const tall = view === EYES ? 0.42 * clamp(1 - high, 0, 1) : 0; // sits up so the bars come into view
+  crouch += (0.5 - tall - input.weight * 0.2 - high * 0.2 + ride.speed * 0.0016 - crouch) * Math.min(1, dt * 8);
   if (mode === 'crash') {
     rider.draw(doll.now);
   } else if (dt > 0 || !doll) {
     const grips = bike.grips.map(g => bike.root.worldToLocal(g.getWorldPosition(V(0, 0, 0))));
     const p = body.step({ ride, crouch, slide, sink, tricks, grips, clock }, dt), want = rider.pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees);
     for (const k in want) want[k].applyMatrix4(bike.root.matrixWorld);
+    headAim.copy(want.head);
     doll ||= new Ragdoll(want);
     const whirl = Math.abs(ride.pitchVel) + Math.abs(ride.turnVel), big = ride.air > 0.12 && ride.left > 0.35;
     const slack = big ? clamp(0.45 + whirl * 0.06, 0, 0.95) : 0.1 + 0.08 * Math.min(1, high) + Math.min(0.2, ride.slip * 0.4);
     loosen += (slack - loosen) * Math.min(1, dt * (slack > loosen ? 9 : 3.2));
-    doll.ride(dt, want, loosen, big && whirl > 2.6 && body.most < 0.3 ? [0, 0] : p.free.map(f => 0.55 + f * 0.45));
+    // Seen from inside he holds on tighter, or his own chest would fill the view.
+    doll.ride(dt, want, view === EYES ? loosen * 0.25 : loosen, view < EYES && big && whirl > 2.6 && body.most < 0.3 ? [0, 0] : p.free.map(f => 0.55 + f * 0.45));
     // Keeps him on top of the bike, not in it.
     toWorld.copy(bike.root.matrixWorld).invert();
     for (const [k, least] of [['pelvis', 1.95], ['neck', 2.5], ['head', 2.8], ['kneeR', 0.6], ['kneeL', 0.6]]) {
@@ -699,10 +703,47 @@ const VIEWS = [
 ];
 const SHOW = { from: [4.1, 3.1, 7.4], to: [-0.6, 3.6, -4.5] }; // drops in closer while he is doing a trick
 const SIDE = { from: [10.5, 1.2, 9.5], to: [0, 4.6, -2.2] }; // swings round to show off a big jump
-let view = 0, camHeading = 0, camX = x, camUp = 0, crashRise = 5, camLift = 0, cine = 0, close = 0, roll = 0, push = 0, clear = 1;
+const EYES = VIEWS.length, NAMES = ['Behind', 'Low', 'Side', 'First person'];
+let view = clamp(save.view | 0, 0, EYES), outside = view < EYES ? view : 0; // the last view from outside, to go back to
+function look(to = view === EYES ? outside : EYES) {
+  if (to < EYES) outside = to;
+  view = save.view = to;
+  store();
+  $('eyes').setAttribute('aria-pressed', view === EYES);
+}
+// First person: the camera rides where his eyes are. He looks where he is going, so the horizon
+// stays put through a wheelie, but a flip takes the view right round with it.
+const seat = V(0, 4, -1.8), spot = V(0, 0, 0), headAim = V(0, 0, 0), turnBy = new THREE.Quaternion();
+let level = 0, glance = 0, bank = 0, seated = false;
+function placeEyes(dt, narrow) {
+  // Mostly where he means to hold his head, so a hard knock jolts the view without throwing it.
+  spot.copy(doll.now.head).lerp(headAim, 0.68).applyMatrix4(toWorld.copy(bike.root.matrixWorld).invert());
+  if (seated) seat.lerp(spot, Math.min(1, dt * 16)); else { seat.copy(spot); level = ride.rel; glance = heading; bank = lean; }
+  seated = true;
+  const flying = ride.air > 0.1;
+  if (!flying) level += (Math.min(ride.rel * 0.96, 0.95) - level) * Math.min(1, dt * 9); // his neck makes up for the bike's angle
+  else if (calm) level = ride.pitch;
+  glance += (heading * 0.75 - glance) * Math.min(1, dt * 7);
+  bank += (lean * (calm ? 0 : 0.42) - bank) * Math.min(1, dt * 7);
+  const pitch = ride.pitch - level - 0.16 - 0.27 * clamp(1 - level / 0.6, 0, 1) - (flying ? 0 : ride.slope * 0.35);
+  frame(d, x, 0, -glance - (calm ? 0 : ride.turn), tmp);
+  camera.quaternion.setFromRotationMatrix(tmp).multiply(turnBy.setFromAxisAngle(V(0, 0, 1), -bank)).multiply(turnBy.setFromAxisAngle(V(1, 0, 0), pitch));
+  camera.position.copy(seat).applyMatrix4(bike.root.matrixWorld).add(V(0, 0.22, -0.12 + 0.3 * clamp(1 - level / 0.6, 0, 1)).applyQuaternion(camera.quaternion));
+  if (shake > 0.01 && !calm) camera.position.y += Math.sin(clock * 93) * shake * 0.07;
+  shake *= Math.exp(-6 * dt);
+  kick *= Math.exp(-4 * dt);
+  camera.near = 0.14;
+  camera.fov = 74 + narrow * 16 + (calm ? 0 : ride.speed * 0.1 + kick * 6);
+  camera.updateProjectionMatrix();
+}
+let camHeading = 0, camX = x, camUp = 0, crashRise = 5, camLift = 0, cine = 0, close = 0, roll = 0, push = 0, clear = 1;
 const eye = V(0, 0, 0), aim = V(0, 0, 0);
 function placeCamera(dt) {
-  const narrow = clamp(1.25 - camera.aspect, 0, 0.75);
+  const narrow = clamp(1.25 - camera.aspect, 0, 0.75), inside = view === EYES && mode === 'ride'; // a crash is watched from outside
+  rider.showHead(!inside);
+  if (inside) { camX = x; camHeading = heading * 0.4; roll = cine = close = 0; crashRise = 6; return placeEyes(dt, narrow); }
+  seated = false;
+  camera.near = 0.3;
   if (mode === 'menu') {
     const a = calm ? 2.3 : 2.3 + Math.sin(clock * 0.16) * 0.3, r = 10 + narrow * 7; // from the front, to see his face
     frame(d, x, 0, 0, tmp);
@@ -715,13 +756,13 @@ function placeCamera(dt) {
     roll += ((mode === 'ride' && !calm ? -ride.lean * 0.1 : 0) - roll) * Math.min(1, dt * 5);
     push += (input.throttle * (ride.air ? 0 : 1) - push) * Math.min(1, dt * 3);
     kick *= Math.exp(-4 * dt);
-    close += ((mode === 'ride' && !view && !ride.air && tricks.some(k => k.on && k.t > 0.15) ? 1 : 0) - close) * Math.min(1, dt * 2.6);
+    close += ((mode === 'ride' && !(view % EYES) && !ride.air && tricks.some(k => k.on && k.t > 0.15) ? 1 : 0) - close) * Math.min(1, dt * 2.6);
     camUp += ((ride.air ? 0 : ride.rel) - camUp) * Math.min(1, dt * 3);
     if (mode === 'ride') {
       camLift += (Math.max(0, ride.height - 1.24 + (ride.air ? ride.rise / 9 : 0)) * UNITS - camLift) * Math.min(1, dt * 9);
       cine += ((ride.air > 0.1 && ride.air + ride.left > 1.3 && ride.left > 0.45 && !calm && view < 2 ? 1 : 0) - cine) * Math.min(1, dt * 3.2);
     } else cine *= Math.exp(-3 * dt);
-    const base = VIEWS[view], mix = (a, b, w) => a.map((n, i) => n + (b[i] - n) * w), v = { from: mix(mix(base.from, SHOW.from, close), SIDE.from, cine), to: mix(mix(base.to, SHOW.to, close), SIDE.to, cine) };
+    const base = VIEWS[view] || VIEWS[0], mix = (a, b, w) => a.map((n, i) => n + (b[i] - n) * w), v = { from: mix(mix(base.from, SHOW.from, close), SIDE.from, cine), to: mix(mix(base.to, SHOW.to, close), SIDE.to, cine) };
     // Tucks in behind him when a ramp he is passing would block the view.
     const at = camX + v.from[0], beside = ramps.some(r => Math.abs(at - r.x) < 5.5 && Math.abs(x - r.x) > 4 && gap(d - 14, r.d) < 26 && gap(d - 14, r.d) > -r.kind.whole * 3 - 4);
     clear += ((beside ? 0 : 1) - clear) * Math.min(1, dt * (beside ? 7 : 2));
@@ -729,7 +770,7 @@ function placeCamera(dt) {
     if (mode === 'ride') crashRise = v.from[1] + camLift;
     frame(d, camX, 0, -camHeading, tmp);
     const pull = 1 + narrow * 0.32;
-    eye.set(v.from[0] * pull, v.from[1] - (view ? 0 : camUp * 0.9), v.from[2] * pull).applyMatrix4(tmp);
+    eye.set(v.from[0] * pull, v.from[1] - (view % EYES ? 0 : camUp * 0.9), v.from[2] * pull).applyMatrix4(tmp);
     aim.set(...v.to).applyMatrix4(tmp);
     if (mode === 'ride') {
       const behind = ground(d - v.from[2] * pull, camX + v.from[0], under).h * UNITS;
@@ -830,7 +871,7 @@ function drawGarage() {
     ${item.hex ? `<i style="background:${item.hex}"></i>` : ''}<b>${item.name}</b><span>${current ? 'Fitted' : owned ? 'Owned' : `$${item.cost.toLocaleString('en-US')}`}</span></button>`;
   $('goals').innerHTML = current(save.goals).map(i => `<li><b>${GOALS[i].text}</b><span>$${GOALS[i].pay.toLocaleString('en-US')}</span></li>`).join('') || '<li><b>All done. Respect</b></li>';
   $('record').textContent = `Best wheelie ${save.best.toFixed(1)}s`;
-  $('cam').lastElementChild.textContent = ['Behind', 'Low', 'Side'][view];
+  $('cam').lastElementChild.textContent = NAMES[view];
   $('maps').innerHTML = MAPS.map((m, i) => row('map', i, m, save.maps.includes(i), save.map === i)).join('');
   $('colors').innerHTML = COLORS.map((c, i) => row('color', i, c, save.colors.includes(i), save.color === i)).join('');
   $('repair').disabled = save.fender >= 100 || save.cash < FENDER.cost;
@@ -851,7 +892,7 @@ $('garage').addEventListener('click', e => {
   if (b.id === 'repair') { save.cash -= FENDER.cost; save.fender = 100; bike.fender.visible = true; chime([392, 523]); }
   else if (b.id === 'mute') mute();
   else if (b.id === 'help') save.help = !save.help;
-  else if (b.id === 'cam') view = (view + 1) % VIEWS.length;
+  else if (b.id === 'cam') look((view + 1) % (EYES + 1));
   else if (b.id === 'traffic') { save.traffic = !save.traffic; if (save.traffic) fillTraffic(); }
   else if (b.dataset.kind) {
     const i = +b.dataset.i, map = b.dataset.kind === 'map', owned = map ? save.maps : save.colors, item = (map ? MAPS : COLORS)[i];
@@ -877,6 +918,8 @@ function mute() {
 }
 setMuted(save.muted);
 $('shop').onclick = () => garage(true);
+$('eyes').onclick = e => { look(); e.currentTarget.blur(); };
+$('eyes').setAttribute('aria-pressed', view === EYES);
 
 function begin() {
   startAudio();

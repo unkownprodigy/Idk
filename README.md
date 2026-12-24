@@ -17,6 +17,7 @@ Three.js and the font load from public CDNs.
 | Lean back / forward | Space / Shift | Left stick down / up | Joystick back / forward |
 | Swerve, spin in the air | A / D | Left stick | Joystick sideways |
 | Tricks (hold) | J, K, L | Square, triangle, circle | Slide from Gas on to a trick |
+| First person | V | | Eye button |
 | Camera, garage, sound | C, G, M | | Pause button |
 
 ## Tricks and combos

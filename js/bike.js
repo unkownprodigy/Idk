@@ -307,5 +307,7 @@ export async function buildRider() {
     });
     return j;
   }
-  return { group, pose, draw };
+  // Through his own eyes, his head would be in the way.
+  const showHead = on => bones.head.scale.setScalar(on ? 1 : 1e-4);
+  return { group, pose, draw, showHead };
 }
