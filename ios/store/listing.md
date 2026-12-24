@@ -73,8 +73,8 @@ Copy each block into the field with the same name in App Store Connect.
   declare it, even without selling in Europe. Only you can decide which one you are. Someone doing this as
   a business is a trader, and Apple then shows that business's contact details in the EU store.
   [Apple's page](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/)
-- **Countries**: games need a government approval number for China mainland, so leave that one out.
-  Everywhere else can stay ticked.
+- **Countries**: games need a government approval number for China mainland and a game licence for
+  Vietnam, so leave those two out. App Store Connect says so if another country wants something more.
   [Apple's page](https://developer.apple.com/help/app-store-connect/reference/app-information/app-and-compliance-information/)
 - **Encryption**: already answered inside the app; it uses none of its own.
 - **Third-party content** (content rights): yes, and you have the rights. See the next section.
