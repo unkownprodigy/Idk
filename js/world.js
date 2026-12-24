@@ -1,39 +1,42 @@
-// Sky, sun, road, barriers, palms, street lights, skyline.
+// Sky, sun, road, barriers, palms, street lights, hills and the skyline. The city is in city.js, the seaside in coast.js.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Mesher, at, box, tube, loft } from './mesher.js';
 import { TOTAL, ROAD, HALF, RADIUS, frame } from './track.js';
-import { RAMPS, RAMP_HALF, profile } from './ramps.js';
+import { RAMPS, RAMP_HALF, TUNNEL, profile } from './ramps.js';
 import * as country from './land.js';
-import { night, dash, lit, LAMP, LAMPLIGHT, Glows } from './night.js';
+import { photo, random, canvasTexture, patch, sweep, scatter, thin } from './kit.js';
+import { night, dusk, dash, lit, LAMP, LAMPLIGHT, CAVE, DEEP, Glows } from './night.js';
+import { buildCity, facades, Walls, roof } from './city.js';
+import { buildCoast, WALL } from './coast.js';
+import { LOOKS, CROSS, PITCH, SOUTH, NORTH } from './town.js';
 
-// Compass bearing (radians right of the first straight) and height of the sun.
-const BEARING = 1.72, HEIGHT = 0.24, MOON = 0.34; // and how high the light is at night, when it keeps ahead of the rider
+// The three times of day. bearing: where the sun is, radians right of the first straight, and height: how high, in radians.
+// fog: the haze, and how far off it starts and ends. At night the light keeps ahead of the rider.
+const colour = (r, g, b) => new THREE.Color().setRGB(r, g, b);
+const TIMES = {
+  dusk: { bearing: 0.3, height: 0.118, fog: colour(0.83, 0.43, 0.23), near: 60, far: 2000, sun: '#ff9d5c', power: 7.2, bulb: ['#ffd9a0', 2.4], windows: 1 },
+  day: { bearing: 1.72, height: 0.24, fog: colour(0.5, 0.47, 0.4), near: 90, far: 2300, sun: '#ffc78c', power: 4.6, bulb: ['#ffe2b0', 1], windows: 0 },
+  night: { bearing: 0, height: 0.34, fog: colour(0.03, 0.032, 0.036), near: 60, far: 1900, sun: '#e9f0ff', power: 2.2, bulb: ['#ffffff', 3], windows: 0 },
+};
+let now = TIMES.dusk;
 const SKY_SUN = 0.5999, SKY_PEAK = '8.'; // where the sun is in assets/sky.jpg, and its brightest value
-const FOG = new THREE.Color().setRGB(0.5, 0.47, 0.4), DARK = new THREE.Color().setRGB(0.03, 0.032, 0.036);
+const toSun = t => new THREE.Vector3(Math.sin(t.bearing) * Math.cos(t.height), Math.sin(t.height), -Math.cos(t.bearing) * Math.cos(t.height));
 
-const loader = new THREE.TextureLoader();
-async function photo(name, color, phone) {
-  const t = await loader.loadAsync(new URL(`../assets/${name}.jpg`, import.meta.url).href);
-  t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = phone ? 4 : 12;
-  return t;
-}
-let seed = 11;
-const random = (a = 0, b = 1) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647);
-
-function canvasTexture(w, h, draw, repeat) {
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8;
-  if (repeat) t.repeat.set(...repeat);
-  return t;
-}
+// Haze, in the colours the screen shows: one colour all round, but at sunset gold towards the sun and mauve away from it.
+const HAZE = (() => { const v = toSun(TIMES.dusk); return `
+  vec3 hazeAt(vec3 way,vec3 base){
+    if(base.r<base.b*1.45) return base;
+    float s=dot(way,vec3(${v.x.toFixed(4)},${v.y.toFixed(4)},${v.z.toFixed(4)}));
+    vec3 c=mix(vec3(.7,.5,.5),base,smoothstep(-.95,.55,s));
+    return mix(c,vec3(1.,.8,.5),pow(max(s,0.),7.)*.75);
+  }`; })();
+Object.assign(THREE.ShaderChunk, {
+  fog_pars_vertex: '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogWay;\n#endif',
+  fog_vertex: '#ifdef USE_FOG\n vFogDepth=-mvPosition.z; vFogWay=mvPosition.xyz*mat3(viewMatrix);\n#endif',
+  fog_pars_fragment: `#ifdef USE_FOG\n uniform vec3 fogColor; uniform float fogNear, fogFar; varying float vFogDepth; varying vec3 vFogWay;${HAZE}\n#endif`,
+  fog_fragment: '#ifdef USE_FOG\n { float k=clamp((vFogDepth-fogNear)/(fogFar-fogNear),0.,1.); k=1.-pow(1.-k,2.2); gl_FragColor.rgb=mix(gl_FragColor.rgb,hazeAt(normalize(vFogWay),fogColor),k*k*(1.6-.6*k)); }\n#endif',
+});
 
 // The sky: a photograph by day, and at night the silver light of the main menu. It is the backdrop, and the light
 // that falls on everything. Gives back a function that hangs up the right one.
@@ -58,24 +61,36 @@ function sky(renderer, scene, map) {
   map.generateMipmaps = false;
   map.minFilter = THREE.LinearFilter;
   map.wrapT = THREE.ClampToEdgeWrapping;
-  const face = { value: 0 }, box = { value: 0 };
+  const face = { value: 0 }, box = { value: 0 }, turn = { value: 0 }, haze = { value: new THREE.Color() }, sun = { value: new THREE.Vector3() };
   const material = new THREE.ShaderMaterial({
-    uniforms: { map: { value: map }, turn: { value: SKY_SUN - BEARING / (Math.PI * 2) }, haze: { value: FOG }, night, face, box },
+    uniforms: { map: { value: map }, turn, haze, sun, night, dusk, face, box },
     vertexShader: 'varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `
-      varying vec3 dir; uniform sampler2D map; uniform float turn, night, face, box; uniform vec3 haze;${SILVER}
+      varying vec3 dir; uniform sampler2D map; uniform float turn, night, dusk, face, box; uniform vec3 haze, sun;${SILVER}${HAZE}
       vec3 day(vec3 d){
         float up=asin(clamp(d.y,-1.,1.))/1.5707963;
         vec2 uv=vec2(fract(atan(d.x,-d.z)/6.2831853+turn),clamp(up,.001,.999));
         vec3 c=pow(texture2D(map,uv).rgb,vec3(2.4))*${SKY_PEAK};
-        c=mix(haze,c,smoothstep(-.005,.05,up)*.6+.4);
-        return d.y<0.?mix(haze,vec3(.13,.11,.085),smoothstep(0.,-.12,d.y)):c;
+        if(dusk>.5){ // the same clouds, lit from below by a sun that is nearly down
+          float cloud=dot(c,vec3(.333)), s=max(dot(d,sun),0.), away=smoothstep(.75,-.8,dot(normalize(d.xz+1e-5),normalize(sun.xz)));
+          vec3 low=mix(vec3(1.3,.55,.17),vec3(.86,.4,.32),away), mid=mix(vec3(.82,.32,.24),vec3(.56,.3,.36),away);
+          c=mix(mix(low,mid,smoothstep(0.,.2,up)),vec3(.16,.19,.38),smoothstep(.1,.68,up));
+          c*=.66+.5*smoothstep(.15,1.5,cloud);
+          c+=mix(vec3(1.05,.42,.2),vec3(.5,.2,.26),away)*smoothstep(.5,1.7,cloud)*.42*(.35+pow(s,3.))*(1.-smoothstep(.3,.8,up)*.5);
+          c+=vec3(1.,.5,.18)*pow(s,9.)*.7+vec3(1.,.72,.36)*pow(s,110.)*2.6+vec3(1.,.86,.62)*smoothstep(.99872,.9992,s)*(1.-box)*24.;
+        }
+        return c;
       }
       void main(){
         vec3 d=normalize(dir);
         gl_FragColor=vec4(night>.5?silver(d):day(d),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        if(night<.5){ // the horizon is lost in the same haze as everything far off
+          vec3 far=hazeAt(normalize(vec3(d.x,max(d.y,0.),d.z)),haze); float up=asin(clamp(d.y,-1.,1.))/1.5707963;
+          if(box>.5) far=mix(pow(far,vec3(2.2)),vec3(.11,.075,.06),smoothstep(0.,-.1,d.y)); // what lies below is ground
+          gl_FragColor.rgb=mix(far,gl_FragColor.rgb,smoothstep(-.002,.055,up));
+        }
         gl_FragColor.rgb+=night*(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/200.; // so dark skies don't show steps
       }`,
     side: THREE.BackSide, depthWrite: false, depthTest: false,
@@ -88,7 +103,10 @@ function sky(renderer, scene, map) {
   scene.add(dome);
   return {
     hang() {
-      const k = night.value;
+      const k = night.value ? 2 : dusk.value;
+      turn.value = SKY_SUN - now.bearing / (Math.PI * 2);
+      now.fog.getRGB(haze.value, THREE.SRGBColorSpace);
+      sun.value.copy(toSun(now));
       if (!air[k]) {
         const pmrem = new THREE.PMREMGenerator(renderer), was = face.value;
         face.value = 0; box.value = 1;
@@ -97,71 +115,17 @@ function sky(renderer, scene, map) {
         pmrem.dispose();
       }
       scene.environment = air[k];
+      scene.environmentIntensity = dusk.value ? 1.35 : 1;
     },
     // Turns the light at night to a compass bearing.
     turn(bearing) { face.value = bearing; scene.environmentRotation.y = night.value ? -bearing : 0; },
   };
 }
-// Adds code after a stage of a standard material's fragment shader.
-function patch(material, uniforms, head, after, dirt = false) {
-  material.customProgramCacheKey = () => head + Object.values(after).join() + dirt;
-  material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = 'varying vec3 vSpot;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot=(modelMatrix*vec4(position,1.)).xyz;');
-    if (dirt) shader.vertexShader = 'attribute float dirt;varying float vDirt;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDirt=dirt;');
-    shader.fragmentShader = 'varying vec3 vSpot;\n' + head + '\n' + shader.fragmentShader;
-    for (const [stage, code] of Object.entries(after)) shader.fragmentShader = shader.fragmentShader.replace(`#include <${stage}>`, `#include <${stage}>\n${code}`);
-  };
-  return material;
-}
-
-// Extrudes a cross-section of [x, y] points along the whole loop, in chunks.
-function sweep(points, step, material, repeat, chunks = 16) {
-  const group = new THREE.Group(), n = Math.ceil(TOTAL / step / chunks), m = new THREE.Matrix4(), v = new THREE.Vector3();
-  const across = [0];
-  for (let i = 1; i < points.length; i++) across.push(across[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
-  for (let c = 0; c < chunks; c++) {
-    const pos = [], uv = [], idx = [], k = points.length;
-    for (let i = 0; i <= n; i++) {
-      const d = (c + i / n) * TOTAL / chunks;
-      frame(d, 0, 0, 0, m);
-      points.forEach((p, j) => {
-        v.set(p[0], p[1], 0).applyMatrix4(m);
-        pos.push(v.x, v.y, v.z);
-        uv.push(across[j] / across[k - 1], d / repeat);
-        if (i < n && j < k - 1) { const a = i * k + j; idx.push(a, a + 1, a + k, a + 1, a + k + 1, a + k); }
-      });
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    const mesh = new THREE.Mesh(g, material);
-    mesh.receiveShadow = true;
-    group.add(mesh);
-  }
-  return group;
-}
-// Instances split by position round the loop, so off-screen chunks are skipped.
-function scatter(geometry, material, matrices, shadow, chunks = 14) {
-  const group = new THREE.Group(), size = Math.ceil(matrices.length / chunks);
-  for (let i = 0; i < matrices.length; i += size) {
-    const list = matrices.slice(i, i + size), mesh = new THREE.InstancedMesh(geometry, material, list.length);
-    list.forEach((m, k) => mesh.setMatrixAt(k, m));
-    mesh.castShadow = shadow;
-    mesh.receiveShadow = shadow;
-    mesh.computeBoundingSphere();
-    group.add(mesh);
-  }
-  return group;
-}
-
 export async function buildWorld(renderer, scene, phone, mirror) {
-  const [skyMap, asphalt, asphaltN, straw, strawN, green, bark, barkN] = await Promise.all(
-    [['sky'], ['asphalt', 1], ['asphalt-n'], ['grass', 1], ['grass-n'], ['green', 1], ['bark', 1], ['bark-n']].map(([n, c]) => photo(n, c, phone)));
+  const [skyMap, asphalt, asphaltN, straw, strawN, green, bark, barkN, fronts, panes, slabs, pavers, planks, sandMap, sandN, rockMap] = await Promise.all(
+    [['sky'], ['asphalt', 1], ['asphalt-n'], ['grass', 1], ['grass-n'], ['green', 1], ['bark', 1], ['bark-n'], ['facades', 1], ['panes', 0, 'png'], ['slabs', 1], ['pavers', 1], ['planks', 1], ['sand', 1], ['sand-n'], ['rock', 1]].map(([n, c, kind]) => photo(n, c, phone, kind)));
   const air = sky(renderer, scene, skyMap);
-  scene.fog = new THREE.Fog(FOG, 90, 2100);
+  scene.fog = new THREE.Fog(0, 90, 2100);
 
   const light = new THREE.DirectionalLight('#ffc78c', 4.6);
   light.castShadow = true;
@@ -175,7 +139,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   const wide = ROAD + 10;
   for (const t of [asphalt, asphaltN]) t.repeat.set(wide / 11, 1 / 11);
   const road = patch(new THREE.MeshStandardMaterial({ map: asphalt, normalMap: asphaltN, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.86 }), { night, mirror: { value: mirror.target.texture }, lay: { value: mirror.lay }, mirrored: { value: mirror.at } }, `${LAMPLIGHT}
-    uniform sampler2D mirror; uniform mat4 lay; uniform vec3 mirrored;
+    uniform sampler2D mirror; uniform mat4 lay; uniform vec3 mirrored;${CAVE}
     float band(float x,float at,float half_,float soft){return 1.-smoothstep(half_-soft,half_+soft,abs(x-at));}
     float paintAmount=0., wet=0.;`, {
     map_fragment: `{
@@ -193,6 +157,11 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       float dash=smoothstep(12.-aw,12.+aw,along)*(1.-smoothstep(24.-aw,24.+aw,along));
       float white=band(abs(m.x),26.1,.24,soft)+band(abs(m.x),14.,.22,soft)*dash;
       float yellow=band(abs(m.x),.55,.2,soft);
+      // Crossings, where the city's streets come out to it.
+      if(vSpot.z<${SOUTH + 10}.&&vSpot.z>${NORTH - 10}.){
+        float cz=abs(mod(vSpot.z+${(PITCH / 2 - CROSS[0]).toFixed(1)},${PITCH}.)-${(PITCH / 2).toFixed(1)}), open_=smoothstep(28.,29.,cz);
+        yellow*=open_; white=white*open_+step(abs(m.x),27.)*(band(cz,22.5,3.6,aw)*band(mod(m.x+1.5,3.),1.5,.72,soft)+band(cz,28.6,.6,aw)*.9);
+      }
       float worn=smoothstep(.16,.3,near.r+broad.r*.5)*.6+.34;
       paintAmount=clamp(white+yellow,0.,1.)*worn;
       c=mix(c,mix(vec3(.62,.6,.55),vec3(.6,.33,.05),step(white,yellow))*(.75+grain*.08),paintAmount);
@@ -204,7 +173,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     roughnessmap_fragment: 'roughnessFactor=mix(mix(roughnessFactor-.16*(1.-smoothstep(.02,.12,diffuseColor.r)),.6,paintAmount),.17,wet);',
     normal_fragment_maps: 'normal=normalize(mix(normal,nonPerturbedNormal,wet*.92));',
     emissivemap_fragment: 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(.94,.97,1.)*5.5*lamplight(vSpot,1.);',
-    lights_fragment_end: `reflectedLight.directSpecular*=1.-.72*night;
+    lights_fragment_end: `${DEEP('vSpot', 'normal')} reflectedLight.directSpecular*=1.-.72*night;
       if(night>.5){ // the bike and rider in the wet road
         vec4 q=lay*vec4(vSpot,1.); vec2 at=q.xy/q.w; float close=1.-smoothstep(9.,15.,distance(vSpot,mirrored));
         if(close>0.){
@@ -220,18 +189,19 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   scene.add(strip);
 
   // Ground: dry and green grass mixed by large soft patches, bare earth beside the road.
-  const land = new THREE.PlaneGeometry(6400, 8400, 16, 20).rotateX(-Math.PI / 2).translate(0, -0.35, 0);
+  const land = new THREE.PlaneGeometry(6400, 8400, 16, 20).rotateX(-Math.PI / 2).translate(0, -0.35, 0), corner = land.attributes.position;
+  for (let i = 0; i < corner.count; i++) if (corner.getX(i) > WALL - 5) corner.setX(i, WALL - 5); // the sea begins there
+  for (let i = 0; i < corner.count; i++) land.attributes.uv.setX(i, corner.getX(i) / 6400 + 0.5);
   for (const t of [straw, strawN]) t.repeat.set(6400 / 17, 8400 / 17);
-  // dirt: the hills of the open world, where a trail of bare earth is painted on. The flat ground makes room for them.
-  const cleared = { value: -9999 };
-  const turf = dirt => patch(new THREE.MeshStandardMaterial({ map: straw, normalMap: strawN, roughness: 1, envMapIntensity: 0.8, ...(!dirt && { polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 12 }) }), { green: { value: green }, wide: cleared, night }, `${LAMPLIGHT}uniform sampler2D green;${dirt ? 'varying float vDirt;' : 'uniform float wide;'}`, {
+  // dirt: the hills inside the loop, where a trail of bare earth is painted on. The flat ground makes room for them.
+  const turf = dirt => patch(new THREE.MeshStandardMaterial({ map: straw, normalMap: strawN, roughness: 1, envMapIntensity: 0.8, ...(!dirt && { polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 12 }) }), { green: { value: green }, night }, `${LAMPLIGHT}uniform sampler2D green;${dirt ? 'varying float vDirt;' : ''}`, {
     map_fragment: `{
       vec2 p=vSpot.xz;
       float big=texture2D(map,p/410.).r+texture2D(map,p.yx/133.).r-.95;
       vec3 g=texture2D(green,p/13.).rgb*vec3(.5,.74,.42);
       float rx=length(vec2(p.x,max(0.,abs(p.y)-${HALF}.)))-${RADIUS}.;
       float edge=smoothstep(39.,33.5,abs(rx));
-      ${dirt ? '' : 'if(rx<wide)discard;'}
+      ${dirt ? '' : `if(rx<-47.||rx<-31.&&vSpot.z<${SOUTH}.&&vSpot.z>${NORTH}.)discard;`}
       vec3 c=mix(diffuseColor.rgb*vec3(.6,.62,.42),g,smoothstep(-.3,.02,big));
       c=mix(c,diffuseColor.rgb*vec3(.4,.35,.29),edge);
       float worn=0.;
@@ -267,25 +237,30 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     tuft.add('g', g, '#fff', at(0, 0, 0, 0, i * 1.05));
   }
   const tufts = [];
+  // Where there is pavement along the highway and not grass: in town, and at the tunnel.
+  const TOWN = [HALF - SOUTH, HALF - NORTH], FAR = [3 * HALF + Math.PI * RADIUS + NORTH, 3 * HALF + Math.PI * RADIUS + 320];
+  const paved = (d, side) => d > TUNNEL.from - 60 && d < TUNNEL.to + 60 || d > TOWN[0] - 12 && d < TOWN[1] + 12 && side < 0 || d > FAR[0] - 12 && d < (side > 0 ? FAR[1] : FAR[0] + SOUTH - NORTH) + 12;
   for (let i = 0, n = phone ? 4200 : 11000; i < n; i++) {
-    const m = frame(i / n * TOTAL, (random() < 0.5 ? 1 : -1) * (ROAD / 2 + 6 + random() ** 1.7 * 48), -0.4, random(0, 6)), k = random(0.6, 1.5);
+    const d = i / n * TOTAL, side = random() < 0.5 ? 1 : -1, off = ROAD / 2 + 6 + random() ** 1.7 * 48;
+    if (paved(d, side) || side > 0 && d < 3120) continue;
+    const m = frame(d, side * off, -0.4, random(0, 6)), k = random(0.6, 1.5);
     tufts.push(m.multiply(new THREE.Matrix4().makeScale(k, k * random(0.7, 1.3), k)));
   }
   const straws = new THREE.MeshStandardMaterial({ map: blades, alphaTest: 0.25, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 1 });
   // And the same from behind: three.js would turn the light round on the back of a blade, and make it black.
   straws.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);'); };
   const blade = [tuft.geometry('g'), lit(straws, 1, 0, 0.3)];
-  const tuftGroup = scatter(...blade, tufts, false, 40);
+  const tuftGroup = scatter(...blade, tufts, false, 40, { until: 420 });
   tuftGroup.children.forEach(m => { m.receiveShadow = true; });
   scene.add(tuftGroup);
 
   // Hazy hills beyond the city
   const ridge = [];
-  for (let i = 0; i < 96; i++) {
-    const a = i / 96 * Math.PI * 2, tall = 60 + 70 * (Math.sin(a * 3 + 1) + 1) * 0.5 + 46 * Math.abs(Math.sin(a * 11)) + 16 * Math.sin(a * 29);
+  for (let i = 0; i <= 64; i++) {
+    const a = Math.PI * (0.44 + 1.12 * i / 64), ends = Math.min(1, i / 9, (64 - i) / 9), tall = ends * (120 + 70 * (Math.sin(a * 3 + 1) + 1) * 0.5 + 46 * Math.abs(Math.sin(a * 11)) + 16 * Math.sin(a * 29)) - 60;
     ridge.push([[2150, -260], [2230, tall * 0.55], [2330, tall], [2500, -260]].map(([r, y]) => [Math.cos(a) * r * 0.8, y, Math.sin(a) * r * 1.12]));
   }
-  const hills = loft([...ridge, ridge[0]]);
+  const hills = loft(ridge);
   scene.add(new THREE.Mesh(hills, lit(new THREE.MeshStandardMaterial({ color: '#77705a', roughness: 1, side: THREE.DoubleSide }), 0.8)));
 
   // Guardrails
@@ -294,13 +269,25 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   const X = ROAD / 2 + 5;
   const lamps = [], palms = [], inner = []; // the rail on the inside goes away in the open world
   const post = [box(0.3, 3, 0.45), lit(new THREE.MeshStandardMaterial({ color: '#6d6468', roughness: 0.8 }), 0.8)];
-  for (const s of [1, -1]) {
-    const rail = sweep(beam.map(([x, y]) => [s * (X - x), y]), 12, steel, 20), posts = [];
+  // Steel out in the country, a low concrete wall along the beach and through town, and nothing in the tunnel.
+  const block = [[-0.95, 0], [-0.8, 0.32], [-0.36, 1.05], [-0.24, 2.5], [0.24, 2.5], [0.36, 1.05], [0.8, 0.32], [0.95, 0]];
+  const cast = lit(new THREE.MeshStandardMaterial({ roughness: 0.82, side: THREE.DoubleSide, map: canvasTexture(64, 512, (g, w, h) => {
+    g.fillStyle = '#c9c3b8'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${random() < 0.7 ? '40,34,28' : '255,250,240'},${random(0, 0.08)})`; g.fillRect(random(0, w), random(0, h), random(2, 20), random(4, 60)); }
+    for (let i = 0; i < 9; i++) { g.fillStyle = `rgba(20,18,17,${random(0.08, 0.28)})`; g.fillRect(random(14, 24), random(0, h), random(1, 4), random(30, 160)); } // where somebody leaned on it
+    g.fillStyle = 'rgba(30,26,22,.75)'; for (let y = 0; y < h; y += 128) g.fillRect(0, y, w, 4);
+  }) }), 0.8);
+  const { from: T0, to: T1 } = TUNNEL, runs = { '1': [[steel, FAR[1], TOTAL], [cast, 0, T0], [cast, T1, FAR[1]]], '-1': [[steel, 0, TOWN[0] - 6], [steel, FAR[0] + SOUTH - NORTH + 6, TOTAL], [cast, TOWN[0] - 6, T0], [cast, T1, FAR[0] + SOUTH - NORTH + 6]] };
+  for (const s of [1, -1]) for (const [material, from, to] of runs[s]) {
+    const rail = sweep(material === steel ? beam.map(([x, y]) => [s * (X - x), y]) : block.map(([x, y]) => [s * X + x, y]), 12, material, material === steel ? 20 : 48, Math.ceil((to - from) / 490), from, to), all = [rail];
     rail.children.forEach(m => { m.castShadow = true; });
-    for (let d = 0; d < TOTAL; d += 14) posts.push(frame(d, s * (X + 0.25), 1.1));
-    const stand = scatter(...post, posts, false);
-    scene.add(rail, stand);
-    if (s < 0) inner.push(rail, stand);
+    if (material === steel) {
+      const posts = [];
+      for (let d = from + 3; d < to; d += 14) posts.push(frame(d, s * (X + 0.25), 1.1));
+      all.push(scatter(...post, posts, false, Math.ceil((to - from) / 560)));
+    }
+    scene.add(...all);
+    if (s < 0) inner.push(...all);
   }
 
   scene.add(buildRamps(RAMPS, (r, u, x, y, m) => frame(r.d + u * 3, r.x + x, y, 0, m)));
@@ -308,6 +295,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   // Street lights
   const glows = new Glows(scene, Math.ceil(TOTAL / LAMP.every) + 1), bulb = new THREE.MeshBasicMaterial();
   for (let d = LAMP.first; d < TOTAL + LAMP.first - 1; d += LAMP.every) {
+    if (d > T0 - 20 && d < T1 + 20) continue;
     lamps.push(frame(d, X + 2.5));
     glows.add(...new THREE.Vector3().setFromMatrixPosition(frame(d, LAMP.x, LAMP.y)).toArray(), 0, 0, 0, 0.5, 0.52, 0.56, 19);
   }
@@ -319,13 +307,13 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   // Palms: curved trunk, and fronds cut out of a leaf texture
   for (let d = 25; d < TOTAL; d += 62) {
     const s = Math.round(d / 62) % 2 ? 1 : -1, scale = random(0.85, 1.3);
+    if (paved(d, s) || s > 0 && (d < 3120 || d > TOTAL - 130)) continue;
     const m = frame(d + random(-9, 9), s * (X + random(9, 15)), -0.6, random(0, 6));
     palms.push(m.multiply(new THREE.Matrix4().makeScale(scale, scale, scale)));
   }
   for (const t of [bark, barkN]) t.repeat.set(2, 1);
   const bend = t => new THREE.Vector3(2.6 * t * t, 31 * t, 0);
-  const trunk = new Mesher();
-  for (let i = 0; i < 9; i++) trunk.add('bark', tube(bend(i / 9).toArray(), bend((i + 1) / 9).toArray(), 0.86 - i * 0.045, 0.72 - i * 0.045, 8), '#a08d78');
+  const trunk = (n, sides) => { const o = new Mesher(); for (let i = 0; i < n; i++) { const k = i * 9 / n; o.add('bark', tube(bend(i / n).toArray(), bend((i + 1) / n).toArray(), 0.86 - k * 0.045, 0.86 - (k + 9 / n) * 0.045 - 0.095, sides), '#a08d78'); } return o.geometry('bark'); };
   const leafMap = canvasTexture(256, 1024, (g, w, h) => {
     for (let y = 8; y < h - 30; y += 9) {
       const reach = w / 2 * Math.sin(Math.PI * (0.1 + 0.88 * y / h)) ** 0.6;
@@ -339,75 +327,48 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke();
   });
   leafMap.wrapS = leafMap.wrapT = THREE.ClampToEdgeWrapping;
-  const fronds = new Mesher(), top = bend(1);
-  for (let i = 0; i < 26; i++) {
-    const g = new THREE.PlaneGeometry(3.6, 13, 2, 7), p = g.attributes.position, lift = i % 3 * 0.32 - 0.1;
-    for (let k = 0; k < p.count; k++) {
-      const x = p.getX(k), t = 0.5 - p.getY(k) / 13; // 0 at the crown
-      p.setXYZ(k, x, 7 * (lift + 0.35) * t - 10.5 * t * t - Math.abs(x) * 0.55, 12 * t);
+  const fronds = (n, wide, parts) => {
+    const o = new Mesher(), top = bend(1);
+    for (let i = 0; i < n; i++) {
+      const g = new THREE.PlaneGeometry(wide, 13, 2, parts), p = g.attributes.position, lift = i % 3 * 0.32 - 0.1;
+      for (let k = 0; k < p.count; k++) {
+        const x = p.getX(k), t = 0.5 - p.getY(k) / 13; // 0 at the crown
+        p.setXYZ(k, x, 7 * (lift + 0.35) * t - 10.5 * t * t - Math.abs(x) * 0.55, 12 * t);
+      }
+      g.computeVertexNormals();
+      o.add('leaf', g, '#fff', at(top.x, top.y, top.z, 0, i * 2.4));
     }
-    g.computeVertexNormals();
-    fronds.add('leaf', g, '#fff', at(top.x, top.y, top.z, 0, i * 2.4));
-  }
-  const palm = [[trunk.geometry('bark'), lit(new THREE.MeshStandardMaterial({ vertexColors: true, map: bark, normalMap: barkN, roughness: 0.95 }), 0.8)],
-    [fronds.geometry('leaf'), lit(new THREE.MeshStandardMaterial({ map: leafMap, alphaTest: 0.25, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.8 }), 0.8)]];
-  for (const [g, m] of palm) scene.add(scatter(g, m, palms, true));
+    return o.geometry('leaf');
+  };
+  // Each part of a palm: its shape, its material, and the lighter shape for far off.
+  const palm = [[trunk(9, 8), lit(new THREE.MeshStandardMaterial({ vertexColors: true, map: bark, normalMap: barkN, roughness: 0.95 }), 0.8), trunk(3, 5)],
+    [fronds(26, 3.6, 7), lit(new THREE.MeshStandardMaterial({ map: leafMap, alphaTest: 0.25, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.8 }), 0.8), fronds(15, 5, 3)]];
+  for (const [g, m, far] of palm) scene.add(scatter(g, m, palms, true, 14, { far }));
 
-  // Buildings: concrete and glass, with real reflections in the windows
-  let flip = 5; // its own dice, so that the rest of the scenery stays where it was
-  const dice = () => (flip = flip * 16807 % 2147483647) / 2147483647;
-  const towers = [['#a39a8c', '#2b3138', 4, 0.62], ['#6f757a', '#26323b', 8, 0.86], ['#8d6b58', '#2c2c30', 5, 0.5]].map(([wall, pane, cols, fill]) => {
-    const n = 512, cell = n / cols, rows = 8, tall = n / rows;
-    const paint = (base, glass, detail) => canvasTexture(n, n, g => {
-      g.fillStyle = base; g.fillRect(0, 0, n, n);
-      if (detail) {
-        for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${random() < 0.5 ? '0,0,0' : '255,255,255'},${random(0, 0.05)})`; g.fillRect(random(0, n), random(0, n), random(2, 40), random(2, 90)); }
-        for (let y = 0; y < rows; y++) { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, y * tall + tall - 3, n, 3); }
-      }
-      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-        const w = cell * fill, h = tall * 0.62, left = x * cell + (cell - w) / 2, top = y * tall + tall * 0.18;
-        if (detail) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(left - 3, top - 4, w + 6, h + 6); }
-        g.fillStyle = detail && random() < 0.3 ? ['#6d675d', '#4b4a48', '#191c20'][random(0, 3) | 0] : glass; // blinds
-        g.fillRect(left, top, w, h);
-        if (detail) { g.fillStyle = 'rgba(210,205,195,.5)'; g.fillRect(left, top + h, w, 3); g.fillStyle = 'rgba(20,20,22,.8)'; g.fillRect(left + w / 2 - 1, top, 2, h); }
-      }
-    });
-    const rough = paint('#00e000', '#0010c0', false); // green: roughness, blue: metalness
-    rough.colorSpace = THREE.NoColorSpace;
-    const lights = canvasTexture(n, n, g => {
-      g.fillStyle = '#000'; g.fillRect(0, 0, n, n);
-      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (dice() < 0.34) {
-        const w = cell * fill, on = 30 + dice() ** 2 * 225 | 0, left = x * cell + (cell - w) / 2, top = y * tall + tall * 0.18, high = tall * 0.62, shade = g.createLinearGradient(0, top, 0, top + high);
-        shade.addColorStop(0, `rgb(${on},${on},${on})`); shade.addColorStop(1, `rgb(${on * 0.45 | 0},${on * 0.45 | 0},${on * 0.45 | 0})`);
-        g.fillStyle = shade; g.fillRect(left, top, w, high);
-        g.fillStyle = '#000'; g.fillRect(left + w / 2 - 1.5, top, 3, high); // the bar between the panes
-        g.fillRect(dice() < 0.5 ? left : left + w / 2, top, w / 2, high * dice()); // and a blind, part way down one of them
-      }
-    });
-    return lit(new THREE.MeshStandardMaterial({ emissiveMap: lights, emissive: '#eef3ff', map: paint(wall, pane, true), roughnessMap: rough, metalnessMap: rough, roughness: 1, metalness: 0.75, vertexColors: true }), 0.85);
-  });
-  const city = new Mesher();
-  for (let i = 0; i < 130; i++) {
-    const kind = random(0, 3) | 0, far = random(), w = random(40, 90), h = (random() < 0.3 ? random(110, 210) : random(26, 90)) * (0.7 + far * 0.6), l = random(40, 90);
-    const spot = frame(i * TOTAL / 130 + random(-25, 25), X + 130 + far * 480, 0, random(-0.2, 0.2)), shade = new THREE.Color().setScalar(random(0.62, 1));
-    const block = (w, h, l, y) => {
-      const g = box(w, h, l), uv = g.attributes.uv, n = g.attributes.normal, cols = [4, 8, 5][kind], [right, up] = [dice() * cols | 0, dice() * 8 | 0]; // so no two show the same windows lit
-      for (let k = 0; k < uv.count; k++) uv.setXY(k, n.getY(k) ? 0.004 : uv.getX(k) * Math.max(1, Math.round(w / 40)) + right / cols, n.getY(k) ? 0.004 : uv.getY(k) * Math.max(1, Math.round(h / 80 * 2)) / 2 + up / 8);
-      city.add('w' + kind, g, shade, spot.clone().multiply(at(0, y + h / 2 - 1, 0)));
-    };
-    block(w, h, l, 0);
-    if (h > 80) block(w * 0.72, h * 0.22, l * 0.72, h - 2);
-    for (let k = 0; k < 3; k++) city.add('roof', box(random(5, 12), random(3, 8), random(5, 12)), '#7f7b74', spot.clone().multiply(at(random(-0.3, 0.3) * w, h + (h > 80 ? h * 0.22 : 0) + 1, random(-0.3, 0.3) * l)));
+  // The city, with the seaside on its other side, and more towers in the haze beyond.
+  const soil = turf(true), walls = facades(fronts.image, panes.image, phone ? 768 : 1024);
+  fronts.dispose(); panes.dispose();
+  const town = buildCity({ scene, phone, asphalt, asphaltN, slabs, pavers, soil, palm, walls, glow: bulb });
+  const coast = buildCoast({ scene, phone, sandMap, sandN, rock: rockMap, green, square: town.square, trims: town.trims, bright: town.bright, shopfronts: town.shopfronts, palm, planks });
+  for (let part = 0; part < 3; part++) {
+    const far = new Walls(), tops = new Mesher();
+    for (let i = 0; i < 26; i++) {
+      const d = 3900 + (part * 26 + i) / 78 * 3300, away = random(), look = random(0, 6) | 0, [, , bay, floor] = LOOKS[look], near = d > FAR[0] - 100 && d < FAR[1] + 60;
+      const w = Math.round(random(40, 84) / bay) * bay, l = Math.round(random(40, 84) / bay) * bay, high = (near ? random(24, 58) : random() < 0.25 ? random(14, 30) : random(4, 11)) * (0.75 + away * 0.5) | 0;
+      const m = frame(d + random(-20, 20), X + (near ? 330 : 190) + away * 520, -1, random(-0.25, 0.25));
+      far.block(m, w, 0, high * floor, l, look, '#ffffff', i * 7 + part);
+      if (high > 20) far.block(m, w * 0.7, high * floor, high * 0.2 * floor, l * 0.7, look, '#ffffff', i + 3);
+      roof(tops, m, high > 20 ? w * 0.7 : w, high * floor * (high > 20 ? 1.2 : 1), high > 20 ? l * 0.7 : l, '#8f8a82');
+    }
+    scene.add(new THREE.Mesh(far.geometry(), town.front), new THREE.Mesh(tops.geometry('trim'), town.trims));
   }
-  towers.forEach((m, i) => { const o = new THREE.Mesh(city.geometry('w' + i), m); scene.add(o); });
-  scene.add(new THREE.Mesh(city.geometry('roof'), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })));
 
-  // The open world: built the first time someone rides there.
-  let wild = null;
+  // Inside the loop: the hills, which can be seen from the highway too, and what only the open world needs.
+  let wild = null, extras = null;
   const fields = [];
   function build() {
-    wild = new THREE.Group();
-    const { grid, dirt } = country.survey(), { CELL, NX, NZ, X0, Z0, DROP } = country, soil = turf(true), ROWS = 48;
+    wild = new THREE.Group(); extras = new THREE.Group();
+    const { grid, dirt } = country.survey(), { CELL, NX, NZ, X0, Z0, DROP } = country, ROWS = 48;
     const h = (i, j) => grid[Math.min(NZ - 1, Math.max(0, j)) * NX + Math.min(NX - 1, Math.max(0, i))];
     for (let from = 0; from < NZ - 1; from += ROWS) {
       const rows = Math.min(ROWS, NZ - 1 - from), pos = [], nor = [], uv = [], bare = [], n = new THREE.Vector3();
@@ -425,7 +386,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
         const g = new THREE.BufferGeometry(), idx = [];
         for (let j = 0; j < rows; j += step) for (let i = 0; i < NX - 1; i += step) {
           const x = X0 + (i + step / 2) * CELL, z = Z0 + (from + j + step / 2) * CELL, a = j * NX + i, b = a + step * NX;
-          if (Math.hypot(x, Math.max(0, Math.abs(z) - HALF)) - RADIUS < -39) idx.push(a, b, a + step, a + step, b, b + step);
+          if (Math.hypot(x, Math.max(0, Math.abs(z) - HALF)) - RADIUS < -39 && (z > SOUTH - CELL || z < NORTH + CELL)) idx.push(a, b, a + step, a + step, b, b + step);
         }
         for (const [k, list] of points) g.setAttribute(k, list);
         g.setIndex(idx);
@@ -437,10 +398,10 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       wild.add(mesh);
       fields.push({ mesh, fine, rough, z: Z0 + (from + rows / 2) * CELL });
     }
-    wild.add(buildRamps(country.JUMPS, (r, u, x, y, m) => m.makeRotationY(r.yaw).setPosition(r.x + x * r.cos - u * 3 * r.sin, y - DROP, r.z - x * r.sin - u * 3 * r.cos)));
+    extras.add(buildRamps(country.JUMPS, (r, u, x, y, m) => m.makeRotationY(r.yaw).setPosition(r.x + x * r.cos - u * 3 * r.sin, y - DROP, r.z - x * r.sin - u * 3 * r.cos)));
     const ordered = list => [...list].sort((a, b) => a.z - b.z); // so each batch covers one area, and can be left out when it is out of sight
     const stand = (o, y, k) => new THREE.Matrix4().makeRotationY(o.turn).scale(new THREE.Vector3(k, k, k)).setPosition(o.x, country.height(o.x, o.z) + y, o.z);
-    for (const [g, m] of palm) wild.add(scatter(g, m, ordered(country.PALMS).map(o => stand(o, -0.25, o.size)), true, 12));
+    for (const [g, m, far] of palm) wild.add(scatter(g, m, ordered(country.PALMS).map(o => stand(o, -0.25, o.size)), true, 12, { far }));
     // Boulders: a ball cut by a dozen flat planes, then roughened.
     const ball = new THREE.IcosahedronGeometry(1, 5);
     ball.deleteAttribute('normal'); ball.deleteAttribute('uv');
@@ -468,43 +429,47 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     const more = [];
     for (let i = 0, tries = 0, n = phone ? 2600 : 7000; i < n && tries < n * 3; tries++) {
       const x = random(-255, 255), z = random(-1750, 1750);
-      if (Math.hypot(x, Math.max(0, Math.abs(z) - HALF)) - RADIUS > -44 || dirt[Math.round((z - Z0) / CELL) * NX + Math.round((x - X0) / CELL)] > 0.25) continue;
+      if (z < SOUTH + 6 && z > NORTH - 6 || Math.hypot(x, Math.max(0, Math.abs(z) - HALF)) - RADIUS > -44 || dirt[Math.round((z - Z0) / CELL) * NX + Math.round((x - X0) / CELL)] > 0.25) continue;
       const k = random(0.6, 1.6);
       more.push(new THREE.Matrix4().makeRotationY(random(0, 6)).scale(new THREE.Vector3(k, k * random(0.7, 1.2), k)).setPosition(x, country.height(x, z) - 0.05, z));
       i++;
     }
     more.sort((a, b) => a.elements[14] - b.elements[14]);
-    const clumps = scatter(...blade, more, false, 24);
+    const clumps = scatter(...blade, more, false, 24, { until: 420 });
     clumps.children.forEach(m => { m.receiveShadow = true; });
-    wild.add(clumps);
-    scene.add(wild);
+    extras.add(clumps);
+    scene.add(wild, extras);
   }
-  const prepare = () => { if (!wild) { build(); wild.visible = false; } return wild; };
+  const prepare = () => { if (!wild) { build(); extras.visible = false; } return extras; };
   const open = on => {
-    if (on) prepare();
-    if (wild) wild.visible = on;
+    prepare().visible = on;
     inner.forEach(g => { g.visible = !on; });
-    cleared.value = on ? -47 : -9999;
   };
-  let bearing = 0;
+  prepare(); // the hills can be seen from the highway
+  let bearing = 0, since = 1;
   return {
     light, open, prepare,
-    // Night or day: the sky, the light, the mist, and everything that glows.
-    dark(on) {
-      night.value = on ? 1 : 0;
+    // Sunset, day or night: the sky, the light, the haze, and everything that glows.
+    time(name) {
+      now = TIMES[name] || TIMES.dusk;
+      night.value = now === TIMES.night ? 1 : 0; dusk.value = now === TIMES.dusk ? 1 : 0;
       air.hang();
-      scene.fog.color.copy(on ? DARK : FOG);
-      scene.fog.near = on ? 60 : 90; scene.fog.far = on ? 1900 : 2100;
-      light.color.set(on ? '#e9f0ff' : '#ffc78c');
-      light.intensity = on ? 2.2 : 4.6;
-      bulb.color.set(on ? '#ffffff' : '#ffe2b0').multiplyScalar(on ? 3 : 1);
-      towers.forEach(m => { m.emissiveIntensity = on ? 0.5 : 0; });
+      scene.fog.color.copy(now.fog); scene.fog.near = now.near; scene.fog.far = now.far;
+      light.color.set(now.sun); light.intensity = now.power;
+      bulb.color.set(now.bulb[0]).multiplyScalar(now.bulb[1]);
+      town.lights(now === TIMES.day, !!dusk.value, !!night.value);
+      town.bright.color.setScalar(night.value ? 1.6 : dusk.value ? 1.8 : 0.9);
       glows.done();
+    },
+    // Whatever moves by itself: the sea, the big wheel, and which of the parked cars are drawn.
+    tick(dt, camera) {
+      coast.update(dt, camera); town.update(dt, camera);
+      if ((since += dt) > 0.2) { since = 0; thin(camera.position); }
     },
     // Draws everything in the open world once, wherever it is, so the graphics chip has it all ready.
     rehearse(draw) {
       const was = prepare().visible, all = [];
-      wild.traverse(o => { if (o.isMesh && o.frustumCulled) all.push(o); });
+      for (const g of [wild, extras]) g.traverse(o => { if (o.isMesh && o.frustumCulled) all.push(o); });
       open(true);
       all.forEach(o => { o.frustumCulled = false; });
       draw();
@@ -516,8 +481,8 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     // At night the light is always ahead: down the road he is on (yaw), and in the open it drifts round after him (dt).
     follow(p, yaw, dt, side = 0) {
       const off = ((0.1 - yaw - bearing + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI, much = Math.min(1, Math.max(0, (Math.abs(off) - 0.45) / 0.8));
-      bearing = !night.value ? BEARING : dt === undefined ? 0.1 - yaw : bearing + Math.sign(off) * Math.min(Math.abs(off), 0.3 * much * dt);
-      const h = night.value ? MOON : HEIGHT, to = night.value ? bearing - side : BEARING;
+      bearing = !night.value ? now.bearing : dt === undefined ? 0.1 - yaw : bearing + Math.sign(off) * Math.min(Math.abs(off), 0.3 * much * dt);
+      const h = now.height, to = night.value ? bearing - side : bearing;
       air.turn(to);
       for (const f of fields) f.mesh.geometry = Math.abs(f.z - p.z) < 340 ? f.fine : f.rough;
       light.target.position.set(Math.round(p.x / 4) * 4, Math.round(Math.max(0, p.y) / 4) * 4, Math.round(p.z / 4) * 4);

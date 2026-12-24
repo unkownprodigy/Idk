@@ -177,19 +177,53 @@ export async function buildRider(progress) {
   const loader = new GLTFLoader().register(parser => { parser.textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; });
   const { scene } = await loader.loadAsync(new URL('../assets/rider.glb', import.meta.url).href, progress);
   const group = new THREE.Group(), bones = {}, meshes = [];
+  const lods = [[], []]; // lighter copies of the pieces, named <piece>_1 for another rider close by and <piece>_2 for far away. They are not on show
   scene.updateMatrixWorld(true);
-  scene.traverse(o => { if (o.isBone) bones[o.name] = o; else if (o.isSkinnedMesh) meshes.push(o); });
+  scene.traverse(o => {
+    if (o.isBone) { bones[o.name] = o; return; }
+    if (!o.isSkinnedMesh) return;
+    const level = /_([12])$/.exec(o.userData.name)?.[1]; // the name in the file: the loader's own can end in a number too
+    if (level) { o.name = o.userData.name; lods[level - 1].push(o); } else meshes.push(o);
+  });
   // Each hand comes twice, as a fist and open. A fist shares its name with its bone, so the loader has put a number after it.
-  const palms = Object.fromEntries(['R', 'L'].map(k => [k, ['hand', 'open'].map(shape => meshes.find(m => m.name.startsWith(shape + k)))]));
+  const palms = Object.fromEntries(['R', 'L'].map(k => [k, ['hand', 'open'].map(shape => [meshes.find(m => m.name.startsWith(shape + k))])]));
   const { skeleton } = meshes[0], still = new THREE.Matrix4(), seen = new Set();
-  for (const m of meshes) {
+  for (const m of [...meshes, ...lods.flat()]) {
     m.bind(skeleton, still); // one shared skeleton
-    m.castShadow = m.name !== 'print' && m.name !== 'eye';
     m.receiveShadow = true;
     m.frustumCulled = false; // it moves away from its bind pose
     if (!seen.has(m.material)) seen.add(lit(m.material, 0, 0.3));
-    group.add(m);
   }
+  group.add(...meshes);
+  // His shadow is cast by the lightest copy: one mesh for all of him but his hands, and one for each shape of those.
+  const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const shade = pieces => {
+    const g = new THREE.BufferGeometry(), index = [], own = { position: [], skinIndex: [], skinWeight: [] };
+    for (const { geometry } of pieces) {
+      const moved = new Map(); // only the vertices it uses
+      for (const i of geometry.index.array) {
+        if (!moved.has(i)) {
+          moved.set(i, own.position.length / 3);
+          for (const k in own) { const a = geometry.attributes[k]; for (let c = 0; c < a.itemSize; c++) own[k].push(a.getComponent(i, c)); }
+        }
+        index.push(moved.get(i));
+      }
+    }
+    for (const k in own) g.setAttribute(k, k === 'skinIndex' ? new THREE.Uint16BufferAttribute(own[k], 4) : new THREE.Float32BufferAttribute(own[k], k === 'position' ? 3 : 4));
+    const m = new THREE.SkinnedMesh(g.setIndex(index), unseen);
+    m.bind(skeleton, still);
+    m.castShadow = true;
+    m.frustumCulled = false;
+    // There is something to draw while shadows are drawn, and nothing the rest of the time.
+    g.setDrawRange(0, 0);
+    m.onBeforeShadow = () => g.setDrawRange(0, Infinity);
+    m.onAfterShadow = () => g.setDrawRange(0, 0);
+    group.add(m);
+    return m;
+  };
+  const hand = /^(hand|open)([RL])_/;
+  shade(lods[1].filter(m => !hand.test(m.name)));
+  for (const m of lods[1]) { const [, shape, k] = hand.exec(m.name) || []; if (k) palms[k][shape === 'open' ? 1 : 0].push(shade([m])); }
   for (const b of Object.values(bones)) group.add(b); // every bone is placed directly
 
   // Joint position for a two-bone limb, bending towards pole.
@@ -232,7 +266,8 @@ export async function buildRider(progress) {
       if (hang) side.lerp(back.clone().multiplyScalar(k === 'R' ? 0.94 : -0.94).addScaledVector(side, 0.34), hang); // palms towards his legs
       if (flat) { fore.normalize().lerp(wrist, flat); side.lerp(edge, flat); }
       set('hand' + k, h, fore, side);
-      palms[k][1].visible = !(palms[k][0].visible = hang < 0.5 && open < 0.2);
+      const fist = hang < 0.5 && open < 0.2;
+      palms[k].forEach((shape, i) => { for (const m of shape) m.visible = fist === !i; });
       set('thigh' + k, t, t.clone().sub(n), across);
       set('shin' + k, n, shin, across);
       set('foot' + k, a, shin.normalize().lerp(up.clone().normalize(), 0.35), across);
@@ -262,8 +297,8 @@ export async function buildRider(progress) {
     });
     return j;
   }
-  // Through his own eyes, his head would be in the way.
+  // Through his own eyes, his head would be in the way. His shadow keeps it.
   const above = meshes.filter(m => /^(skin|hair)$/.test(m.material.name) || m.name === 'studs');
   const showHead = on => { for (const m of above) m.visible = on; };
-  return { group, pose, draw, showHead };
+  return { group, pose, draw, showHead, lods };
 }

@@ -130,3 +130,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 Sky, asphalt, grass and bark photographs from Poly Haven
 https://polyhaven.com
 Public domain (CC0 1.0)
+
+Building fronts, paving, planks, rock and sand photographs from ambientCG
+https://ambientcg.com
+Public domain (CC0 1.0)

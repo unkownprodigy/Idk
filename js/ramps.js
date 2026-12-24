@@ -44,12 +44,17 @@ export function profile(k, u, o) {
   return o;
 }
 
+// The first bend runs through a tunnel, and no ramp may throw him into its roof. INWARD: the inner face of its wall, from the middle of the road.
+export const TUNNEL = { from: 3320, to: 3800, high: 27, inward: -37 };
+
 // Every ramp round the loop: kind and sideways place. Between-lane places only (0 and 14 either side), so traffic
 // never drives through one. They throw him a long way, so the next in the same line is always further off than the
 // fastest bike can fly: two along, or three after a mega.
 export const RAMPS = ['kicker 14', 'big 0', 'table 14', 'kicker 0', 'mega 14', 'kicker 0', 'kicker -14', 'big 14', 'table 0', 'big 14', 'kicker 0',
   'table 14', 'big 0', 'kicker 14', 'mega 0', 'big 14', 'kicker -14', 'table 0', 'big 14', 'kicker 0', 'kicker 14', 'big 0']
-  .map((p, i) => { const [name, x] = p.split(' '); return { d: 1080 + i * 320, x: +x, name, kind: KINDS[name] }; });
+  .map((p, i) => { const [name, x] = p.split(' '); return { d: 1080 + i * 320, x: +x, name, kind: KINDS[name] }; })
+  .filter(r => r.d < TUNNEL.from - 600 || r.d > TUNNEL.to);
+RAMPS.unshift({ d: 235, x: 14, name: 'big', kind: KINDS.big });
 
 // Ramps standing on the loop. Heights here are in metres, like the physics.
 export const rampNear = (d, x, before = 90, after = 90) => RAMPS.find(r => Math.abs(x - r.x) <= RAMP_HALF && gap(r.d, d) > -before && gap(r.d, d) < r.kind.whole * 3 + after);

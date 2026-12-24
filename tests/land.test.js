@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import * as land from '../js/land.js';
 import { BIKES } from '../js/config.js';
+import * as town from '../js/town.js';
 import { locate } from '../js/ramps.js';
 import { newRide, stepRide, wrapAngle, fit } from '../js/physics.js';
 
@@ -20,10 +21,15 @@ assert(steep < 0.65, 'no slope is a wall');
 for (let d = 0; d < 6.28; d += 0.1) assert.equal(land.height(300 * Math.cos(d), 1500 * Math.sign(Math.sin(d)) + 300 * Math.sin(d)) < 0.01, true, 'the highway stays level');
 for (const [x, z] of land.TRAIL) assert(!land.bump(x, z, 5), 'nothing stands on the trail');
 
-for (let u = 0; u < 880; u += 4) {
+for (let u = 0; u < 600; u += 4) {
   const { x, z, yaw } = land.START, at = [x - Math.sin(yaw) * u, z - Math.cos(yaw) * u];
-  assert(!land.bump(...at, 4) && !land.rampAt(...at, {}) && locate(...at).x < -40, 'a clear run to learn on');
+  assert(land.roomy(...at) && !land.bump(...at, 4) && locate(...at).x < -40, 'a clear run to learn on');
 }
+// The city: the streets are open from end to end, the ground is level, and every wall is where it can be seen.
+for (const x of town.AVENUES) for (let z = town.SOUTH + 60; z > town.NORTH; z -= 3) assert(!town.box(x, z, 5, 0, {}) && !land.bump(x, z, 5), 'the avenues are clear');
+for (const z of town.CROSS) for (let x = -264; x < 264; x += 3) assert(!town.box(x, z, 5, 0, {}) && !land.bump(x, z, 5) && Math.abs(land.height(x, z)) < 0.01, 'and so are the streets across them');
+for (const b of town.BUILDINGS) if (!b.out) assert(town.box((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 0, 0, {}) && Math.abs(b.x0) < town.SIDE - 3 && b.x1 < town.SIDE - 3, 'a building is solid');
+for (const c of town.CROWD) assert(!town.box(c.x, c.z, 0.5, 0, {}), 'nobody stands in a wall');
 
 // A rider in the open: where he is, which way he points, and the bike itself.
 function rider(x, z, yaw, speed) {
@@ -48,7 +54,9 @@ for (const r of land.JUMPS) for (const speed of [45, 60, 75, 90]) {
     if (air > 1 && !p.s.air) down ||= DT;
     if (down) down += DT;
     const at = [p.x - Math.sin(p.yaw) * 5, p.z - Math.cos(p.yaw) * 5];
-    if (land.bump(...at, 0.5, (p.s.height - 0.93) * 3 - land.height(p.x, p.z))) far ||= 'into a palm or a rock';
+    const above = (p.s.height - 0.93) * 3 - land.height(p.x, p.z);
+    if (land.bump(...at, 0.5, above)) far ||= 'into a palm or a rock';
+    far ||= town.box(...at, 0.8, above, {})?.what || '';
     if (locate(...at).x > 31) far ||= 'into the barrier';
     if (down && land.rampAt(...at, {})) far ||= 'on to another ramp';
   }
@@ -59,7 +67,7 @@ for (const r of land.JUMPS) for (const speed of [45, 60, 75, 90]) {
 // they set off again from the last place with a clear way on, as in the game.
 let seed = 9;
 const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-const clear = p => { for (let f = 6; f < 60; f += 6) { const x = p.x - Math.sin(p.yaw) * f, z = p.z - Math.cos(p.yaw) * f; if (land.bump(x, z, 3) || land.rampAt(x, z, {}) || locate(x, z).x > 27) return false; } return true; };
+const clear = p => { for (let f = 6; f < 60; f += 6) if (!land.roomy(p.x - Math.sin(p.yaw) * f, p.z - Math.cos(p.yaw) * f)) return false; return true; };
 let fell = 0, rode = 0;
 for (const map of MAPS) for (const wheelie of [false, true]) {
   let p = rider(land.START.x, land.START.z, land.START.yaw, 0), safe = land.START, falls = 0, up = 0, far = 0, want = 0, top = 0;
@@ -77,7 +85,7 @@ for (const map of MAPS) for (const wheelie of [false, true]) {
     far += s.speed * DT;
     if (!s.front && !s.air) up += DT;
     if (locate(p.x, p.z).x > 20) p.yaw += 2 * DT; // the barrier turns him back
-    if (land.blocked(p.x - Math.sin(p.yaw) * 4, p.z - Math.cos(p.yaw) * 4, p.x - Math.sin(p.yaw) * 5, p.z - Math.cos(p.yaw) * 5, s.height - 1.05, wall)) p.yaw = Math.atan2(-wall.x, -wall.z);
+    if (land.meets(p.x - Math.sin(p.yaw) * 4, p.z - Math.cos(p.yaw) * 4, p.x - Math.sin(p.yaw) * 5, p.z - Math.cos(p.yaw) * 5, s.height - 1.05, (s.height - 0.93) * 3 - land.height(p.x, p.z), wall)) p.yaw = Math.atan2(-wall.x, -wall.z);
     if (end) { falls++; p = rider(safe.x, safe.z, safe.yaw, 0); } else if (!s.air && s.speed > 12 && Math.floor(t * 2.5) > Math.floor((t - DT) * 2.5) && clear(p)) safe = { x: p.x, z: p.z, yaw: p.yaw };
   }
   console.log(`${map.name}, ${wheelie ? 'wheelies' : 'just gas'}: ${(far / 3).toFixed(0)} m, ${(up / 0.6).toFixed(0)}% on one wheel, ${top.toFixed(1)} s in the air, ${falls} falls`);

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { KINDS } from './traffic.js';
 import { place, TOTAL } from './track.js';
 import { at, box } from './mesher.js';
-import { night, lit, Glows } from './night.js';
+import { night, dusk, lit, Glows } from './night.js';
 
 // A surface: red, green, blue, [how much of the paint colour it takes, roughness, metalness, lamp]
 const PAINT = [1, 1, 1, 1, 0.3, 0.35, 0], PLASTIC = [0.018, 0.018, 0.02, 0, 0.62, 0, 0], RUBBER = [0.016, 0.016, 0.017, 0, 0.92, 0, 0], GAP = [0.004, 0.004, 0.004, 0, 1, 0, 0];
@@ -311,6 +311,7 @@ export function model(kind, near) {
 }
 
 let material;
+export const carPaint = () => material ||= paintwork(); // one for every car there is
 const paintwork = () => {
   material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.05 });
   material.onBeforeCompile = s => {
@@ -371,7 +372,7 @@ function ahead() {
 const LAMPS = { sedan: 2.1, hatch: 2.2, suv: 2.7, pickup: 3, van: 2.7, box: 2.9, semi: 3.4, trailer: 3.2 }; // how high they sit
 
 // Colours as they turn up on a real road: mostly white, black, grey and silver.
-const COLOURS = ['#e9e8e4', '#e4e4e0', '#0d0e10', '#121316', '#3a3d42', '#55585c', '#9fa3a6', '#8b9094', '#1b2c4a', '#6e1216', '#24447a', '#c9c7bf', '#4b4a42', '#17191c', '#a8221c', '#2f4238'];
+export const COLOURS = ['#e9e8e4', '#e4e4e0', '#0d0e10', '#121316', '#3a3d42', '#55585c', '#9fa3a6', '#8b9094', '#1b2c4a', '#6e1216', '#24447a', '#c9c7bf', '#4b4a42', '#17191c', '#a8221c', '#2f4238'];
 const FLEET = { van: ['#e9e8e4', '#e9e8e4', '#dcdcd8', '#23262b'], box: ['#e9e8e4', '#d8a21c', '#e9e8e4'], semi: ['#8f1418', '#14264c', '#e4e4e0', '#1a1b1e'] };
 const NEAR = 150; // units; the simpler models take over past this
 
@@ -379,7 +380,7 @@ export class Fleet {
   constructor(scene, traffic, phone) {
     this.traffic = traffic;
     this.near = phone ? 105 : NEAR;
-    material ||= paintwork();
+    carPaint();
     this.sets = {};
     const n = traffic.cars.length;
     for (const kind of [...Object.keys(KINDS), 'trailer']) this.sets[kind] = [true, false].map(near => {
@@ -449,10 +450,10 @@ export class Fleet {
     a.lamps.array.set(lamps, i * 4);
     a.motion.array.set(motion, i * 4);
     this.shade.setMatrixAt(this.shade.count++, AT.copy(M).scale(S.set(wide * 3, 1, len * 2 + wide * 1.1)));
-    if (!night.value) return;
+    if (!night.value && !dusk.value) return;
     const x = M.elements[12], z = M.elements[14], y = LAMPS[kind];
     if (kind !== 'trailer') {
-      this.beam.setMatrixAt(this.beam.count++, AT.copy(M).scale(S.set(wide * 5, 1, 34)).setPosition(x + fx * (len + 17), 0, z + fz * (len + 17)));
+      if (night.value) this.beam.setMatrixAt(this.beam.count++, AT.copy(M).scale(S.set(wide * 5, 1, 34)).setPosition(x + fx * (len + 17), 0, z + fz * (len + 17)));
       const on = 0.55 + lamps[3];
       for (const s of [1, -1]) this.glows.add(x + fx * (len + 0.3) - fz * s * wide * 0.72, y, z + fz * (len + 0.3) + fx * s * wide * 0.72, fx, 0, fz, on, on * 1.02, on * 1.08, 5);
     }

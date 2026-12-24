@@ -2,8 +2,10 @@
 // day and night reads the one switch here; the street lights and the glow round every lamp are here too.
 import * as THREE from 'three';
 import { HALF, RADIUS, TOTAL, ROAD } from './track.js';
+import { TUNNEL } from './ramps.js';
 
 export const night = { value: 1 }; // 1 at night, 0 by day
+export const dusk = { value: 0 }; // 1 at sunset, when lamps and windows are on but the sun is still up
 export const high = { value: 800 }; // the picture's height in pixels
 export const flash = { value: 0 }; // a soft light on the bike and rider from where we watch, so he stands out in the dark; stronger in big jumps
 export const dash = { value: 0 }; // how far the lights that run up every ramp have got
@@ -22,6 +24,25 @@ export const LAMPLIGHT = `
     return night*down*down*${n(LAMP.y ** 2)}/(far*far)*clamp(.3+.7*up,0.,1.);
   }`;
 
+// In the tunnel there is no sun and hardly any sky, but a row of lamps on either side of the roof. How far inside a place is, 0..1,
+// and what that does to the light on it.
+const MIDDLE = ((TUNNEL.from + TUNNEL.to) / 2 - 2 * HALF) / RADIUS, SPAN = (TUNNEL.to - TUNNEL.from) / 2 / RADIUS;
+export const CAVE = `
+  float cave(vec3 p){
+    vec2 q=vec2(p.x,p.z+${n(HALF)}); float r=length(q);
+    return smoothstep(${n(Math.cos(SPAN + 0.02))},${n(Math.cos(SPAN - 0.2))},dot(q,vec2(${n(Math.cos(MIDDLE))},${n(-Math.sin(MIDDLE))}))/r)*step(abs(r-${n(RADIUS)}),36.)*step(p.y,${n(TUNNEL.high + 2)});
+  }
+  vec3 tubes(vec3 p,vec3 up){ // light from the lamps: warm, and stronger under each one
+    vec2 q=vec2(p.x,p.z+${n(HALF)}); float along=atan(-q.y,q.x)*${n(RADIUS)};
+    return vec3(1.,.74,.44)*(.3+.7*clamp(up.y*.5+.5,0.,1.))*(.8+.35*cos(along*${n(Math.PI * 2 / 24)}));
+  }`;
+export const DEEP = (place, face) => `{ float deep=cave(${place}); if(deep>0.){
+    vec3 facing=inverseTransformDirection(${face},viewMatrix), back=inverseTransformDirection(reflect(-normalize(vViewPosition),${face}),viewMatrix);
+    reflectedLight.directDiffuse*=1.-deep; reflectedLight.directSpecular*=1.-deep; reflectedLight.indirectDiffuse*=1.-.9*deep; reflectedLight.indirectSpecular*=1.-.88*deep;
+    reflectedLight.indirectDiffuse+=deep*diffuseColor.rgb*tubes(${place},facing)*1.05;
+    reflectedLight.indirectSpecular+=deep*tubes(${place},vec3(0.,1.,0.))*(pow(max(0.,back.y),14.)*.35+.02)*(1.-roughnessFactor);
+  } }`;
+
 // Makes a material answer to the street lights. grey: how far its colour goes at night, and dim: what is left of its
 // brightness then. rim: a silver edge from the light behind, like the bike on the main menu has.
 export function lit(material, grey = 0, rim = 0, dim = 0.7) {
@@ -36,12 +57,13 @@ export function lit(material, grey = 0, rim = 0, dim = 0.7) {
         inWorld=instanceMatrix*inWorld;
       #endif
       vWorld=(modelMatrix*inWorld).xyz;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;${rim ? 'uniform float flash;' : ''}${LAMPLIGHT}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;${rim ? 'uniform float flash;' : ''}${LAMPLIGHT}${CAVE}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${DEEP('vWorld', 'normal')}`)
       .replace('#include <color_fragment>', `#include <color_fragment>${grey ? `\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11)))*${n(dim)},night*${n(grey)});` : ''}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(.94,.97,1.)*1.5*lamplight(vWorld,inverseTransformDirection(normal,viewMatrix).y);'
         + (rim ? `\n{ float side=1.-abs(dot(normal,normalize(vViewPosition))); totalEmissiveRadiance+=night*${n(rim)}*vec3(.94,.97,1.)*side*side*side*(.35+.65*clamp(inverseTransformDirection(normal,viewMatrix).y+.3,0.,1.));
-        const vec3 from=vec3(.47,.52,.71); float shine=max(0.,dot(normal,normalize(from+normalize(vViewPosition))));
-        totalEmissiveRadiance+=flash*vec3(.94,.97,1.)*(diffuseColor.rgb*max(0.,dot(normal,from))*1.5+.1*pow(shine,20.)); }` : ''));
+        vec3 from=vec3(.47,.52,.71), tone=mix(vec3(1.,.8,.66),vec3(.94,.97,1.),night); float shine=max(0.,dot(normal,normalize(from+normalize(vViewPosition))));
+        totalEmissiveRadiance+=flash*tone*(diffuseColor.rgb*max(0.,dot(normal,from))*1.5+.1*pow(shine,20.)); }` : ''));
   };
   material.customProgramCacheKey = () => `${key}lit${grey},${rim},${dim}`;
   return material;
@@ -96,17 +118,17 @@ export class Glows {
     this.count = 0;
     this.all = [1, -1].map(side => {
       const m = new THREE.Points(g, new THREE.ShaderMaterial({
-        uniforms: { high, side: { value: side } }, blending: THREE.AdditiveBlending, depthWrite: false,
+        uniforms: { high, night, side: { value: side } }, blending: THREE.AdditiveBlending, depthWrite: false,
         transparent: side > 0, ...(side < 0 && { depthFunc: THREE.GreaterDepth }), // opaque things are drawn first, in order: the road, then its reflections, then whatever stands on it
         vertexShader: `
-          attribute vec3 toward, tint; attribute float size; uniform float high, side; varying vec3 vTint;
+          attribute vec3 toward, tint; attribute float size; uniform float high, side, night; varying vec3 vTint;
           void main(){
             vec3 p=vec3(position.x,position.y*side,position.z), look=cameraPosition-p;
             float far=length(look), face=dot(toward,toward)>0.?smoothstep(.1,.8,dot(look,toward)/far):1.;
             vec4 m=viewMatrix*vec4(p,1.);
             gl_Position=face>0.?projectionMatrix*m:vec4(2.,2.,2.,1.);
             gl_PointSize=clamp(size*(side>0.?1.:2.2)*high*projectionMatrix[1][1]*.5/max(-m.z,.1),2.,420.);
-            vTint=tint*face*exp(-far*.0012);
+            vTint=tint*face*exp(-far*.0012)*mix(vec3(.8,.58,.38),vec3(1.),night); // warmer and fainter while it is still light
           }`,
         fragmentShader: side > 0
           ? 'varying vec3 vTint;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vTint*(exp(-r*r*70.)+pow(max(0.,1.-r),3.)*.3),1.);}'
@@ -126,7 +148,7 @@ export class Glows {
   // Call when they have all been added.
   done() {
     this.geometry.setDrawRange(0, this.count);
-    for (const m of this.all) m.visible = night.value > 0 && this.count > 0;
+    this.all.forEach((m, i) => { m.visible = this.count > 0 && night.value + (i ? 0 : dusk.value) > 0; }); // a dry road shows no streaks
     for (const a of Object.values(this.geometry.attributes)) a.needsUpdate = true;
   }
 }

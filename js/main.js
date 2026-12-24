@@ -11,9 +11,11 @@ import { buildBike, buildRider } from './bike.js';
 import { buildSurron } from './surron.js';
 import { buildWorld, groundShadow } from './world.js';
 import { buildStudio } from './studio.js';
-import { night, high, flash, dash, Mirror } from './night.js';
+import { night, dusk, high, flash, dash, Mirror } from './night.js';
 import { Traffic } from './traffic.js';
 import { Fleet } from './vehicles.js';
+import { People } from './people.js';
+import { CROWD } from './town.js';
 import { Rigid, Ragdoll, setOpen } from './bodies.js';
 import { startAudio, updateAudio, thud, chime, whoosh, knock, surge, horn, setMuted, pauseAudio } from './audio.js';
 
@@ -26,11 +28,13 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway'; // the game's first name; changing it would lose everyone's progress
-const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, fenders: {}, traffic: true, dark: false, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {} };
+const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, fenders: {}, traffic: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {} };
 // Inside the iPhone and iPad app (ios/) this hands saves, vibration and the screen lock to iOS.
 const native = window.webkit?.messageHandlers?.game;
 try { Object.assign(save, JSON.parse(window.savedGame || localStorage.getItem(KEY)) || {}); } catch {}
 delete save.night; // from when every ride started at night
+if (save.dark) save.time = 2; // and from when it was a switch
+delete save.dark;
 if (!BIKES[save.bike]) save.bike = 0;
 fit(save.bike, save.tune);
 const motors = () => BIKES[save.bike].maps, motor = () => motors()[save.map], span = () => PHYSICS.wheelbase * UNITS; // of the bike he is on
@@ -69,14 +73,15 @@ const underBike = groundShadow(2.4, 8, 0.6), underWheel = groundShadow(1.1, 2.6,
 underBike.matrixAutoUpdate = underWheel.matrixAutoUpdate = false;
 scene.add(underBike, underWheel);
 
-const dark = on => { world.dark(on); document.body.classList.toggle('night', on); };
-dark(save.dark);
+const HOURS = [['dusk', 'Sunset'], ['day', 'Day'], ['night', 'Night']];
+const hour = i => { world.time(HOURS[i][0]); document.body.classList.toggle('night', i === 2); };
+hour(save.time = HOURS[save.time] ? save.time : 0);
 const studio = buildStudio(renderer, scene, world.light);
 studio.show(bike);
 let showroom = false; // the garage is open
 const wheel = V(0, 0, 0);
 const paint = () => {
-  flash.value = showroom ? 0 : night.value * (0.4 + 0.6 * Math.max(cine, rush));
+  flash.value = showroom ? 0 : night.value * (0.4 + 0.6 * Math.max(cine, rush)) + dusk.value * 0.3;
   if (showroom) return studio.draw(clock, tall, 1 - save.fender / 100, calm);
   camera.updateMatrixWorld();
   mirror.draw(scene, camera, wheel.setFromMatrixPosition(bike.root.matrixWorld), free ? 99 : mode === 'crash' ? 0 : (ride.height - UP + 0.24) * UNITS);
@@ -141,6 +146,8 @@ const stand = () => { const r = newRide(); r.height += floor() / UNITS; return r
 // ---------------------------------------------------------------- traffic
 const traffic = new Traffic(PHONE ? 18 : 22), cars = traffic.cars;
 const fleet = new Fleet(scene, traffic, PHONE);
+const people = new People(CROWD, { phone: PHONE }); // who stop to watch him
+scene.add(people.group);
 const fillTraffic = () => traffic.fill({ ...onRoad(), v: 0 });
 // The same for the other drivers, wherever he is: his place on the highway, and his speed along it.
 let nearSide = 1;
@@ -628,7 +635,7 @@ function followLand() {
   if (!ride.air || ride.hill) here.yaw = wrapAngle(here.yaw - ride.yaw * STEP);
   else {
     // In the air he can't steer, so if he would come down past the highway's far side, the air slows him in time.
-    const far = reaching(1.3), over = part => locate(here.x - Math.sin(here.yaw) * far * part, here.z - Math.cos(here.yaw) * far * part).x > EDGE - 6;
+    const far = reaching(1.3), over = part => land.beyond(here.x - Math.sin(here.yaw) * far * part, here.z - Math.cos(here.yaw) * far * part);
     let part = 1;
     while (part > 0.15 && over(part)) part -= 0.1;
     if (part < 1) { ride.speed *= 1 - STEP * 2.5 * (1 - part); ride.owed = Math.min(ride.owed, ride.speed / UNITS); }
@@ -638,13 +645,7 @@ function followLand() {
   const above = ride.height - STAND - 0.005 - floor() / UNITS, sole = ride.height - STAND - 0.125;
   for (const [far, foot] of [[span() * Math.cos(ride.pitch) + 1.2, sole + 0.75 * Math.sin(ride.pitch)], [PHYSICS.cgAhead * UNITS, sole]]) {
     const ax = here.x - s * far, az = here.z - c * far, bx = ax - s * run, bz = az - c * run;
-    let what = '';
-    if (land.blocked(ax, az, bx, bz, foot, hit)) what = 'Into a ramp';
-    else {
-      const o = land.bump(bx, bz, 0.5, above * UNITS);
-      if (o) { what = o.size && land.ROCKS.includes(o) ? 'Hit a rock' : 'Hit a palm'; const l = Math.hypot(bx - o.x, bz - o.z) || 1; hit.x = (bx - o.x) / l; hit.z = (bz - o.z) / l; }
-      else { const at = locate(bx, bz); if (at.x > EDGE) { what = 'Into the barrier'; const yaw = road.place(at.d).yaw; hit.x = -Math.cos(yaw); hit.z = Math.sin(yaw); } }
-    }
+    const what = land.meets(ax, az, bx, bz, foot, above * UNITS, hit);
     if (!what) continue;
     const into = ride.speed * (s * hit.x + c * hit.z);
     if (into > 24) { crash(what, V(-hit.x, 0, -hit.z)); return true; }
@@ -661,7 +662,7 @@ function followLand() {
   // Where to put him back after a crash: somewhere he was riding with a clear way on.
   if ((sinceSafe += STEP) > 0.4 && !ride.air && ride.speed > 12) {
     sinceSafe = 0;
-    for (let far = 6; far < 60; far += 6) { const px = here.x - s * far, pz = here.z - c * far; if (land.bump(px, pz, 3) || land.rampAt(px, pz, under2) || locate(px, pz).x > EDGE - 4) return; }
+    for (let far = 6; far < 60; far += 6) { const px = here.x - s * far, pz = here.z - c * far; if (!land.roomy(px, pz)) return; }
     Object.assign(safe, { x: here.x, z: here.z, yaw: here.yaw });
   }
 }
@@ -1125,7 +1126,7 @@ function drawPage() {
   $('mute').setAttribute('aria-checked', !save.muted);
   $('traffic').setAttribute('aria-checked', save.traffic);
   $('help').setAttribute('aria-checked', save.help);
-  $('dark').setAttribute('aria-checked', save.dark);
+  $('hour').querySelector('span').textContent = HOURS[save.time][1];
   $('cam').lastElementChild.textContent = NAMES[view];
   drawSliders();
   draw();
@@ -1164,7 +1165,7 @@ $('menus').addEventListener('click', e => {
   else if (b.id === 'mute') mute();
   else if (b.id === 'normal') save.tune = {};
   else if (b.id === 'help') save.help = !save.help;
-  else if (b.id === 'dark') { save.dark = !save.dark; dark(save.dark); follow(); fleet.draw(0, onRoad().d, save.traffic && save.learned); aside(); }
+  else if (b.id === 'hour') { save.time = (save.time + 1) % HOURS.length; hour(save.time); follow(); fleet.draw(0, onRoad().d, save.traffic && save.learned); aside(); }
   else if (b.id === 'cam') look((view + 1) % (EYES + 1));
   else if (b.id === 'traffic') { save.traffic = !save.traffic; if (save.traffic) fillTraffic(); }
   else if (b.dataset.kind === 'bike') swap(+b.dataset.i);
@@ -1292,6 +1293,7 @@ function tick(dt) {
   drive(dt);
   tumble(dt);
   drawBike(dt);
+  people.update(dt, clock, { x: bike.root.matrixWorld.elements[12], y: bike.root.matrixWorld.elements[13], z: bike.root.matrixWorld.elements[14], up: mode === 'ride' && (ride.air > 0.3 || up(ride, score)) });
   moveSparks(dt);
   movePuffs(dt);
   blow(dt);
@@ -1310,6 +1312,7 @@ function loop(now) {
   if (showroom) { clock += Math.min(real, 0.05); return paint(); }
   if (paused || mode === 'menu') return; // the picture on the main menu doesn't move
   pace += (1 - pace) * Math.min(1, real * 1.6);
+  world.tick(Math.min(real, 0.05), camera);
   tick(Math.min(real, 0.05) * (mode === 'crash' ? pace : 1));
   paint();
   // Drop the bike's reflection, then resolution, then shadows, if the device can't keep up. A steady 30 fps
@@ -1326,6 +1329,7 @@ function loop(now) {
 // all at once can keep a slow graphics chip busy for so long that the phone takes it away.
 loading.part('build', 500);
 tick(1 / 60);
+world.tick(1, camera);
 const looks = new Map(), batches = [];
 scene.traverse(o => { if (o.material) looks.set([[o.material].flat().map(m => m.uuid), o.isInstancedMesh, !!o.instanceColor, o.isSkinnedMesh, mirror.shows(o)].join(), o); });
 for (const [target, list] of [[null, [...looks.values()]], [mirror.target, [...looks.values()].filter(o => night.value && mirror.shows(o))]]) while (list.length) batches.push([target, list.splice(0, 6)]);
@@ -1350,8 +1354,6 @@ requestAnimationFrame(loop);
 const ahead = [
   () => { studio.open(clock); studio.draw(clock, tall, 0, true); studio.close(); },
   () => BIKES.forEach((_, i) => wheelOut(i)),
-  () => land.survey(),
-  () => renderer.compile(world.prepare(), camera, scene),
   () => {
     const whole = renderer.getViewport(new THREE.Vector4());
     renderer.setViewport(0, 0, 48, 48);
@@ -1365,7 +1367,7 @@ setTimeout(function next() {
 }, 1500);
 
 // Used by tests/browser.js
-window.game = { get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, tick, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
+window.game = { get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt) { world.tick(dt, camera); tick(dt); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === top && 'serviceWorker' in navigator && location.protocol === 'https:') {
