@@ -1,6 +1,6 @@
 // Everything you are likely to tune. 3 units = 1 metre, speeds are units/second.
 export const UNITS = 3; // game units per metre
-export const PHYSICS = { // SI units: metres, kilograms, newtons, seconds
+export const PHYSICS = { // SI units: metres, kilograms, newtons, seconds. These are the big bike's; BIKES says what the other has of its own
   gravity: 9.81,
   bike: 115, rider: 75,
   inertia: 44, // pitching inertia of both about the centre of mass, kg m2
@@ -28,6 +28,8 @@ export const PHYSICS = { // SI units: metres, kilograms, newtons, seconds
   regen: 110, // motor drag with the throttle shut
   maxLean: 46, // degrees
   loopAngle: 102, // past this you have looped out
+  tail: [-0.385, 0.664], // tip of the rear fender from the rear axle, metres
+  fragile: [[0.3, 1.45], [0.95, 0.9], [0.05, 0.72]], // what must never touch down: head, bars, seat. [ahead of, above] the rear axle
   // In the air: how fast he can throw the bike round, radians/second, and how quickly.
   air: { flip: 7.2, turn: 6.4, quick: 4.5 },
   // Ramps are boosters. They push him up the deck (m/s2, until he is going `limit` m/s), throw him off the lip
@@ -36,8 +38,8 @@ export const PHYSICS = { // SI units: metres, kilograms, newtons, seconds
   // The rider's hands in a wheelie. With gas the front climbs at `climb` radians/second at the balance point, `steep`
   // more for each radian below it and `tip` more for each above. Without, it falls at `drop`, and `sink` more below.
   // pull, push, brake: what the stick adds. quick: how fast he answers. skim: how far gas alone lifts it, degrees.
-  // tips: how soon a wheelie left alone starts to go, 1/s2. rest: share of the thrust that would hold the front there, gas shut. gas, burst: newtons beyond it he can always find with the gas on, and leaning back.
-  help: { climb: 0.24, steep: 0.5, tip: 0.45, drop: 0.32, sink: 0.9, pull: 0.6, push: 1.3, brake: 0.5, quick: 11, skim: 10, rest: 1.5, gas: 250, burst: 450, cover: 750, sway: 0.5, tips: 0.6, trick: 0.3, base: 1.4, sure: 15 },
+  // tips: how soon a wheelie left alone starts to go, 1/s2. rest: share of the thrust that would hold the front there, gas shut. brace: how far back he slides for the brakes. gas, burst: newtons beyond it he can always find with the gas on, and leaning back.
+  help: { climb: 0.24, steep: 0.5, tip: 0.45, drop: 0.32, sink: 0.9, pull: 0.6, push: 1.3, brake: 0.5, quick: 11, skim: 10, rest: 1.5, gas: 250, burst: 450, cover: 750, sway: 0.5, tips: 0.6, trick: 0.3, base: 1.4, sure: 15, brace: 0 },
 };
 // The sliders on the Bike physics page: the least and the most of each, as shares of normal.
 export const TUNING = {
@@ -45,7 +47,6 @@ export const TUNING = {
 };
 export const FENDER = {
   scrapeAngle: 84, // for the dial; the real contact is worked out from the tail's position
-  tail: [-0.385, 0.664], // tip of the tail from the rear axle, metres
   stiffness: 42000,
   damper: 900,
   friction: 0.35,
@@ -78,12 +79,37 @@ export const COMBO = {
   // Airtime per second, then each flip and full turn. Landing in a wheelie pays double.
   airtime: 12, backflip: 60, frontflip: 85, spin: 55,
 };
-// force: peak thrust at the tyre in newtons. power: watts. top: geared top speed.
-export const MAPS = [
-  { name: 'Learner', hp: 24, force: 1850, power: 18000, top: 74, cost: 0 },
-  { name: 'Trail', hp: 39, force: 2200, power: 29000, top: 90, cost: 1200 },
-  { name: 'Race', hp: 63, force: 2650, power: 47000, top: 106, cost: 6000 },
-  { name: 'Alpha', hp: 80, force: 3150, power: 60000, top: 124, cost: 20000 },
+// The bikes. model: which one main.js builds. maps: its motors. force: peak thrust at the tyre in newtons. power: watts. top: geared top speed.
+// whine: how high the motor sings. own: what differs from PHYSICS above.
+export const BIKES = [
+  {
+    name: 'Stark VARG', model: 'varg', about: 'Big and strong, up to 80 hp', whine: 1,
+    maps: [
+      { name: 'Learner', hp: 24, force: 1850, power: 18000, top: 74, cost: 0 },
+      { name: 'Trail', hp: 39, force: 2200, power: 29000, top: 90, cost: 1200 },
+      { name: 'Race', hp: 63, force: 2650, power: 47000, top: 106, cost: 6000 },
+      { name: 'Alpha', hp: 80, force: 3150, power: 60000, top: 124, cost: 20000 },
+    ],
+  },
+  { // Light Bee X: 57 kg, 8 kW at most, 46 mph, 266 Nm at the wheel as it leaves the shop; then what people do to them
+    name: 'Surron', model: 'surron', about: 'Small and light, up to 48 hp', whine: 1.45,
+    maps: [
+      { name: 'Stock', hp: 11, force: 950, power: 8000, top: 61.7, cost: 0 },
+      { name: '72 volt', hp: 20, force: 1250, power: 15000, top: 75, cost: 1200 },
+      { name: 'Race motor', hp: 35, force: 1600, power: 26000, top: 90, cost: 6000 },
+      { name: 'Full build', hp: 48, force: 1950, power: 36000, top: 104.6, cost: 20000 },
+    ],
+    own: {
+      bike: 57, inertia: 29, wheelbase: 1.259, wheelRadius: 0.312, cgAhead: 0.57, cgAbove: 0.55,
+      hang: { down: 0.144, back: 0.163, rub: 40 }, riderReach: 0.22, riderShift: 0.125, riderHigh: 0.5,
+      rear: { spring: 5900, rise: 1.2, squash: 690, rebound: 1200, stop: 0.15, hub: 9.5, spin: 4.6 },
+      front: { spring: 6500, rise: 0.8, squash: 590, rebound: 1040, stop: 0.16, hub: 8, spin: 3.2, rake: 0.468 },
+      tyre: { spring: 100000, damper: 1450, bite: 10, loose: 5, shape: 1.55 },
+      drag: 0.34, rolling: 32, brakeRear: 1080, brakeFront: 900, regen: 72,
+      tail: [-0.361, 0.503], fragile: [[0.24, 1.33], [0.88, 0.77], [0.05, 0.58]],
+      help: { gas: 175, burst: 315, cover: 520, brace: 0.6 },
+    },
+  },
 ];
 export const COLORS = [
   { name: 'White', hex: '#eceae6', cost: 0 },
@@ -92,6 +118,4 @@ export const COLORS = [
   { name: 'Volt', hex: '#c3ea2c', cost: 2500 },
   { name: 'Sky', hex: '#3f9fe0', cost: 2500 },
 ];
-export const WHEEL_RADIUS = 1;
-export const WHEELBASE = 4.4;
 export const mph = v => Math.round(v / 3 * 2.237);

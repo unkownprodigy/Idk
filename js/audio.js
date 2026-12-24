@@ -37,9 +37,9 @@ export function startAudio() {
   skidGain = hiss('bandpass', 950, 5);
   palmGain = hiss('bandpass', 1500, 0.8);
 }
-export function updateAudio(speed, throttle, scraping, riding, sliding = 0, turning = speed, palm = 0) { // turning: how fast the motor spins the back wheel. palm: a hand on the road
+export function updateAudio(speed, throttle, scraping, riding, sliding = 0, turning = speed, palm = 0, whine = 1) { // turning: how fast the motor spins the back wheel. palm: a hand on the road. whine: how high this motor sings
   if (!ctx) return;
-  const t = ctx.currentTime, f = 70 + turning * 6.5;
+  const t = ctx.currentTime, f = 70 + turning * 6.5 * whine;
   const set = (p, v) => p.setTargetAtTime(v, t, 0.05);
   [1, 2, 5.02].forEach((k, i) => set(motor[i].frequency, f * k));
   set(low.frequency, 38 + turning * 0.9);

@@ -24,12 +24,11 @@ const BACK = `
     #include <colorspace_fragment>
   }`;
 
-export function buildStudio(renderer, scene, bike, light) {
+export function buildStudio(renderer, scene, light) {
   const camera = new THREE.PerspectiveCamera(27, 1, 0.5, 120), under = camera.clone();
   camera.layers.enable(LAYER); camera.layers.disable(0); camera.layers.enable(FLOOR);
   under.layers.set(LAYER);
   light.layers.enable(LAYER);
-  bike.root.traverse(o => o.layers.enable(LAYER));
 
   // Soft boxes for the paint, plastics and spokes to reflect.
   const box = new THREE.Scene();
@@ -70,16 +69,18 @@ export function buildStudio(renderer, scene, bike, light) {
   scene.add(wall, floor);
 
   const eye = new THREE.Vector3(), aim = new THREE.Vector3(), size = new THREE.Vector2(), pose = new THREE.Matrix4(), tilt = new THREE.Matrix4();
-  let kept = null, turn = 0;
+  let bike, kept = null, turn = 0;
   return {
-    open(clock) {
+    show(next) { bike = next; bike.root.traverse(o => o.layers.enable(LAYER)); }, // while closed
+    open(clock, again) { // again: carries on turning where it was
       if (kept) return;
       const { root } = bike;
-      kept = { parent: root.parent, auto: root.matrixAutoUpdate, matrix: root.matrix.clone(), env: scene.environment, turn: scene.environmentRotation.y, near: scene.fog.near, far: scene.fog.far, color: light.color.clone(), power: light.intensity };
+      kept = { parent: root.parent, auto: root.matrixAutoUpdate, matrix: root.matrix.clone(), env: scene.environment, bright: scene.environmentIntensity, turn: scene.environmentRotation.y, near: scene.fog.near, far: scene.fog.far, color: light.color.clone(), power: light.intensity };
       scene.add(root);
       root.matrixAutoUpdate = false;
-      turn = clock;
+      if (!again) turn = clock;
       scene.environment = air;
+      scene.environmentIntensity = bike.bright;
       scene.environmentRotation.y = 0;
       scene.fog.near = 900; scene.fog.far = 1000;
       light.color.set('#f4f8ff');
@@ -92,6 +93,7 @@ export function buildStudio(renderer, scene, bike, light) {
       root.matrixAutoUpdate = kept.auto;
       root.matrix.copy(kept.matrix);
       scene.environment = kept.env;
+      scene.environmentIntensity = kept.bright;
       scene.environmentRotation.y = kept.turn;
       scene.fog.near = kept.near; scene.fog.far = kept.far;
       light.color.copy(kept.color);
@@ -101,7 +103,7 @@ export function buildStudio(renderer, scene, bike, light) {
     // tall: the panel covers the bottom of the screen instead of the left.
     draw(clock, tall, wear, still) {
       const s = still ? 0.35 : (clock - turn) * 0.32 + 0.3, w = renderer.getSize(size).x, h = size.y, aspect = w / h;
-      pose.makeTranslation(0, 1, 2).multiply(tilt.makeRotationX(POSE));
+      pose.makeTranslation(0, bike.radius, 0.23 + 1.77 * bike.near).multiply(tilt.makeRotationX(POSE));
       bike.root.matrix.copy(pose);
       bike.turn.rotation.y = 0.12 * Math.sin(s * 1.3);
       bike.suspend(0.06, -0.13);
@@ -109,11 +111,11 @@ export function buildStudio(renderer, scene, bike, light) {
       bike.root.updateMatrixWorld(true);
       // Swings gently round from the side, the way the picture on the main menu faces.
       const a = Math.PI / 2 - 0.06 + Math.sin(s) * 0.62, free = tall ? 1 : 0.58; // share of the width beside the panel
-      const far = Math.max(tall ? 26 : 15.5, 8.4 / (Math.tan(camera.fov * Math.PI / 360) * 2 * aspect * free));
+      const far = Math.max(tall ? 28.5 : 15.5, 8.4 / (Math.tan(camera.fov * Math.PI / 360) * 2 * aspect * free)) * bike.near, up = 2.55 * bike.near;
       eye.set(Math.sin(a) * far, 0.95 + 0.25 * Math.sin(s * 0.7), Math.cos(a) * far);
       camera.aspect = under.aspect = aspect;
       camera.position.copy(eye);
-      camera.lookAt(aim.set(0, 2.55, 0));
+      camera.lookAt(aim.set(0, up, 0));
       if (tall) camera.setViewOffset(w, h, 0, h * 0.29, w, h); else camera.setViewOffset(w, h, w * -0.215, h * 0.02, w, h);
       camera.updateMatrixWorld();
       face.value = Math.atan2(-eye.x, eye.z) + Math.sin(s) * 0.1;
@@ -123,7 +125,7 @@ export function buildStudio(renderer, scene, bike, light) {
 
       under.position.set(eye.x, -eye.y, eye.z);
       under.up.set(0, -1, 0);
-      under.lookAt(aim.set(0, -2.55, 0));
+      under.lookAt(aim.set(0, -up, 0));
       under.updateMatrixWorld();
       under.projectionMatrix.copy(camera.projectionMatrix);
       under.projectionMatrixInverse.copy(camera.projectionMatrixInverse);

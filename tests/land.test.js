@@ -1,11 +1,12 @@
-// node tests/land.test.js : the open world. Is all of it fit to ride on?
+// node tests/land.test.js [bike] : the open world. Is all of it fit to ride on?
 import assert from 'node:assert/strict';
 import * as land from '../js/land.js';
-import { MAPS } from '../js/config.js';
+import { BIKES } from '../js/config.js';
 import { locate } from '../js/ramps.js';
-import { newRide, stepRide, wrapAngle } from '../js/physics.js';
+import { newRide, stepRide, wrapAngle, fit } from '../js/physics.js';
 
-const DT = 1 / 120;
+const DT = 1 / 120, BIKE = +process.argv[2] || 0, MAPS = BIKES[BIKE].maps; // which bike
+fit(BIKE);
 const { grid } = land.survey();
 let tall = 0, steep = 0;
 for (const h of grid) { assert(h >= 0 && h < 40); tall = Math.max(tall, h); }

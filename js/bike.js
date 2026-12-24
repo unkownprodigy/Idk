@@ -2,99 +2,24 @@
 // Bike space: origin at the rear axle, forward is -z, right is +x.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { Mesher, at, box, tube, panel, loft } from './mesher.js';
-import { WHEELBASE } from './config.js';
+import { Mesher, at, box, tube, panel } from './mesher.js';
+import { BLACK, METAL, GOLD, plan, slope, flare, guard, wheel, materials } from './parts.js';
 import { lit } from './night.js';
 
-const BLACK = '#17181a', METAL = '#a9adb2', GOLD = '#94701a';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-// Reference photo pixels -> bike space. The photo shows the right side, with the rear
-// axle at (348, 957) and 293 pixels to a unit. px returns [z, y].
-const px = (x, y) => [-(x - 348) / 293, (957 - y) / 293];
-const outline = text => text.split(' ').map(p => px(...p.split(',').map(Number)));
-
-// Same, with the corners smoothed into one closed curve.
-const rounded = text => new THREE.SplineCurve(outline(text + ' ' + text.split(' ')[0]).map(p => new THREE.Vector2(...p))).getPoints(48).slice(0, -1).map(p => [p.x, p.y]);
-
-const HEAD = px(1268, 290), AXLE = [-WHEELBASE, 0.03];
+// The reference photo, and where its fork is: from the top of the steering to the front axle.
+const { px, outline, rounded } = plan(348, 957, 293);
+const HEAD = px(1268, 290), AXLE = [-4.4, 0.03]; // the front one, PHYSICS.wheelbase ahead
 const RAKE = Math.atan2(HEAD[0] - AXLE[0], HEAD[1] - AXLE[1]);
 const FORK = Math.hypot(HEAD[0] - AXLE[0], HEAD[1] - AXLE[1]);
-// The same, for parts that turn with the bars: their y axis is the fork line.
-const steerSpace = ([z, y]) => {
-  const dz = z - HEAD[0], dy = y - HEAD[1], c = Math.cos(RAKE), s = Math.sin(RAKE);
-  return [dz * c - dy * s, dy * c + dz * s];
-};
+const steerSpace = slope(HEAD, RAKE);
+const X = x => px(x, 0)[0];
 const steerOutline = text => outline(text).map(steerSpace);
 
-// Pushes a flat side panel outwards: x offset is `from` at photo x `a`, `to` at `b`.
-function flare(geometry, side, a, from, b, to) {
-  const p = geometry.attributes.position, za = px(a, 0)[0], zb = px(b, 0)[0];
-  for (let i = 0; i < p.count; i++) {
-    const t = (p.getZ(i) - za) / (zb - za);
-    p.setX(i, p.getX(i) + side * (from + (to - from) * t));
-  }
-  geometry.computeVertexNormals();
-  return geometry;
-}
-// Curved mudguard skin from sections [photo x, top y, bottom y, half width].
-function guard(sections, map) {
-  const pos = [], idx = [], across = [[-1, 1], [-0.97, 0.45], [-0.72, 0], [0, -0.12], [0.72, 0], [0.97, 0.45], [1, 1]], n = across.length;
-  sections.forEach(([x, top, bottom, half], i) => {
-    for (const [a, drop] of across) {
-      const [z, y] = map(px(x, top + (bottom - top) * drop));
-      pos.push(a * half, y, z);
-    }
-    if (i) for (let k = 0; k < n - 1; k++) { const p = (i - 1) * n + k; idx.push(p, p + 1, p + n, p + 1, p + n + 1, p + n); }
-  });
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
-
-const ring = (r, thick, wide, x, sides = 6) => new THREE.TorusGeometry(r, thick, sides, 44).scale(1, 1, wide / thick).rotateY(Math.PI / 2).translate(x, 0, 0);
-
-function wheel(radius, width, rear) {
-  const m = new Mesher(), wall = 0.155, rim = radius - 0.315;
-  m.add('rubber', new THREE.TorusGeometry(radius - wall - 0.02, wall, 14, 48).scale(1, 1, width / 2 / wall).rotateY(Math.PI / 2), '#141415');
-  const n = 38;
-  for (let i = 0; i < n; i++) {
-    const spin = new THREE.Matrix4().makeRotationX(i / n * Math.PI * 2);
-    const row = i % 2 ? [-0.055, 0.055] : [0];
-    for (const x of row) m.add('rubber', box(i % 2 ? 0.085 : 0.12, 0.085, 0.085), '#1a1a1b', spin.clone().multiply(at(x, radius - 0.02, 0)));
-    for (const s of [1, -1]) m.add('rubber', box(0.08, 0.1, 0.09), '#1a1a1b', spin.clone().multiply(at(s * width * 0.41, radius - 0.075, 0, 0, 0, -s * 0.6)));
-  }
-  m.add('metal', ring(rim, 0.032, 0.1, 0), '#1c1d1f');
-  for (let i = 0; i < 36; i++) {
-    const a = i / 36 * Math.PI * 2, b = a + (i % 4 < 2 ? 0.42 : -0.42), x = i % 2 ? 0.12 : -0.12;
-    m.add('metal', tube([x, Math.cos(a) * 0.13, Math.sin(a) * 0.13], [0, Math.cos(b) * rim, Math.sin(b) * rim], 0.009, 0.009, 4), '#c9ccd0');
-  }
-  m.add('metal', tube([-0.19, 0, 0], [0.19, 0, 0], 0.1, 0.1, 20), '#8d1418');
-  for (const s of [1, -1]) m.add('metal', tube([s * 0.11, 0, 0], [s * 0.17, 0, 0], 0.155, 0.13, 20), '#a5161b');
-  // Brake disc with cut-outs, on the right
-  m.add('metal', ring(rear ? 0.29 : 0.27, 0.035, 0.012, 0.19, 4), '#55585c');
-  for (let i = 0; i < 8; i++) {
-    const a = i / 8 * Math.PI * 2;
-    m.add('metal', tube([0.19, Math.cos(a) * 0.12, Math.sin(a) * 0.12], [0.19, Math.cos(a + 0.4) * 0.27, Math.sin(a + 0.4) * 0.27], 0.016, 0.016, 4), '#55585c');
-  }
-  if (rear) {
-    m.add('metal', ring(0.33, 0.045, 0.014, -0.2, 4), '#303236').add('metal', ring(0.375, 0.022, 0.03, -0.2, 4), GOLD);
-    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; m.add('metal', tube([-0.2, 0, 0], [-0.2, Math.cos(a) * 0.32, Math.sin(a) * 0.32], 0.025, 0.025, 4), '#303236'); }
-  }
-  return m;
-}
-
 export function buildBike() {
-  const materials = {
-    paint: lit(new THREE.MeshPhysicalMaterial({ color: '#eceae6', roughness: 0.38, clearcoat: 0.4, side: THREE.DoubleSide }), 0, 0.3),
-    plastic: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), 0, 0.3),
-    metal: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.7 }), 0, 0.3),
-    rubber: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), 0, 0.22),
-    glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
-  };
   const root = new THREE.Group();
-  const part = (mesher, parent = root) => { const g = mesher.group(materials); parent.add(g); return g; };
+  const part = (mesher, parent = root) => { const g = mesher.group(materials()); parent.add(g); return g; };
   const b = new Mesher(), arm = new Mesher(); // arm: everything that moves with the swingarm
   // Tube through photo points at a sideways offset
   const pipe = (m, x, points, r, color, set = 'metal') => {
@@ -148,11 +73,11 @@ export function buildBike() {
     b.add('metal', box(0.36, 0.05, 0.18), METAL, at(0.5 * s, 0.13, -1.55)); // footpeg
 
     // Bodywork: tank shroud sweeping back under the seat, then the big side panel
-    b.add('paint', flare(panel(outline('525,418 640,440 760,460 850,468 905,462 960,430 1010,405 1065,375 1085,397 1120,403 1200,405 1255,397 1365,407 1300,475 1262,530 1220,613 1172,600 1148,560 1125,520 1100,510 1060,515 1018,555 960,535 900,515 800,498 730,492 650,480 545,455'), 0.025, 0, 0.018), s, 525, 0.2, 1300, 0.42), '#fff');
-    b.add('paint', flare(panel(outline('1255,399 1362,409 1300,475 1262,530 1222,628 1212,612 1240,520'), 0.02, 0, 0.012), s, 1220, 0.375, 1362, 0.37), '#fff');
-    b.add('paint', flare(panel(outline('322,362 520,455 545,456 650,481 735,496 728,520 745,590 770,650 782,665 772,705 760,712 700,692 637,690 632,655 590,605 530,545 470,500 370,440 320,418'), 0.025, 0, 0.018), s, 325, 0.17, 780, 0.3), '#fff');
-    b.add('plastic', flare(panel(outline('335,368 430,392 522,420 540,452 520,450 420,402'), 0.02, 0, 0.004), s, 325, 0.155, 780, 0.28), '#b9bbbd');
-    b.add('plastic', flare(panel(outline('516,418 527,418 543,453 531,453'), 0.02, 0, 0.004), s, 325, 0.185, 780, 0.31), BLACK);
+    b.add('paint', flare(panel(outline('525,418 640,440 760,460 850,468 905,462 960,430 1010,405 1065,375 1085,397 1120,403 1200,405 1255,397 1365,407 1300,475 1262,530 1220,613 1172,600 1148,560 1125,520 1100,510 1060,515 1018,555 960,535 900,515 800,498 730,492 650,480 545,455'), 0.025, 0, 0.018), s, X(525), 0.2, X(1300), 0.42), '#fff');
+    b.add('paint', flare(panel(outline('1255,399 1362,409 1300,475 1262,530 1222,628 1212,612 1240,520'), 0.02, 0, 0.012), s, X(1220), 0.375, X(1362), 0.37), '#fff');
+    b.add('paint', flare(panel(outline('322,362 520,455 545,456 650,481 735,496 728,520 745,590 770,650 782,665 772,705 760,712 700,692 637,690 632,655 590,605 530,545 470,500 370,440 320,418'), 0.025, 0, 0.018), s, X(325), 0.17, X(780), 0.3), '#fff');
+    b.add('plastic', flare(panel(outline('335,368 430,392 522,420 540,452 520,450 420,402'), 0.02, 0, 0.004), s, X(325), 0.155, X(780), 0.28), '#b9bbbd');
+    b.add('plastic', flare(panel(outline('516,418 527,418 543,453 531,453'), 0.02, 0, 0.004), s, X(325), 0.185, X(780), 0.31), BLACK);
   }
   b.add('plastic', panel(outline('327,362 420,378 540,396 700,410 840,412 900,404 970,378 1060,344 1120,334 1132,340 1085,380 1010,406 960,434 905,464 850,468 760,460 640,440 525,418'), 0.24, 0, 0.075), '#1f2022');
   b.add('plastic', panel(outline('632,690 662,690 646,785 632,802'), 0.34, 0, 0.01), BLACK);
@@ -174,14 +99,14 @@ export function buildBike() {
   carried.position.set(0, -py, -pz);
   root.add(swing.add(carried));
   part(arm, carried);
-  const rear = part(wheel(1, 0.44, true), carried);
+  const rear = part(wheel({ radius: 1, width: 0.44, disc: [0.29, 0.19], sprocket: [0.33, -0.2] }), carried);
 
   // Rear mudguard on its own hinge, so it can bend and snap. Drawn slightly longer than
   // the photo so that it meets the road at the angle the physics expects.
   const hinge = px(335, 380), fender = new THREE.Group(), f = new Mesher();
   fender.position.set(0, hinge[1], hinge[0]);
   const local = ([z, y]) => [z - hinge[0], y - hinge[1]];
-  f.add('paint', guard([[345, 366, 424, 0.19], [270, 360, 404, 0.2], [200, 357, 389, 0.2], [130, 356, 376, 0.175], [70, 361, 371, 0.125], [30, 367, 372, 0.07], [10, 371, 373, 0.02]], local), '#fff');
+  f.add('paint', guard([[345, 366, 424, 0.19], [270, 360, 404, 0.2], [200, 357, 389, 0.2], [130, 356, 376, 0.175], [70, 361, 371, 0.125], [30, 367, 372, 0.07], [10, 371, 373, 0.02]], (x, y) => local(px(x, y))), '#fff');
   part(f, fender);
   root.add(fender);
   const tip = local(px(10, 373)), fenderTip = V(0, tip[1], tip[0]);
@@ -219,13 +144,13 @@ export function buildBike() {
   const screen = S(1222, 190);
   s.add('plastic', box(0.26, 0.34, 0.05), BLACK, at(0, screen[1] - 0.02, screen[0] - 0.02, -0.75)).add('glow', box(0.21, 0.28, 0.01), '#7fd3ee', at(0, screen[1], screen[0] + 0.002, -0.75));
   s.add('paint', panel(steerOutline('1272,195 1292,216 1398,348 1400,366 1348,372 1322,318 1284,235'), 0.42, 0, 0.05), '#fff');
-  s.add('paint', guard([[1350, 380, 436, 0.13], [1400, 367, 432, 0.18], [1500, 375, 426, 0.235], [1600, 382, 424, 0.24], [1680, 405, 430, 0.2], [1740, 434, 447, 0.13], [1785, 461, 464, 0.03]], steerSpace), '#fff');
+  s.add('paint', guard([[1350, 380, 436, 0.13], [1400, 367, 432, 0.18], [1500, 375, 426, 0.235], [1600, 382, 424, 0.24], [1680, 405, 430, 0.2], [1740, 434, 447, 0.13], [1785, 461, 464, 0.03]], S), '#fff');
   low.add('metal', box(0.1, 0.24, 0.16), '#8a6a4a', at(0.24, -FORK + 0.12, 0.27));
   part(s, turn);
   const slider = new THREE.Group();
   turn.add(slider);
   part(low, slider);
-  const front = part(wheel(1.03, 0.34, false), slider);
+  const front = part(wheel({ radius: 1.03, width: 0.34, disc: [0.27, 0.19] }), slider);
   front.position.y = -FORK;
 
   const hold = S(1184, 163);
@@ -236,7 +161,14 @@ export function buildBike() {
     swing.rotation.x = Math.asin(Math.max(-0.6, Math.min(0.6, (py - squat) / reach))) - droop;
     slider.position.y = dive;
   };
-  return { root, rear, front, turn, suspend, fender, fenderTip, grips, paint: materials.paint };
+  return {
+    root, rear, front, turn, suspend, fender, fenderTip, grips, paint: materials().paint,
+    middle: V(0, 0.95, -2.1), gyre: 1.45, // its own centre of mass, and how far out its weight sits
+    radius: 1, near: 1, bright: 1, // its back wheel, and in the garage how near the camera comes and how strong the light is
+    // What meets the road when it tumbles.
+    hull: [[0, -1, 0], [0, -0.7, 0.7], [0, -1, -4.4], [0, -0.7, -5.1], [0, 0, -5.4], [0, 0, 1], [1.15, 2.75, -2.85], [-1.15, 2.75, -2.85], [0.55, 0.1, -1.55], [-0.55, 0.1, -1.55], [0, 2, 1], [0, 2.1, -0.4], [0, 2.6, -3.3], [0.4, 1.6, -2.4], [-0.4, 1.6, -2.4], [0.2, 1.8, -4.9], [-0.2, 1.8, -4.9]].map(p => V(...p)),
+    fit: { seat: [0, 0], pegs: [0, 0] }, // the rider's poses are made for this bike: see rider.js
+  };
 }
 
 // The rider: a skinned model made by tools/make-rider.py, posed joint by joint.

@@ -5,15 +5,16 @@
 // that moves on the bike. Wheelies, squat, brake dive, stoppies, wheelspin, lock-ups and landings come out of the sums.
 // From behind, he leans the bike, the lean pulls it round, and only that changes where it is going.
 // Riding help is a good rider, not a hidden hand: it works the throttle, the brakes and his weight, within their limits.
-import { PHYSICS as P, STEER as S, FENDER as F, WHEELIE as W, TUNING, UNITS } from './config.js';
+import { PHYSICS as P, BIKES, STEER as S, FENDER as F, WHEELIE as W, TUNING, UNITS } from './config.js';
 
 const rad = d => d * Math.PI / 180;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const mix = (a, b, t) => a + (b - a) * t;
-const G = P.gravity, R = P.wheelRadius, TAU = Math.PI * 2;
-// Nose-up angle that puts the centre of mass over the rear axle: the balance point, standing still.
-export const BALANCE = Math.atan(P.cgAhead / P.cgAbove);
-const ARM = Math.hypot(P.cgAhead, P.cgAbove);
+const G = P.gravity, TAU = Math.PI * 2;
+// BALANCE: the nose-up angle that puts the centre of mass over the rear axle: the balance point, standing still.
+// STAND, UP: how high the centre of mass is on two wheels, and there, metres.
+export let BALANCE, STAND, UP;
+let R, ARM; // the wheels, and how far the centre of mass is from the rear axle
 
 // The sliders on the Bike physics page, as shares of normal.
 export const TUNE = {};
@@ -31,10 +32,22 @@ export function tune(shares = {}) {
   K.front = { ...P.front, load: K.mass * G * P.cgAhead / P.wheelbase * Math.cos(P.front.rake) };
   for (const e of [K.rear, K.front]) { e.spring *= TUNE.spring; e.squash *= TUNE.damp; e.rebound *= TUNE.damp; e.droop = Math.min(0.12, e.load / e.spring); }
 }
-tune();
+// Puts him on one of the BIKES, with its own weight, shape and springs.
+const first = { ...P };
+export function fit(bike, shares) {
+  const own = BIKES[bike].own;
+  Object.assign(P, first, own, { help: { ...first.help, ...own?.help } });
+  R = P.wheelRadius;
+  ARM = Math.hypot(P.cgAhead, P.cgAbove);
+  BALANCE = Math.atan(P.cgAhead / P.cgAbove);
+  STAND = P.cgAbove + R - 0.008;
+  UP = R + ARM;
+  tune(shares);
+}
+fit(0);
 
 export const newRide = () => ({
-  speed: 0, pitch: 0, pitchVel: 0, lean: 0, leanVel: 0, height: P.cgAbove + R - 0.008, rise: 0, dist: 0,
+  speed: 0, pitch: 0, pitchVel: 0, lean: 0, leanVel: 0, height: STAND, rise: 0, dist: 0,
   body: 0, bodyVel: 0, legs: 0, legsVel: 0, hang: 0, // his weight: how far back (1) or forward (-1), metres up or down, and how far he hangs off the side (0..1)
   ahead: P.cgAhead, above: P.cgAbove, // where that puts the centre of mass, from the rear axle
   squat: 0, squatVel: 0, dive: 0, diveVel: 0, // how far each wheel has moved up into the bike, metres
@@ -137,10 +150,8 @@ function bottom(s, o, travel, help) {
   s.pitchVel += arm * j / K.inertia * (help ? 0.3 - 0.28 * (s.stick > 0 && o === back ? s.caught : 0) : 1); // good legs take most of the kick, and all but a little if he is ready for it
   return into;
 }
-// Parts that must never touch down: head, bars, seat. [ahead of, above] the rear axle.
-const FRAGILE = [[0.3, 1.45], [0.95, 0.9], [0.05, 0.72]];
 // Seconds until he is down again, if the ground there is at this height.
-const falling = (s, floor) => (s.rise + Math.sqrt(Math.max(0, s.rise * s.rise + 2 * G * Math.max(0, s.height - floor - 1.15)))) / G;
+const falling = (s, floor) => (s.rise + Math.sqrt(Math.max(0, s.rise * s.rise + 2 * G * Math.max(0, s.height - floor - UP + 0.09)))) / G;
 
 function substep(s, input, map, fender, help, dt, land, moved) {
   const m = K.mass, H = P.help, c = Math.cos(s.pitch), n = Math.sin(s.pitch), geared = map.top * TUNE.top / UNITS, top = geared * (1 + s.extra);
@@ -215,7 +226,7 @@ function substep(s, input, map, fender, help, dt, land, moved) {
     // Up there he feathers the back brake too, and covers it with the gas shut.
     drag = mix(drag, P.regen * (1 - input.throttle) + clamp(-give, 0, H.cover * (1 - 0.5 * input.throttle * pulling) + input.brake * P.brakeRear), caught);
     // And his weight goes with it. Under power on two wheels he gets well forward, to keep the front down.
-    s.used = mix(-0.55 * input.throttle * (1 - raise), clamp((turn - over) * H.sway, -0.4, 0.4), caught) * (1 - Math.abs(input.weight));
+    s.used = mix(H.brace * input.brake * moving - 0.55 * input.throttle * (1 - raise), clamp((turn - over) * H.sway, -0.4, 0.4), caught) * (1 - Math.abs(input.weight));
   }
   // Good hands don't spin or lock a wheel for long, ease off when the back steps out, and let go of the front brake as the back goes light.
   if (help) {
@@ -241,7 +252,7 @@ function substep(s, input, map, fender, help, dt, land, moved) {
   s.scraping = false;
   s.scrape = s.prop = 0;
   if (fender > 0 && cr > -0.5 && rel > 0.6) {
-    const fwd = F.tail[0] - ahead, high = F.tail[1] - above, tx = fwd * c - high * n, ty = fwd * n + high * c;
+    const fwd = P.tail[0] - ahead, high = P.tail[1] - above, tx = fwd * c - high * n, ty = fwd * n + high * c;
     land(here + tx, spot);
     const depth = spot.h - (s.height + ty) - (1 - fender / 100) * 0.03;
     if (depth > 0 && depth < 0.5) {
@@ -352,7 +363,7 @@ function substep(s, input, map, fender, help, dt, land, moved) {
   s.front = !up;
   if (down) s.hill = !!back.soft;
 
-  if (cr < 0.35 || flying) for (const [fwd, high] of FRAGILE) {
+  if (cr < 0.35 || flying) for (const [fwd, high] of P.fragile) {
     land(here + (fwd - ahead) * c - (high - above) * n, spot);
     const deep = spot.h - (s.height + (fwd - ahead) * n + (high - above) * c);
     if (deep <= 0 || deep >= 1) continue;

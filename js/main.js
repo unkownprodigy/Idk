@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { MAPS, TUNING, COLORS, FENDER, WHEELIE, COMBO, PHYSICS, WHEELBASE, WHEEL_RADIUS, UNITS, mph } from './config.js';
-import { newRide, stepRide, room, tune, TUNE, wrapAngle, fenderWear } from './physics.js';
+import { BIKES, TUNING, COLORS, FENDER, WHEELIE, COMBO, PHYSICS, UNITS, mph } from './config.js';
+import { newRide, stepRide, room, fit, tune, TUNE, STAND, UP, wrapAngle, fenderWear } from './physics.js';
 import { TRICKS, HOLD, HANDS, DRAG, newScore, stepScore, addMove, multiplier, judge, up, newSwerve, stepSwerve } from './score.js';
 import { Body, KNOCK, GIVE } from './rider.js';
 import { TOTAL, RADIUS, EDGE, wrap, gap, rampNear, locate } from './track.js';
@@ -8,6 +8,7 @@ import * as road from './track.js';
 import * as land from './land.js';
 import { RAMPS } from './ramps.js';
 import { buildBike, buildRider } from './bike.js';
+import { buildSurron } from './surron.js';
 import { buildWorld, groundShadow } from './world.js';
 import { buildStudio } from './studio.js';
 import { night, high, flash, dash, Mirror } from './night.js';
@@ -25,12 +26,14 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway'; // the game's first name; changing it would lose everyone's progress
-const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, dark: false, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {} };
+const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, fenders: {}, traffic: true, dark: false, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {} };
 // Inside the iPhone and iPad app (ios/) this hands saves, vibration and the screen lock to iOS.
 const native = window.webkit?.messageHandlers?.game;
 try { Object.assign(save, JSON.parse(window.savedGame || localStorage.getItem(KEY)) || {}); } catch {}
 delete save.night; // from when every ride started at night
-tune(save.tune);
+if (!BIKES[save.bike]) save.bike = 0;
+fit(save.bike, save.tune);
+const motors = () => BIKES[save.bike].maps, motor = () => motors()[save.map], span = () => PHYSICS.wheelbase * UNITS; // of the bike he is on
 const loading = window.loading; // the loading screen, in index.html
 const store = () => {
   native?.postMessage({ save: JSON.stringify(save) });
@@ -49,25 +52,34 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 2600);
 const mirror = new Mirror(renderer);
 const [world, rider] = await Promise.all([buildWorld(renderer, scene, PHONE, mirror), buildRider(e => loading.part('rider.glb', e.loaded / 1000))]).catch(e => { loading.fail(); throw e; });
-const bike = buildBike();
-bike.root.matrixAutoUpdate = false;
+const BUILD = { varg: buildBike, surron: buildSurron }, shed = [];
+// Each bike is built the first time it is wanted.
+function wheelOut(i) {
+  if (shed[i]) return shed[i];
+  const bike = shed[i] = BUILD[BIKES[i].model]();
+  bike.root.matrixAutoUpdate = false;
+  mirror.show(bike.root);
+  return bike;
+}
+let bike = wheelOut(save.bike); // the one he is on
 scene.add(bike.root, rider.group);
-mirror.show(bike.root, rider.group, world.light);
-bike.paint.color.set(COLORS[save.color].hex);
+mirror.show(rider.group, world.light);
+bike.paint.color.set(COLORS[save.color].hex); // they share their materials
 const underBike = groundShadow(2.4, 8, 0.6), underWheel = groundShadow(1.1, 2.6, 0.9);
 underBike.matrixAutoUpdate = underWheel.matrixAutoUpdate = false;
 scene.add(underBike, underWheel);
 
 const dark = on => { world.dark(on); document.body.classList.toggle('night', on); };
 dark(save.dark);
-const studio = buildStudio(renderer, scene, bike, world.light);
+const studio = buildStudio(renderer, scene, world.light);
+studio.show(bike);
 let showroom = false; // the garage is open
 const wheel = V(0, 0, 0);
 const paint = () => {
   flash.value = showroom ? 0 : night.value * (0.4 + 0.6 * Math.max(cine, rush));
   if (showroom) return studio.draw(clock, tall, 1 - save.fender / 100, calm);
   camera.updateMatrixWorld();
-  mirror.draw(scene, camera, wheel.setFromMatrixPosition(bike.root.matrixWorld), free ? 99 : mode === 'crash' ? 0 : (ride.height - 1) * UNITS);
+  mirror.draw(scene, camera, wheel.setFromMatrixPosition(bike.root.matrixWorld), free ? 99 : mode === 'crash' ? 0 : (ride.height - UP + 0.24) * UNITS);
   renderer.render(scene, camera);
 };
 
@@ -123,7 +135,7 @@ function frame(d, x = 0, y = 0, turn = 0, out = new THREE.Matrix4()) {
 const ground = (d, x, o) => free ? land.ground(...spotAt(d, x), o) : road.ground(d, x, o);
 // The ground he is on, without ramps, and standing still on it.
 const floor = () => free ? land.height(here.x, here.z) : 0;
-const feet = () => Math.max(0, Math.round((ride.height - floor() / UNITS - 1.2) * 3.281)); // how high he is over it
+const feet = () => Math.max(0, Math.round((ride.height - floor() / UNITS - UP + 0.04) * 3.281)); // how high he is over it
 const stand = () => { const r = newRide(); r.height += floor() / UNITS; return r; };
 
 // ---------------------------------------------------------------- traffic
@@ -135,10 +147,10 @@ let nearSide = 1;
 function onRoad() {
   if (!free) return { d, x, v: ride.speed };
   if (Math.abs(here.x) > 70) nearSide = Math.sign(here.x); // in the middle of the field either carriageway is as close
-  const mx = here.x - Math.sin(here.yaw) * WHEELBASE / 2, mz = here.z - Math.cos(here.yaw) * WHEELBASE / 2;
+  const mx = here.x - Math.sin(here.yaw) * span() / 2, mz = here.z - Math.cos(here.yaw) * span() / 2;
   const at = locate(mx * nearSide > 0 || Math.abs(mz) > road.HALF ? mx : nearSide * 1e-3, mz);
   if (mx * nearSide <= 0 && Math.abs(mz) <= road.HALF) at.x = -RADIUS;
-  return { d: wrap(at.d - WHEELBASE / 2), x: at.x, v: ride.speed * Math.cos(here.yaw - road.place(at.d).yaw) };
+  return { d: wrap(at.d - span() / 2), x: at.x, v: ride.speed * Math.cos(here.yaw - road.place(at.d).yaw) };
 }
 fillTraffic();
 
@@ -309,8 +321,6 @@ const velocity = () => {
 let crashTimer = 0, bikeBody, doll, loosen = 0.1;
 const bikeHolder = new THREE.Group();
 scene.add(bikeHolder);
-const MIDDLE = V(0, 0.95, -2.1); // the bike's own centre of mass
-const EXTREMES = [[0, -1, 0], [0, -0.7, 0.7], [0, -1, -4.4], [0, -0.7, -5.1], [0, 0, -5.4], [0, 0, 1], [1.15, 2.75, -2.85], [-1.15, 2.75, -2.85], [0.55, 0.1, -1.55], [-0.55, 0.1, -1.55], [0, 2, 1], [0, 2.1, -0.4], [0, 2.6, -3.3], [0.4, 1.6, -2.4], [-0.4, 1.6, -2.4], [0.2, 1.8, -4.9], [-0.2, 1.8, -4.9]].map(p => V(...p).sub(MIDDLE));
 function crash(message, out) { // out: into the wall, if it was one
   if (mode !== 'ride') return;
   mode = 'crash';
@@ -324,7 +334,7 @@ function crash(message, out) { // out: into the wall, if it was one
   tricks.forEach(k => { k.on = false; });
   const v = velocity(), side = V(1, 0, 0).applyAxisAngle(V(0, 1, 0), place(d).yaw - heading - ride.turn), car = message === 'Hit a car';
   // Both bodies start with exactly the motion the ride had; the crash does the rest.
-  const turning = side.clone().multiplyScalar(ride.pitchVel).setY(-ride.turnVel), riderV = v.clone().setY(ride.rise * UNITS), bikeV = riderV.clone(), centre = bike.root.localToWorld(MIDDLE.clone());
+  const turning = side.clone().multiplyScalar(ride.pitchVel).setY(-ride.turnVel), riderV = v.clone().setY(ride.rise * UNITS), bikeV = riderV.clone(), centre = bike.root.localToWorld(bike.middle.clone());
   const before = riderV.clone();
   if (car) { bikeV.multiplyScalar(-0.15).y += 6; turning.addScaledVector(side, -5).y += 3; riderV.multiplyScalar(0.8).y += 17; }
   if (out) { bikeV.addScaledVector(out, -1.35 * bikeV.dot(out)); turning.addScaledVector(v.clone().normalize(), (Math.sign(out.dot(side)) || 1) * 5); riderV.y += 8; }
@@ -338,7 +348,7 @@ function crash(message, out) { // out: into the wall, if it was one
   bike.root.matrixAutoUpdate = true;
   bike.root.matrix.decompose(bike.root.position, bike.root.quaternion, bike.root.scale);
   bikeHolder.attach(bike.root);
-  bikeBody = new Rigid(bikeHolder, EXTREMES, bikeV, turning.clone(), 1.45, 0.6);
+  bikeBody = new Rigid(bikeHolder, bike.hull.map(p => p.clone().sub(bike.middle)), bikeV, turning.clone(), bike.gyre, 0.6);
   doll.release(riderV.sub(before)); // he keeps every bit of motion he had
   loose.add(bikeBody).add(doll);
   emit(centre, v.clone().multiplyScalar(0.4), 60, 22);
@@ -598,7 +608,7 @@ function followRoad() {
   x += ride.speed * Math.sin(heading) * STEP;
   // Riding into the side of a ramp.
   if (Math.abs(x - beside) > 1e-5) {
-    const at = d + PHYSICS.cgAhead * UNITS, foot = ride.height - 1.05;
+    const at = d + PHYSICS.cgAhead * UNITS, foot = ride.height - STAND - 0.125;
     if (ground(at, x, under).h > Math.max(foot + 0.4, ground(at, beside, under2).h + 0.3)) {
       x = beside; heading *= -0.3; ride.speed *= 0.96; shake = Math.max(shake, 0.25); thud(0.35, 500, 0.18);
     }
@@ -625,8 +635,8 @@ function followLand() {
   }
   const s = Math.sin(here.yaw), c = Math.cos(here.yaw), run = ride.speed * STEP;
   // What the front wheel, then the middle of the bike, is about to touch.
-  const above = ride.height - 0.93 - floor() / UNITS;
-  for (const [far, foot] of [[WHEELBASE * Math.cos(ride.pitch) + 1.2, ride.height - 1.05 + 0.75 * Math.sin(ride.pitch)], [PHYSICS.cgAhead * UNITS, ride.height - 1.05]]) {
+  const above = ride.height - STAND - 0.005 - floor() / UNITS, sole = ride.height - STAND - 0.125;
+  for (const [far, foot] of [[span() * Math.cos(ride.pitch) + 1.2, sole + 0.75 * Math.sin(ride.pitch)], [PHYSICS.cgAhead * UNITS, sole]]) {
     const ax = here.x - s * far, az = here.z - c * far, bx = ax - s * run, bz = az - c * run;
     let what = '';
     if (land.blocked(ax, az, bx, bz, foot, hit)) what = 'Into a ramp';
@@ -658,7 +668,7 @@ function followLand() {
 function step() {
   const near = free || rampNear(d, x, ride.air ? 900 : 420);
   guide();
-  stepRide(ride, input, MAPS[save.map], save.fender, STEP, save.help, near ? (u, o) => ground(d + u * UNITS, x, o) : undefined);
+  stepRide(ride, input, motor(), save.fender, STEP, save.help, near ? (u, o) => ground(d + u * UNITS, x, o) : undefined);
   if (free ? followLand() : followRoad()) return;
 
   // A ramp's booster cuts in, and then throws him off the lip.
@@ -691,7 +701,7 @@ function step() {
     const { cash, name } = judge(ride.trick), { clean, flips, spins } = ride.trick;
     if (flips) { count('flips', Math.abs(flips)); save.flipped = true; store(); }
     if (cash > 5) {
-      if (clean) ride.speed = Math.max(ride.speed, Math.min(MAPS[save.map].top * TUNE.top * 0.85, ride.speed + WHEELIE.boost * (1 + Math.abs(flips))));
+      if (clean) ride.speed = Math.max(ride.speed, Math.min(motor().top * TUNE.top * 0.85, ride.speed + WHEELIE.boost * (1 + Math.abs(flips))));
       if (name) move(name, cash, clean ? ' to wheelie' : ''); else if (score.active) { score.cash += cash; score.down = 0; }
       if (clean && name && !calm) kick = 1;
     }
@@ -733,7 +743,7 @@ function drive(dt) {
   if (show) {
     // What the other drivers see: the bike, or after a crash whatever is lying in the road.
     const seen = [];
-    if (mode !== 'crash') { if (!ride.air || ride.height * UNITS < 5) seen.push({ d: wrap(at.d + WHEELBASE / 2), x: at.x, v: at.v, len: 2.8, wide: 0.6 }); }
+    if (mode !== 'crash') { if (!ride.air || ride.height * UNITS < 5) seen.push({ d: wrap(at.d + span() / 2), x: at.x, v: at.v, len: 2.8, wide: 0.6 }); }
     else for (const p of [bikeHolder.position, doll.now.pelvis]) { const spot = locate(p.x, p.z); seen.push({ ...spot, v: 0, len: 3, wide: 1.6, wreck: true }); }
     traffic.step(dt, at, seen);
     for (const e of traffic.events) horn(e.car.dir < 0, clamp(1.5 - Math.abs(gap(at.d, e.car.d)) / 130, 0, 1) * clamp(1.6 - Math.abs(at.x) / 160, 0, 1) * (e.hard ? 1.3 : 0.9), e.car.heavy, e.hard ? 0.8 : 0.3);
@@ -743,10 +753,10 @@ function drive(dt) {
   if (!show || mode !== 'ride' || Math.abs(at.x) > EDGE + 6) return;
   for (const car of cars) {
     if (!car.on) continue;
-    const ahead = gap(at.d, car.d), along = Math.abs(ahead - WHEELBASE / 2);
+    const ahead = gap(at.d, car.d), along = Math.abs(ahead - span() / 2);
     if (along > car.len + 30) { car.passed = car.passed && along < 200; continue; }
     const dx = Math.abs(at.x - traffic.middle(car, -car.dir * ahead)), beside = dx < car.wide + 0.55 && along < car.len + 2.2;
-    const clear = ride.air && (ride.height - 1) * UNITS > car.tall + 0.2; // over the roof
+    const clear = ride.air && (ride.height - UP + 0.24) * UNITS > car.tall + 0.2; // over the roof
     if (beside && !clear) { car.hit = 4; crash('Hit a car'); return; }
     if (car.passed) continue;
     const rush = Math.abs(at.v - car.dir * car.v), space = dx - car.wide;
@@ -776,13 +786,13 @@ function roadside(side) {
 }
 const limp = [0, 0], FLUNG = [{ open: 1 }, { open: 1 }]; // how loosely each arm hangs, and his hands in a crash
 const tmp = new THREE.Matrix4(), tmp2 = new THREE.Matrix4(), tmpV = V(0, 0, 0);
-let corner = 0, counter = 0, body = new Body(), crouch = 0.45, slide = 0, frontSpin = 0, sink = 0, pivot = 1.24;
+let corner = 0, counter = 0, body = new Body(), crouch = 0.45, slide = 0, frontSpin = 0, sink = 0, pivot = UP;
 const toWorld = new THREE.Matrix4();
 const stepOut = () => ride.slide * Math.tanh(ride.lean * 8); // how far a slide has brought the back round, radians
 function drawBike(dt) {
   if (mode === 'crash') { ride.rearSpin *= 1 - Math.min(1, dt); ride.frontSpin *= 1 - Math.min(1, dt); }
-  spin -= (ride.rearSpin || 0) * UNITS / WHEEL_RADIUS * dt;
-  frontSpin -= (ride.frontSpin || 0) * UNITS / WHEEL_RADIUS * dt;
+  spin -= (ride.rearSpin || 0) / PHYSICS.wheelRadius * dt;
+  frontSpin -= (ride.frontSpin || 0) / PHYSICS.wheelRadius * dt;
   bike.rear.rotation.x = spin;
   bike.front.rotation.x = frontSpin;
   // Steers into the lean, less the faster it goes.
@@ -802,7 +812,7 @@ function drawBike(dt) {
   const tail = V(0, 0, 0);
   for (let i = 0; i < 24 && !ride.air; i++, fold += 0.04) {
     tail.copy(bike.fenderTip).applyAxisAngle(V(1, 0, 0), -fold).add(bike.fender.position).applyAxisAngle(V(1, 0, 0), ride.rel);
-    if (tail.y > -WHEEL_RADIUS) break;
+    if (tail.y > -PHYSICS.wheelRadius * UNITS) break;
   }
   bike.fender.rotation.x = -fold;
 
@@ -834,7 +844,7 @@ function drawBike(dt) {
     rider.draw(doll.now, 0, 0, 0, FLUNG);
   } else if (dt > 0 || !doll) {
     const grips = bike.grips.map(g => bike.root.worldToLocal(g.getWorldPosition(V(0, 0, 0))));
-    const p = body.step({ ride, crouch, slide, sink, tricks, grips, clock, road: roadside }, dt), want = rider.pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees, p.trunk);
+    const p = body.step({ ride, crouch, slide, sink, tricks, grips, clock, road: roadside, fit: bike.fit }, dt), want = rider.pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees, p.trunk);
     for (const k in want) want[k].applyMatrix4(bike.root.matrixWorld);
     headAim.copy(want.head);
     doll ||= new Ragdoll(want);
@@ -845,11 +855,12 @@ function drawBike(dt) {
     doll.ride(dt, want, view === EYES ? loosen * 0.25 : loosen, view < EYES && big && whirl > 2.6 && body.most < 0.3 ? [0, 0] : p.free.map(f => 0.55 + f * 0.45), p.arms);
     // Keeps him on top of the bike, not in it.
     toWorld.copy(bike.root.matrixWorld).invert();
+    const rise = bike.fit.seat[0];
     for (const [k, least] of [['pelvis', 1.95], ['neck', 2.5], ['head', 2.8], ['kneeR', 0.6], ['kneeL', 0.6]]) {
       if (k[0] === 'k' ? body.most > 0.3 : hung > 0.2) continue; // tricks know where the legs go, and how to hang off it
       const p = doll.now[k].clone().applyMatrix4(toWorld), knee = k[0] === 'k', s = k.endsWith('L') ? -1 : 1;
-      if (p.z < 1.2 && p.z > -4.6 && p.y > -0.6 && (knee ? p.x * s < 0.42 && p.y < 2.3 : p.y < least)) {
-        if (knee) p.x = 0.42 * s; else p.y = least;
+      if (p.z < 1.2 && p.z > -4.6 && p.y > -0.6 && (knee ? p.x * s < 0.42 && p.y < 2.3 + rise : p.y < least + rise)) {
+        if (knee) p.x = 0.42 * s; else p.y = least + rise;
         doll.shift(k, p.applyMatrix4(bike.root.matrixWorld).sub(doll.now[k]));
       }
     }
@@ -877,9 +888,9 @@ function drawBike(dt) {
   // Soft shadows: under the frame, fading as the front climbs, and under the rear tyre.
   underBike.visible = underWheel.visible = mode !== 'crash';
   if (underBike.visible) {
-    const at = d + reach() * Math.cos(heading), side = x + reach() * Math.sin(heading), spot = ground(at, side, under), high = clamp((ride.height - spot.h - 1.2) / 6, 0, 1);
+    const at = d + reach() * Math.cos(heading), side = x + reach() * Math.sin(heading), spot = ground(at, side, under), high = clamp((ride.height - spot.h - UP + 0.04) / 6, 0, 1);
     frame(at, side, spot.h * UNITS + 0.06, -heading, underWheel.matrix).multiply(tmp.makeRotationX(Math.atan(spot.k)));
-    underBike.matrix.copy(underWheel.matrix).multiply(tmp.makeTranslation(0, 0, -WHEELBASE / 2 * Math.max(0.2, Math.cos(ride.rel))));
+    underBike.matrix.copy(underWheel.matrix).multiply(tmp.makeTranslation(0, 0, -span() / 2 * Math.max(0.2, Math.cos(ride.rel))));
     underBike.material.opacity = 0.6 * (1 - 0.6 * clamp(ride.rel, 0, 1)) * (1 - high);
     underWheel.material.opacity = 0.9 * (1 - Math.min(1, high * 5));
   }
@@ -948,7 +959,7 @@ function placeCamera(dt) {
     beside += ((mode === 'ride' && view < 2 && !ride.air && hanging.on && hanging.t > 0.1 ? hanging.side : 0) - beside) * Math.min(1, dt * 3);
     camUp += ((ride.air ? 0 : ride.rel) - camUp) * Math.min(1, dt * 3);
     if (mode === 'ride') {
-      camLift += (Math.max(0, ride.height - 1.24 + (ride.air ? ride.rise / 9 : 0)) * UNITS - camLift) * Math.min(1, dt * 9);
+      camLift += (Math.max(0, ride.height - UP + (ride.air ? ride.rise / 9 : 0)) * UNITS - camLift) * Math.min(1, dt * 9);
       cine += ((ride.air > 0.1 && ride.air + ride.left > 1.3 && ride.left > 0.8 && !calm && view < 2 ? 1 : 0) - cine) * Math.min(1, dt * 3.2);
     } else cine *= Math.exp(-3 * dt);
     const base = VIEWS[view] || VIEWS[0], mix = (a, b, w) => a.map((n, i) => n + (b[i] - n) * w), drag = Math.abs(beside), over = ([x, ...rest]) => [x * Math.sign(beside), ...rest];
@@ -1128,7 +1139,8 @@ function drawPage() {
   $('stake').textContent = score.cash >= 1 ? `Loses ${dollars(Math.floor(score.cash))}` : '';
   const price = (item, owned, on) => on ? 'Fitted' : owned ? 'Fit' : save.cash >= item.cost ? `<span class="buy">${dollars(item.cost)}</span>` : dollars(item.cost);
   const button = (kind, i, item, owned, look, inside) => `<button class="${look}" id="${kind}-${i}" data-kind="${kind}" data-i="${i}" aria-pressed="${save[kind] === i}" ${!owned && save.cash < item.cost ? 'disabled' : ''}>${inside}</button>`;
-  $('maps').innerHTML = MAPS.map((m, i) => { const owned = save.maps.includes(i); return button('map', i, m, owned, 'row hp', `<b>${m.hp}<small>hp</small></b><div><b>${m.name}</b><small>${mph(m.top)} mph</small><i style="--w:${m.hp / 0.8}%"></i></div><span>${price(m, owned, save.map === i)}</span>`); }).join('');
+  $('bikes').innerHTML = BIKES.map((b, i) => button('bike', i, b, true, 'row bike', `<div><b>${b.name}</b><small>${b.about}</small></div><span>${save.bike === i ? 'Riding' : 'Ride'}</span>`)).join('');
+  $('maps').innerHTML = motors().map((m, i) => { const owned = save.maps.includes(i); return button('map', i, m, owned, 'row hp', `<b>${m.hp}<small>hp</small></b><div><b>${m.name}</b><small>${mph(m.top)} mph</small><i style="--w:${m.hp / 0.8}%"></i></div><span>${price(m, owned, save.map === i)}</span>`); }).join('');
   $('colors').innerHTML = COLORS.map((c, i) => { const owned = save.colors.includes(i); return button('color', i, c, owned, 'tile', `<i style="background:${c.hex}"></i>${c.name}<span>${price(c, owned, save.color === i)}</span>`); }).join('');
   $('repair').disabled = save.fender >= 100 || save.cash < FENDER.cost;
   $('wear').textContent = save.fender >= 100 ? 'Like new' : save.fender ? `${save.fender}% left` : 'Worn away';
@@ -1143,7 +1155,7 @@ function drawPage() {
 }
 // The Bike physics page: a slider for each, and what it says beside it.
 const SLIDERS = {
-  mass: ['Bike weight', n => `${Math.round(PHYSICS.bike * n * 2.2046)} lb`], power: ['Acceleration'], top: ['Top speed', n => `${mph(MAPS[save.map].top * n)} mph`],
+  mass: ['Bike weight', n => `${Math.round(PHYSICS.bike * n * 2.2046)} lb`], power: ['Acceleration'], top: ['Top speed', n => `${mph(motor().top * n)} mph`],
   spring: ['Suspension stiffness'], damp: ['Suspension damping'], grip: ['Tire grip'], wheelie: ['Wheelie sensitivity'], steer: ['Steering sensitivity'],
 };
 $('sliders').innerHTML = Object.entries(TUNING).map(([k, [least, most]]) => `<label class="row slide"><b>${SLIDERS[k][0]}</b><span></span><input type="range" name="${k}" min="${least * 100}" max="${most * 100}" step="5" style="--n:${(1 - least) / (most - least)}"></label>`).join('');
@@ -1178,8 +1190,9 @@ $('menus').addEventListener('click', e => {
   else if (b.id === 'dark') { save.dark = !save.dark; dark(save.dark); follow(); fleet.draw(0, onRoad().d, save.traffic && save.learned); aside(); }
   else if (b.id === 'cam') look((view + 1) % (EYES + 1));
   else if (b.id === 'traffic') { save.traffic = !save.traffic; if (save.traffic) fillTraffic(); }
+  else if (b.dataset.kind === 'bike') swap(+b.dataset.i);
   else if (b.dataset.kind) {
-    const i = +b.dataset.i, map = b.dataset.kind === 'map', owned = map ? save.maps : save.colors, item = (map ? MAPS : COLORS)[i];
+    const i = +b.dataset.i, map = b.dataset.kind === 'map', owned = map ? save.maps : save.colors, item = (map ? motors() : COLORS)[i];
     if (!owned.includes(i)) { if (save.cash < item.cost) return; save.cash -= item.cost; owned.push(i); chime([523, 659, 784]); }
     if (map) save.map = i;
     else { save.color = i; bike.paint.color.set(item.hex); }
@@ -1196,6 +1209,27 @@ function pause(stop) {
   pauseAudio(stop);
   show(stop ? 'pause' : null);
   if (!stop) document.activeElement?.blur();
+}
+// On to the other bike, in the garage. Each keeps the wear on its own fender. Out on the road he sets off again from where he was.
+function swap(i) {
+  if (i === save.bike) return;
+  save.fenders[save.bike] = save.fender;
+  save.fender = save.fenders[i] ?? 100;
+  save.bike = i;
+  studio.close();
+  bike.root.removeFromParent();
+  bike = wheelOut(i);
+  scene.add(bike.root);
+  bike.fender.visible = save.fender > 0;
+  fit(i, save.tune);
+  studio.show(bike);
+  score = newScore();
+  swerve = newSwerve();
+  tricks.forEach(k => { k.on = false; });
+  if (mode === 'menu') settle(); else recover();
+  doll = null;
+  drawBike(1 / 60);
+  studio.open(clock, true);
 }
 // Parked, upright, where he is.
 function settle() {
@@ -1288,7 +1322,7 @@ function tick(dt) {
   placeCamera(dt);
   trace(dt);
   follow(dt);
-  updateAudio(ride.speed, input.throttle, ride.scraping && mode === 'ride', mode === 'ride', Math.max(ride.slip, ride.skid, ride.slide * 1.6), (ride.rearSpin || 0) * UNITS, input.palm);
+  updateAudio(ride.speed, input.throttle, ride.scraping && mode === 'ride', mode === 'ride', Math.max(ride.slip, ride.skid, ride.slide * 1.6), (ride.rearSpin || 0) * UNITS, input.palm, BIKES[save.bike].whine);
   draw();
   seek();
   teach();
@@ -1340,6 +1374,7 @@ requestAnimationFrame(loop);
 // That way neither stutters the first time he goes there.
 const ahead = [
   () => { studio.open(clock); studio.draw(clock, tall, 0, true); studio.close(); },
+  () => BIKES.forEach((_, i) => wheelOut(i)),
   () => land.survey(),
   () => renderer.compile(world.prepare(), camera, scene),
   () => {
@@ -1355,7 +1390,7 @@ setTimeout(function next() {
 }, 1500);
 
 // Used by tests/browser.js
-window.game = { get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, light, found, safe }; }, land, input, tick, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
+window.game = { get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, light, found, safe, bike }; }, land, input, tick, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === top && 'serviceWorker' in navigator && location.protocol === 'https:') {

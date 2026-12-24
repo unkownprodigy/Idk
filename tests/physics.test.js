@@ -1,11 +1,13 @@
 // node tests/physics.test.js : is it still a motorcycle? Eight ways of riding it, then the ramps, the sliders and the score.
 import assert from 'node:assert/strict';
-import { MAPS, PHYSICS as P, TUNING, UNITS, mph } from '../js/config.js';
+import { BIKES, PHYSICS as P, TUNING, UNITS, mph } from '../js/config.js';
 import { KINDS, RAMPS, wrap, profile, ground, rampNear } from '../js/ramps.js';
-import { newRide, stepRide, fenderWear, tune, TUNE } from '../js/physics.js';
+import { newRide, stepRide, fenderWear, tune, TUNE, fit } from '../js/physics.js';
 import { judge, newScore, stepScore, addMove, multiplier, newSwerve, stepSwerve } from '../js/score.js';
 
 const DT = 1 / 120, deg = r => r * 180 / Math.PI, rad = d => d * Math.PI / 180, none = { throttle: 0, brake: 0, steer: 0, weight: 0 };
+const BIKE = +process.argv[2] || 0, MAPS = BIKES[BIKE].maps; // which bike
+fit(BIKE);
 const TRAIL = MAPS[1], over = s => s.crashed || (s.looped ? 'looped out' : s.endo ? 'over the bars' : '');
 const at = (miles, more) => ({ ...newRide(), speed: miles / 2.237 * UNITS, ...more });
 // On the back wheel at this angle, or dropped from a height.
@@ -282,8 +284,9 @@ console.log('Sliders');
   const to40 = () => ride(at(0), { throttle: 1 }, 15, { each: s => mph(s.speed) >= 40 && 'there' }).t, lift = () => ride(at(12), { throttle: 1, weight: 1 }, 5, { each: s => deg(s.rel) > 35 && 'up' }).t;
   const flat = () => ride(at(0), { throttle: 1 }, 25).s.speed, sag = () => ride(up(30, 38, 0.6), thumb(0), 1).squat, stop = () => { const s = at(45); ride(s, { brake: 1 }, 14, { each: s => s.speed < 0.6 && 'stopped' }); return s.dist; };
   const swing = () => { const s = up(30, 38, 0.6), a = []; ride(s, thumb(0), 1.2, { each: s => { if (!s.air) a.push(s.squat); } }); return a.slice(a.indexOf(Math.max(...a))).reduce((n, v, i, b) => n + (i ? Math.abs(v - b[i - 1]) : 0), 0); };
-  const lane = () => weave(at(40), () => 1, 3).lane;
-  const says = { mass: [to40, 1], power: [to40, -1], top: [flat, 1], spring: [sag, -1], damp: [swing, -1], grip: [stop, -1], wheelie: [lift, -1], steer: [lane, -1] };
+  const lane = () => weave(at(40), () => 1, 3).lane, bend = () => { const s = at(30); ride(s, { throttle: 0.4, steer: 1 }, 1.5); return deg(s.lean); };
+  // A short bike tips before its tyres give up, so there the leaning tells.
+  const says = { mass: [to40, 1], power: [to40, -1], top: [flat, 1], spring: [sag, -1], damp: [swing, -1], grip: BIKE ? [bend, 1] : [stop, -1], wheelie: [lift, -1], steer: [lane, -1] };
   for (const k in TUNING) { const [f, way] = says[k], [low, high] = ends(k, f); console.log(`   ${k.padEnd(8)} ${low.toFixed(2)} at the least, ${high.toFixed(2)} at the most`); assert(way * (high - low) > Math.abs(low) * 0.03, `the ${k} slider works`); }
   // And however they are set, alone or together, it is still a bike.
   let seed = 11;

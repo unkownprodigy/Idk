@@ -1,6 +1,7 @@
 # Rearbound
 
-A 3D browser game: balance an electric dirt bike on its back wheel. **Play** is a coastal highway with traffic,
+A 3D browser game: balance an electric dirt bike on its back wheel. There are two to ride, picked in the garage: a Stark VARG,
+big and strong, and a Surron, half the weight and quicker to lift. **Play** is a coastal highway with traffic,
 boost ramps and a fender you can snap. **Open World** is the country inside that highway: hills, a dirt trail with
 more ramps, and a light to ride to, then another. Every second on one wheel pays. The menus
 are black and silver, the ride is in full colour on a sunny afternoon, and Settings has a switch for night.
@@ -59,8 +60,8 @@ below the centre of mass, is what lifts the front. The rider is a separate weigh
 landings throw him about. From behind, he leans the bike and the lean pulls it round: quick when slow, steady at speed. It runs 480 times a
 second and takes about a hundredth of a millisecond a frame.
 
-- **Wheelies**: a wheelie balances at about 46 degrees when slow and 29 flat out, because the wind helps to hold the front up. Nothing
-  holds it there. Gas lifts the front, letting go drops it, and one that is left alone tips over sooner or later, whatever is held down.
+- **Wheelies**: a wheelie balances at about 46 degrees when slow and 29 flat out (44 and 26 on the Surron), because the wind helps to hold
+  the front up. Nothing holds it there. Gas lifts the front, letting go drops it, and one that is left alone tips over sooner or later, whatever is held down.
 - **Tyres**: grip rises with slip, peaks and falls away, so the back wheel spins, locks and slides. The road, the ramps, worn earth and
   grass all grip differently (`ground()` in `js/land.js`), and are smooth or rough.
 - **Landings**: a hard one uses up the suspension, and then the rest of the blow goes into the frame. Coming down askew sets the bike
@@ -68,14 +69,15 @@ second and takes about a hundredth of a millisecond a frame.
 - **Riding help** (settings) works the gas, the brakes and his weight as a good rider would, within what they can do. Off, it is the bare bike.
 - **Settings, Bike physics** has a slider each for weight, acceleration, top speed, suspension stiffness and damping, grip, wheelies and
   steering. `TUNING` in `js/config.js` says how far each one goes.
+- **The bikes** differ in weight, length, balance, springs, brakes and power: `BIKES` in `js/config.js`.
 
-`npm test` rides eight situations: normal riding, slow and fast wheelies, hard braking, sharp turns, uneven roads, and front-wheel and
+`npm test` rides eight situations on each bike: normal riding, slow and fast wheelies, hard braking, sharp turns, uneven roads, and front-wheel and
 back-wheel landings. Then it rides every ramp, every slider at both ends, and the open world. The figures in `js/config.js` are estimates, not the
 manufacturer's data.
 
 ## Change it
 
-- `js/config.js`: power, suspension, tyres, steering, the ramps' boost, payouts, prices, colours, how much riding help does
+- `js/config.js`: the bikes, power, suspension, tyres, steering, the ramps' boost, payouts, prices, colours, how much riding help does
 - `js/ramps.js`: ramp shapes and where they stand round the loop
 - `js/land.js`: the open world: hills, trail, ramps, trees, rocks and lights
 - `js/physics.js`: riding model; `js/score.js`: tricks and combos (`npm test` checks all of these)
@@ -84,7 +86,8 @@ manufacturer's data.
 - `tools/make-rider.py`: sculpts the rider (skin, hair, clothes) from the character sheet in
   `tools/rider-ref.png` and `tools/rider-body.png` and writes
   `assets/rider.glb`, a standard rigged model
-- `js/bike.js`: the bike, and posing the rider; `js/world.js`: sky, road, scenery
+- `js/bike.js`: the Stark VARG, and posing the rider; `js/surron.js`: the Surron; `js/parts.js`: wheels, mudguards and paint they share
+- `js/world.js`: sky, road, scenery
 - `js/traffic.js`: how the other drivers behave (`npm test` checks it); `js/vehicles.js`: what they drive
 - `js/night.js`: night and day: the switch, street lights, the glow round lamps and its reflections
 - `js/studio.js`: the garage: lights and the mirror floor

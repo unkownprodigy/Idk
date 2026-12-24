@@ -49,9 +49,10 @@ export function tube(a, b, r, r2 = r, sides = 10) {
   const q = new THREE.Quaternion().setFromUnitVectors(UP, b.clone().sub(a).normalize());
   return g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q).setPosition(a.add(b).multiplyScalar(0.5)));
 }
-// Side-profile panel: points are [z, y], thickness runs along x, centred on x.
-export function panel(points, thick, x = 0, bevel = 0.03) {
-  const s = new THREE.Shape(points.map(p => new THREE.Vector2(p[0], p[1])));
+// Side-profile panel: points are [z, y], thickness runs along x, centred on x. holes: more lists of points, to cut out of it.
+export function panel(points, thick, x = 0, bevel = 0.03, holes = []) {
+  const flat = list => list.map(p => new THREE.Vector2(p[0], p[1])), s = new THREE.Shape(flat(points));
+  s.holes = holes.map(h => new THREE.Path(flat(h)));
   const g = new THREE.ExtrudeGeometry(s, { depth: thick, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 4 });
   return g.translate(0, 0, -thick / 2).rotateY(-Math.PI / 2).translate(x, 0, 0);
 }

@@ -90,10 +90,12 @@ Copy each block into the field with the same name in App Store Connect.
 
     The game needs no account and works offline. Tap Play, hold the Gas button and pull the left stick back to lift the front wheel. Open World is a second place to ride. Settings, then About and privacy, shows the privacy statement and licenses.
 
-If the bike is meant to be recognised as a Stark VARG, attach your written licence from Stark Future
-in the App Review attachments and add this line to the notes:
+The garage calls the two bikes Stark VARG and Surron, and both look like the real ones. Apple can ask for proof that you
+may use another company's product, so attach a written licence from each maker in the App Review attachments and add this
+line to the notes:
 
-    The motorcycle is used under licence from Stark Future. The agreement is attached.
+    The motorcycles are used under licence from Stark Future and Surron. The agreements are attached.
 
-Do not put "Stark" or "VARG" in the name, keywords, description or screenshots unless the licence
-says you may use the names for this.
+Without a licence for one of them, delete its entry from `BIKES` in `js/config.js` before you build the app, and leave its
+maker out of that line. Do not put "Stark", "VARG" or "Surron" in the name, keywords, description or screenshots unless
+the licence says you may use the names for this.
