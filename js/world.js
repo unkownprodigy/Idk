@@ -482,14 +482,15 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     // The light to ride to: a beam to see from afar, and something turning at the foot of it.
     beacon = new THREE.Group();
     const glow = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 170, 28, 1, true).translate(0, 85, 0), new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { night }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       vertexShader: 'varying float up,edge;void main(){up=uv.y;vec3 n=normalize(normalMatrix*normal);vec4 m=modelViewMatrix*vec4(position,1.);edge=abs(dot(n,normalize(m.xyz*vec3(1.,0.,1.))));gl_Position=projectionMatrix*m;}',
-      fragmentShader: 'varying float up,edge;void main(){gl_FragColor=vec4(1.,1.,1.,pow(1.-up,1.6)*(.03+.62*edge*edge));}',
+      fragmentShader: 'varying float up,edge;uniform float night;void main(){gl_FragColor=vec4(mix(vec3(1.,.36,.05),vec3(1.),night),pow(1.-up,1.6)*(.03+.62*edge*edge)*(1.4-.4*night));}',
     }));
     const gem = new THREE.Mesh(new THREE.OctahedronGeometry(1.7), new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff', emissiveIntensity: 0.55, roughness: 0.2, metalness: 0.4 }));
     gem.position.y = 5;
     beacon.add(glow, gem);
     beacon.gem = gem;
+    tint();
     wild.add(beacon);
     scene.add(wild);
   }
@@ -500,6 +501,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     inner.forEach(g => { g.visible = !on; });
     cleared.value = on ? -47 : -9999;
   };
+  const tint = () => { if (beacon) for (const k of ['color', 'emissive']) beacon.gem.material[k].set(night.value ? '#fff' : '#ff8a2b'); };
   let bearing = 0;
   return {
     light, open, prepare,
@@ -514,6 +516,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       bulb.color.set(on ? '#ffffff' : '#ffe2b0').multiplyScalar(on ? 3 : 1);
       towers.forEach(m => { m.emissiveIntensity = on ? 0.5 : 0; });
       glows.done();
+      tint();
     },
     // Draws everything in the open world once, wherever it is, so the graphics chip has it all ready.
     rehearse(draw) {
@@ -547,23 +550,25 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   };
 }
 
-// Ramps: black decks on a steel frame, marked in white, with lights running up the arrows, and a banner of the same each side to spot from afar.
+// Ramps: painted ply on a steel frame, with lights running up the arrows, and a banner each side to spot from afar: red, or yellow at the biggest.
 // where(ramp, metres along, units across, height, matrix) puts a part in its place.
 let ply, marks;
-const arrows = (g, w, h, color, edge = color) => {
+const RED = '#e8431f', arrows = (g, w, h, color, edge) => {
   g.fillStyle = color;
   for (const y of [40, 296]) { g.beginPath(); g.moveTo(w * 0.2, y + 150); g.lineTo(w / 2, y + 40); g.lineTo(w * 0.8, y + 150); g.lineTo(w * 0.8, y + 100); g.lineTo(w / 2, y - 10); g.lineTo(w * 0.2, y + 100); g.fill(); }
-  g.fillStyle = edge; g.fillRect(0, 0, 14, h); g.fillRect(w - 14, 0, 14, h);
+  g.fillStyle = edge; g.fillRect(0, 0, 18, h); g.fillRect(w - 18, 0, 18, h);
 };
 function buildRamps(list, where) {
-  ply ||= canvasTexture(256, 512, (g, w, h) => {
-    g.fillStyle = '#26282b'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(${random() < 0.55 ? '0,0,0' : '150,156,164'},${random(0.03, 0.12)})`; g.fillRect(random(0, w), random(0, h), random(1, 3), random(20, 120)); }
-    arrows(g, w, h, '#eceef0');
+  ply ||= canvasTexture(768, 512, (g, w, h) => { // side by side: the deck, the red banner and the yellow one
+    w /= 3;
+    g.fillStyle = '#a98a5f'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(${random() < 0.55 ? '58,38,20' : '222,196,150'},${random(0.03, 0.12)})`; g.fillRect(random(0, w), random(0, h), random(1, 3), random(20, 120)); }
+    arrows(g, w, h, '#ece7dc', RED);
     for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(16,14,13,${random(0.05, 0.2)})`; g.fillRect(w / 2 + random(-60, 40), 0, random(4, 22), h); } // tyre marks
-    g.fillStyle = 'rgba(0,0,0,.55)'; for (const y of [0, 128, 256, 384]) { g.fillRect(0, y, w, 2); for (let x = 30; x < w; x += 48) g.fillRect(x, y + 6, 4, 4); }
+    g.fillStyle = 'rgba(20,12,6,.55)'; for (const y of [0, 128, 256, 384]) { g.fillRect(0, y, w, 2); for (let x = 30; x < w; x += 48) g.fillRect(x, y + 6, 4, 4); }
+    for (const [cloth, arrow] of [[RED, '#fff'], ['#f2c521', RED]]) { g.translate(w, 0); g.fillStyle = cloth; g.fillRect(0, 0, w, h); arrows(g, w, h, arrow, RED); }
   });
-  marks ||= canvasTexture(256, 512, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); arrows(g, w, h, '#c8ccd2', '#fff'); });
+  marks ||= canvasTexture(256, 512, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); arrows(g, w, h, '#ffc27a', '#ff6a3a'); }, [3, 1]);
   const pos = [], uv = [], idx = [], m = new THREE.Matrix4(), v = new THREE.Vector3(), o = {}, steel = new Mesher();
   for (const r of list) {
     const k = r.kind, n = Math.ceil(k.whole / 0.75), first = pos.length / 3;
@@ -571,7 +576,7 @@ function buildRamps(list, where) {
     const tall = u => profile(k, Math.min(u, k.whole - 1e-6), o).h * 3;
     for (let i = 0; i <= n; i++) {
       const u = i / n * k.whole;
-      for (const x of [-RAMP_HALF, RAMP_HALF]) { pos.push(...spot(u, x, tall(u) + 0.03)); uv.push(x < 0 ? 0 : 1, u * 3 / 16); }
+      for (const x of [-RAMP_HALF, RAMP_HALF]) { pos.push(...spot(u, x, tall(u) + 0.03)); uv.push(x < 0 ? 0 : 1 / 3, u * 3 / 16); }
       if (i < n) { const a = first + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     }
     const bar = (a, b, w = 0.11, color = '#3c4146') => steel.add('steel', tube(a, b, w, w, 6), color);
@@ -580,14 +585,14 @@ function buildRamps(list, where) {
       for (let i = 0, posts = Math.max(3, Math.round(k.whole / 2.2)); i <= posts; i++) {
         const u = i / posts * k.whole, y = tall(u) - 0.12, foot = spot(u, x, 0), head = spot(u, x, Math.max(0.05, y));
         if (y > 0.5) { bar(foot, head); if (x < 0) bar(head, spot(u, -x, y), 0.08); }
-        if (last) { bar(last.head, head, 0.14, '#e9ecef'); if (y > 0.9) bar(last.foot, head, 0.07); bar(last.foot, foot, 0.08); }
+        if (last) { bar(last.head, head, 0.14, RED); if (y > 0.9) bar(last.foot, head, 0.07); bar(last.foot, foot, 0.08); }
         last = { foot, head };
       }
     }
     for (const x of [-RAMP_HALF, RAMP_HALF]) { // clear of the lanes either side
       bar(spot(0, x, 0), spot(0, x, 8.4), 0.07, '#d8d5cd');
       const a = pos.length / 3, left = x < 0 ? x + 0.1 : x - 1.6;
-      for (const v of [0, 5]) for (const u of [0, 1]) { pos.push(...spot(0, left + u * 1.5, 3.4 + v)); uv.push(u, v / 3); }
+      for (const v of [0, 5]) for (const u of [0, 1]) { pos.push(...spot(0, left + u * 1.5, 3.4 + v)); uv.push((u + (r.name === 'mega' ? 2 : 1)) / 3, v / 3); }
       idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
     }
   }
@@ -596,10 +601,10 @@ function buildRamps(list, where) {
   deck.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   deck.setIndex(idx);
   deck.computeVertexNormals();
-  const group = new THREE.Group(), top = lit(patch(new THREE.MeshStandardMaterial({ map: ply, emissiveMap: marks, roughness: 0.7, side: THREE.DoubleSide }), { dash }, 'uniform float dash;', {
-    emissivemap_fragment: 'totalEmissiveRadiance+=texture2D(emissiveMap,vEmissiveMapUv).rgb*(night*.45+1.8*pow(1.-fract(dash-vEmissiveMapUv.y*.5),3.));',
-  }));
-  for (const mesh of [new THREE.Mesh(deck, top), new THREE.Mesh(steel.geometry('steel'), lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide })))]) {
+  const group = new THREE.Group(), top = lit(patch(new THREE.MeshStandardMaterial({ map: ply, emissiveMap: marks, roughness: 0.8, side: THREE.DoubleSide }), { dash }, 'uniform float dash;', {
+    emissivemap_fragment: 'vec3 lamps=texture2D(emissiveMap,vEmissiveMapUv).rgb; totalEmissiveRadiance+=mix(lamps,vec3(dot(lamps,vec3(.3,.59,.11))),night)*(night*.45+1.8*pow(1.-fract(dash-vEmissiveMapUv.y*.5),3.));',
+  }), 1, 0, 0.12);
+  for (const mesh of [new THREE.Mesh(deck, top), new THREE.Mesh(steel.geometry('steel'), lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide }), 1, 0, 2.4))]) {
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
   }

@@ -25,10 +25,11 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway'; // the game's first name; changing it would lose everyone's progress
-const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, night: true, muted: false, help: true, learned: false, flipped: false, tricked: false, goals: [], view: 0, stats: {} };
+const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, dark: false, muted: false, help: true, learned: false, flipped: false, tricked: false, goals: [], view: 0, stats: {} };
 // Inside the iPhone and iPad app (ios/) this hands saves, vibration and the screen lock to iOS.
 const native = window.webkit?.messageHandlers?.game;
 try { Object.assign(save, JSON.parse(window.savedGame || localStorage.getItem(KEY)) || {}); } catch {}
+delete save.night; // from when every ride started at night
 const loading = window.loading; // the loading screen, in index.html
 const store = () => {
   native?.postMessage({ save: JSON.stringify(save) });
@@ -57,7 +58,7 @@ underBike.matrixAutoUpdate = underWheel.matrixAutoUpdate = false;
 scene.add(underBike, underWheel);
 
 const dark = on => { world.dark(on); document.body.classList.toggle('night', on); };
-dark(save.night);
+dark(save.dark);
 const studio = buildStudio(renderer, scene, bike, world.light);
 let showroom = false; // the garage is open
 const wheel = V(0, 0, 0);
@@ -1117,7 +1118,7 @@ function drawPage() {
   $('mute').setAttribute('aria-checked', !save.muted);
   $('traffic').setAttribute('aria-checked', save.traffic);
   $('help').setAttribute('aria-checked', save.help);
-  $('dark').setAttribute('aria-checked', save.night);
+  $('dark').setAttribute('aria-checked', save.dark);
   $('cam').lastElementChild.textContent = NAMES[view];
   draw();
 }
@@ -1136,7 +1137,7 @@ $('menus').addEventListener('click', e => {
   if (b.id === 'repair') { save.cash -= FENDER.cost; save.fender = 100; bike.fender.visible = true; chime([392, 523]); }
   else if (b.id === 'mute') mute();
   else if (b.id === 'help') save.help = !save.help;
-  else if (b.id === 'dark') { save.night = !save.night; dark(save.night); follow(); fleet.draw(0, onRoad().d, save.traffic && save.learned); aside(); }
+  else if (b.id === 'dark') { save.dark = !save.dark; dark(save.dark); follow(); fleet.draw(0, onRoad().d, save.traffic && save.learned); aside(); }
   else if (b.id === 'cam') look((view + 1) % (EYES + 1));
   else if (b.id === 'traffic') { save.traffic = !save.traffic; if (save.traffic) fillTraffic(); }
   else if (b.dataset.kind) {

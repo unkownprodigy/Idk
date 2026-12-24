@@ -217,7 +217,7 @@ export function buildBike() {
     for (const k of [1, -1]) s.add('metal', tube([0.29 * k, yy - h / 2, z], [0.29 * k, yy + h / 2, z], 0.135, 0.135, 18), '#c3c6c8');
   }
   const screen = S(1222, 190);
-  s.add('plastic', box(0.26, 0.34, 0.05), BLACK, at(0, screen[1] - 0.02, screen[0] - 0.02, -0.75)).add('glow', box(0.21, 0.28, 0.01), '#c4ced9', at(0, screen[1], screen[0] + 0.002, -0.75));
+  s.add('plastic', box(0.26, 0.34, 0.05), BLACK, at(0, screen[1] - 0.02, screen[0] - 0.02, -0.75)).add('glow', box(0.21, 0.28, 0.01), '#7fd3ee', at(0, screen[1], screen[0] + 0.002, -0.75));
   s.add('paint', panel(steerOutline('1272,195 1292,216 1398,348 1400,366 1348,372 1322,318 1284,235'), 0.42, 0, 0.05), '#fff');
   s.add('paint', guard([[1350, 380, 436, 0.13], [1400, 367, 432, 0.18], [1500, 375, 426, 0.235], [1600, 382, 424, 0.24], [1680, 405, 430, 0.2], [1740, 434, 447, 0.13], [1785, 461, 464, 0.03]], steerSpace), '#fff');
   low.add('metal', box(0.1, 0.24, 0.16), '#8a6a4a', at(0.24, -FORK + 0.12, 0.27));
