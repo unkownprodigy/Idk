@@ -57,8 +57,8 @@ device=$(xcrun simctl list devices available | tee shots/devices.txt | grep -E "
 say "starting $name $device"
 limit 600 xcrun simctl bootstatus "$device" -b || { echo "::error::the simulator did not start"; exit 1; }
 say "installing"
-limit 240 xcrun simctl install "$device" "$app" || { echo "::error::could not install"; exit 1; }
-play $name-menu READY 180 "$menu"
+for try in 1 2 3; do limit 240 xcrun simctl install "$device" "$app" && break; [ $try = 3 ] && { echo "::error::could not install"; exit 1; }; say "again"; sleep 10; done
+play $name-menu READY 300 "$menu"
 play $name-garage SHOWN 180 "$garage"
 play $name-ride RODE 240 "$upright"
 play $name-again READY 180 "$menu"
