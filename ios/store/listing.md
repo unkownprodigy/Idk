@@ -36,7 +36,7 @@ Copy each block into the field with the same name in App Store Connect.
     Backflips, frontflips, 360s, heel clickers, can-cans and Supermans. Land a flip on the back wheel and it pays double.
 
     EXPLORE THE OPEN WORLD
-    Leave the highway for hills, dirt trails and big ramps. Go wherever you point the bike and chase the light: every one you reach pays more than the last.
+    Leave the highway for hills, dirt trails and big ramps. Go wherever you point the bike and chase the lights, which pay more as you go.
 
     SHARE THE ROAD
     Cars, vans, pickups and big rigs signal, brake and change lanes around you. Pass them close for extra cash. Not too close.
