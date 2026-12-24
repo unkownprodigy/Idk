@@ -1214,13 +1214,14 @@ function loop(now) {
   pace += (1 - pace) * Math.min(1, real * 1.6);
   tick(Math.min(real, 0.05) * (mode === 'crash' ? pace : 1));
   paint();
-  // Drop resolution, then shadows, if the device can't keep up. A steady 30 fps
+  // Drop the bike's reflection, then resolution, then shadows, if the device can't keep up. A steady 30 fps
   // (low power mode) is left alone.
   // One very long frame is a hiccup, but several in a row are not.
   slow = real > 1 / 27 ? slow + (real < 0.5 ? 1 : 8) : Math.max(0, slow - 0.5);
   if (slow > 45) {
     slow = 0;
-    if (ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.8); resize(); } else { world.cheaper(); mirror.on = false; }
+    if (mirror.used) mirror.on = false;
+    else if (ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.8); resize(); } else world.cheaper();
   }
 }
 // Prepare every material and draw one frame behind the loading screen, so the first second is smooth.

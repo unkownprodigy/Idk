@@ -61,7 +61,8 @@ export class Mirror {
   show(...things) { for (const o of things) o.traverse(m => m.layers.enable(MIRROR)); }
   // at: where the bike is. Nothing to see once it is well off the ground.
   draw(scene, eye, at, high) {
-    if (!this.on || !night.value || high > 9) { this.at.y = -999; return; }
+    this.used = this.on && night.value > 0 && high <= 9;
+    if (!this.used) { this.at.y = -999; return; }
     const { renderer, target, camera } = this, w = 300 * Math.min(1.4, eye.aspect) | 0, h = w / eye.aspect | 0;
     if (target.width !== w || target.height !== h) target.setSize(w, h);
     this.at.set(at.x, 0, at.z);
