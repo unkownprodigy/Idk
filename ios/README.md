@@ -15,6 +15,8 @@ GitHub's Macs do the building (`.github/workflows/ios.yml`). You do these steps 
    For a different id, change it first in `ios/WheelieHighway.xcodeproj/project.pbxproj` (it appears twice)
    and `ios/check.sh`. It can never change after the first upload.
 3. **Create the app** at https://appstoreconnect.apple.com: Apps, +, New App, iOS, and pick that id.
+   Under Business, accept any agreement that is waiting and declare your trader status
+   (`store/listing.md` explains it).
 4. **Make a key** in App Store Connect: Users and Access, Integrations, App Store Connect API, Team Keys, +.
    Give it the Admin role, which Apple needs for signing without a Mac. Download the `.p8` file; Apple
    offers it only once.
