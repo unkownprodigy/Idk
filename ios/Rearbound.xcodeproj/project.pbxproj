@@ -7,7 +7,7 @@
 	objects = {
 
 /* Begin PBXFileReference section */
-		A10000000000000000000001 /* WheelieHighway.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WheelieHighway.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000001 /* Rearbound.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Rearbound.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A10000000000000000000003 /* bundle-game.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "bundle-game.sh"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -44,7 +44,7 @@
 		A10000000000000000000007 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				A10000000000000000000001 /* WheelieHighway.app */,
+				A10000000000000000000001 /* Rearbound.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -52,9 +52,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		A10000000000000000000008 /* WheelieHighway */ = {
+		A10000000000000000000008 /* Rearbound */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = A10000000000000000000009 /* Build configuration list for PBXNativeTarget "WheelieHighway" */;
+			buildConfigurationList = A10000000000000000000009 /* Build configuration list for PBXNativeTarget "Rearbound" */;
 			buildPhases = (
 				A10000000000000000000010 /* Sources */,
 				A10000000000000000000005 /* Frameworks */,
@@ -68,9 +68,9 @@
 			fileSystemSynchronizedGroups = (
 				A10000000000000000000004 /* App */,
 			);
-			name = WheelieHighway;
-			productName = WheelieHighway;
-			productReference = A10000000000000000000001 /* WheelieHighway.app */;
+			name = Rearbound;
+			productName = Rearbound;
+			productReference = A10000000000000000000001 /* Rearbound.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -83,7 +83,7 @@
 				LastSwiftUpdateCheck = 2600;
 				LastUpgradeCheck = 2600;
 			};
-			buildConfigurationList = A10000000000000000000014 /* Build configuration list for PBXProject "WheelieHighway" */;
+			buildConfigurationList = A10000000000000000000014 /* Build configuration list for PBXProject "Rearbound" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -97,7 +97,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				A10000000000000000000008 /* WheelieHighway */,
+				A10000000000000000000008 /* Rearbound */,
 			);
 		};
 /* End PBXProject section */
@@ -188,7 +188,7 @@
 				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.unkownprodigy.wheeliehighway;
+				PRODUCT_BUNDLE_IDENTIFIER = com.unkownprodigy.rearbound;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -207,7 +207,7 @@
 				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.unkownprodigy.wheeliehighway;
+				PRODUCT_BUNDLE_IDENTIFIER = com.unkownprodigy.rearbound;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -218,7 +218,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		A10000000000000000000014 /* Build configuration list for PBXProject "WheelieHighway" */ = {
+		A10000000000000000000014 /* Build configuration list for PBXProject "Rearbound" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A10000000000000000000015 /* Debug */,
@@ -227,7 +227,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		A10000000000000000000009 /* Build configuration list for PBXNativeTarget "WheelieHighway" */ = {
+		A10000000000000000000009 /* Build configuration list for PBXNativeTarget "Rearbound" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A10000000000000000000017 /* Debug */,

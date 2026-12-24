@@ -4,6 +4,18 @@ export const TOTAL = 4 * HALF + 2 * Math.PI * RADIUS;
 export const wrap = d => ((d % TOTAL) + TOTAL) % TOTAL;
 // Signed shortest distance from a to b around the loop.
 export const gap = (a, b) => wrap(b - a + TOTAL / 2) - TOTAL / 2;
+const ARC = Math.PI * RADIUS;
+export function place(d) {
+  d = wrap(d);
+  if (d < 2 * HALF) return { x: RADIUS, z: HALF - d, yaw: 0, bend: 0 };
+  d -= 2 * HALF;
+  if (d < ARC) { const a = d / RADIUS; return { x: RADIUS * Math.cos(a), z: -HALF - RADIUS * Math.sin(a), yaw: a, bend: 1 }; }
+  d -= ARC;
+  if (d < 2 * HALF) return { x: -RADIUS, z: -HALF + d, yaw: Math.PI, bend: 0 };
+  d -= 2 * HALF;
+  const a = Math.PI + d / RADIUS;
+  return { x: RADIUS * Math.cos(a), z: HALF - RADIUS * Math.sin(a), yaw: a, bend: 1 };
+}
 
 // A ramp is an arc that starts flush with the road and steepens up to its lip.
 const rad = a => a * Math.PI / 180;
@@ -16,7 +28,7 @@ export const RAMP_HALF = 4; // half width, units: fits between two lanes of traf
 
 // Sets o.h (height), o.k (slope) and o.b (bend, radians per metre) u metres past the ramp's start.
 export function profile(k, u, o) {
-  o.h = o.k = o.b = 0;
+  o.h = o.k = o.b = o.soft = 0;
   if (u <= 0 || u >= k.whole) return o;
   let s = 1;
   if (u > k.length) {
@@ -37,4 +49,18 @@ const plan = ['kicker 14', 'big 0', 'table 14', 'kicker 0', 'mega 14', 'kicker 1
 export const RAMPS = [];
 for (const [start, list] of [[1080, plan], [3260, ['kicker 14', 'kicker 0']], [4240, [...plan.slice(4), ...plan.slice(0, 4)]], [7220, ['kicker 0', 'kicker 14']]]) {
   list.forEach((p, i) => { const [name, x] = p.split(' '); RAMPS.push({ d: start + i * (list.length > 2 ? 275 : 370), x: +x, name, kind: KINDS[name] }); });
+}
+
+// Ramps standing on the loop. Heights here are in metres, like the physics.
+export const rampNear = (d, x, before = 90, after = 90) => RAMPS.find(r => Math.abs(x - r.x) <= RAMP_HALF && gap(r.d, d) > -before && gap(r.d, d) < r.kind.whole * 3 + after);
+export function ground(d, x, o) {
+  for (const r of RAMPS) if (Math.abs(x - r.x) <= RAMP_HALF) { const u = gap(r.d, d) / 3; if (u > 0 && u < r.kind.whole) return profile(r.kind, u, o); }
+  o.h = o.k = o.b = o.soft = 0;
+  return o;
+}
+// The place on the loop nearest to a point in the world.
+export function locate(px, pz) {
+  if (pz < -HALF) { const a = Math.atan2(-HALF - pz, px); return { d: 2 * HALF + a * RADIUS, x: Math.hypot(px, pz + HALF) - RADIUS }; }
+  if (pz > HALF) { const a = Math.atan2(pz - HALF, -px); return { d: 4 * HALF + ARC + a * RADIUS, x: Math.hypot(px, pz - HALF) - RADIUS }; }
+  return px > 0 ? { d: HALF - pz, x: px - RADIUS } : { d: 2 * HALF + ARC + pz + HALF, x: -px - RADIUS };
 }

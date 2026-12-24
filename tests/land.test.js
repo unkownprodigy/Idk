@@ -1,0 +1,70 @@
+// node tests/land.test.js : the open world. Is all of it fit to ride on?
+import assert from 'node:assert/strict';
+import * as land from '../js/land.js';
+import { MAPS } from '../js/config.js';
+import { locate } from '../js/ramps.js';
+import { newRide, stepRide, roam } from '../js/physics.js';
+
+const DT = 1 / 120;
+const { grid } = land.survey();
+let tall = 0, steep = 0;
+for (const h of grid) { assert(h >= 0 && h < 40); tall = Math.max(tall, h); }
+for (let x = -250; x <= 250; x += 10) for (let z = -1750; z <= 1750; z += 10) for (const yaw of [0, 0.8, 1.57, 2.4]) {
+  const o = land.ground(x, z, yaw, {});
+  assert(Number.isFinite(o.h + o.k + o.b), 'the ground is there');
+  if (o.soft) steep = Math.max(steep, Math.abs(o.k));
+}
+console.log(`Highest hill ${(tall / 3).toFixed(0)} m, steepest ${(Math.atan(steep) * 57.3).toFixed(0)} degrees`);
+assert(steep < 0.65, 'no slope is a wall');
+for (let d = 0; d < 6.28; d += 0.1) assert.equal(land.height(300 * Math.cos(d), 1500 * Math.sign(Math.sin(d)) + 300 * Math.sin(d)) < 0.01, true, 'the highway stays level');
+for (const [x, z] of land.TRAIL) assert(!land.bump(x, z, 5), 'nothing stands on the trail');
+for (const [x, z] of land.LIGHTS) assert(!land.bump(x, z, 2) && !land.rampAt(x, z, {}) && locate(x, z).x < 28, 'every light can be reached');
+
+for (let u = 0; u < 880; u += 4) {
+  const { x, z, yaw } = land.START, at = [x - Math.sin(yaw) * u, z - Math.cos(yaw) * u];
+  assert(!land.bump(...at, 4) && !land.rampAt(...at, {}) && locate(...at).x < -40, 'a clear run to learn on');
+}
+
+// A rider in the open: where he is, which way he points, and the bike itself.
+function rider(x, z, yaw, speed) {
+  const s = { ...newRide(), speed }, p = { x, z, yaw, s };
+  s.height += land.height(x, z) / 3;
+  p.go = (input, map) => {
+    stepRide(s, { throttle: 0, brake: 0, steer: 0, weight: 0, ...input }, map, 100, DT, true, (u, o) => land.ground(p.x - Math.sin(p.yaw) * u * 3, p.z - Math.cos(p.yaw) * u * 3, p.yaw, o));
+    p.yaw -= s.air && !s.hill ? 0 : roam(s) * DT;
+    p.x -= Math.sin(p.yaw) * s.speed * DT;
+    p.z -= Math.cos(p.yaw) * s.speed * DT;
+    return s.looped ? 'looped' : s.endo ? 'over the bars' : s.crashed;
+  };
+  return p;
+}
+// Every ramp takes a learner up, into the air and down again in one piece.
+for (const r of land.JUMPS) for (const speed of [45, 60, 75]) {
+  const p = rider(r.x + r.sin * 45, r.z + r.cos * 45, r.yaw, speed);
+  let air = 0, far = '';
+  for (let t = 0; t < 5 && !far; t += DT) { far = p.go({ throttle: 1 }, MAPS[2]); air = Math.max(air, p.s.air); }
+  assert.equal(far, '', `${r.name} at ${r.x.toFixed(0)}, ${r.z.toFixed(0)}: ${far} at ${speed}`);
+  assert(air > 0.25, `${r.name} at ${r.x.toFixed(0)}, ${r.z.toFixed(0)} throws him up: ${air.toFixed(2)} s at ${speed}`);
+}
+// Riders who go wherever they like.
+let seed = 9;
+const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+for (const map of MAPS) for (const wheelie of [false, true]) {
+  let p = rider(land.START.x, land.START.z, land.START.yaw, 0), falls = 0, up = 0, far = 0, want = 0, top = 0;
+  for (let t = 0; t < 60; t += DT) {
+    if (random() < 0.006) want = (random() - 0.5) * 1.6;
+    const e = p.s.rel * 57.3 + p.s.pitchVel * 57.3 * 0.3 - 46;
+    const input = wheelie && !p.s.air ? { throttle: e < 4 ? 1 : 0, weight: e < -4 ? 1 : e > 4 ? -1 : 0, brake: e > 12 ? 1 : 0, steer: want } : { throttle: 1, steer: want };
+    const fell = p.go(input, map), s = p.s, clear = s.height * 3 - land.height(p.x, p.z);
+    assert(Number.isFinite(s.height + s.pitch + s.speed + p.x + p.yaw), 'the sums hold');
+    assert(clear > -1, 'he never sinks into a hill');
+    top = Math.max(top, s.air);
+    far += s.speed * DT;
+    if (!s.front && !s.air) up += DT;
+    if (locate(p.x, p.z).x > 20) p.yaw += 2 * DT; // the barrier turns him back
+    if (fell) { falls++; p = rider(p.x, p.z, p.yaw, 0); }
+  }
+  console.log(`${map.name}, ${wheelie ? 'wheelies' : 'just gas'}: ${(far / 3).toFixed(0)} m, ${(up / 0.6).toFixed(0)}% on one wheel, ${top.toFixed(1)} s in the air, ${falls} falls`);
+  assert(falls <= 4, 'it can be ridden');
+}
+console.log('ok');

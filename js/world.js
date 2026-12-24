@@ -1,8 +1,10 @@
 // Sky, sun, road, barriers, palms, street lights, skyline.
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Mesher, at, box, tube, loft } from './mesher.js';
 import { TOTAL, ROAD, HALF, RADIUS, frame } from './track.js';
 import { RAMPS, RAMP_HALF, profile } from './ramps.js';
+import * as country from './land.js';
 
 // Compass bearing (radians right of the first straight) and height of the sun.
 const BEARING = 1.72, HEIGHT = 0.24;
@@ -68,10 +70,12 @@ function sky(renderer, scene, map) {
   scene.add(dome);
 }
 // Adds code after a stage of a standard material's fragment shader.
-function patch(material, uniforms, head, after) {
+function patch(material, uniforms, head, after, dirt = false) {
+  if (dirt) material.customProgramCacheKey = () => 'dirt';
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = 'varying vec3 vSpot;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot=(modelMatrix*vec4(position,1.)).xyz;');
+    if (dirt) shader.vertexShader = 'attribute float dirt;varying float vDirt;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDirt=dirt;');
     shader.fragmentShader = 'varying vec3 vSpot;\n' + head + '\n' + shader.fragmentShader;
     for (const [stage, code] of Object.entries(after)) shader.fragmentShader = shader.fragmentShader.replace(`#include <${stage}>`, `#include <${stage}>\n${code}`);
   };
@@ -165,20 +169,25 @@ export async function buildWorld(renderer, scene, phone) {
   scene.add(sweep([[-wide / 2, 0], [wide / 2, 0]], 9, road, 1));
 
   // Ground: dry and green grass mixed by large soft patches, bare earth beside the road.
-  const land = new THREE.PlaneGeometry(6400, 8400).rotateX(-Math.PI / 2).translate(0, -0.35, 0);
+  const land = new THREE.PlaneGeometry(6400, 8400, 16, 20).rotateX(-Math.PI / 2).translate(0, -0.35, 0);
   for (const t of [straw, strawN]) t.repeat.set(6400 / 17, 8400 / 17);
-  const grass = new THREE.Mesh(land, patch(new THREE.MeshStandardMaterial({ map: straw, normalMap: strawN, roughness: 1, envMapIntensity: 0.8, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 12 }), { green: { value: green } }, 'uniform sampler2D green;', {
+  // dirt: the hills of the open world, where a trail of bare earth is painted on. The flat ground makes room for them.
+  const cleared = { value: -9999 };
+  const turf = dirt => patch(new THREE.MeshStandardMaterial({ map: straw, normalMap: strawN, roughness: 1, envMapIntensity: 0.8, ...(!dirt && { polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 12 }) }), { green: { value: green }, wide: cleared }, `uniform sampler2D green;${dirt ? 'varying float vDirt;' : 'uniform float wide;'}`, {
     map_fragment: `{
       vec2 p=vSpot.xz;
       float big=texture2D(map,p/410.).r+texture2D(map,p.yx/133.).r-.95;
       vec3 g=texture2D(green,p/13.).rgb*vec3(.5,.74,.42);
       float rx=length(vec2(p.x,max(0.,abs(p.y)-${HALF}.)))-${RADIUS}.;
       float edge=smoothstep(39.,33.5,abs(rx));
+      ${dirt ? '' : 'if(rx<wide)discard;'}
       vec3 c=mix(diffuseColor.rgb*vec3(.6,.62,.42),g,smoothstep(-.3,.02,big));
       c=mix(c,diffuseColor.rgb*vec3(.4,.35,.29),edge);
+      ${dirt ? 'float worn=smoothstep(.25,.75,vDirt+(diffuseColor.g-.35)*.9); c=mix(c,(diffuseColor.rgb*.45+vec3(.13,.1,.07))*vec3(1.,.8,.6)*(.75+.35*vDirt),worn);' : ''}
       diffuseColor.rgb=c*(.8+big*.4);
     }`,
-  }));
+  }, dirt);
+  const grass = new THREE.Mesh(land, turf(false));
   grass.receiveShadow = true;
   scene.add(grass);
 
@@ -202,7 +211,11 @@ export async function buildWorld(renderer, scene, phone) {
     const m = frame(i / n * TOTAL, (random() < 0.5 ? 1 : -1) * (ROAD / 2 + 6 + random() ** 1.7 * 48), -0.4, random(0, 6)), k = random(0.6, 1.5);
     tufts.push(m.multiply(new THREE.Matrix4().makeScale(k, k * random(0.7, 1.3), k)));
   }
-  const tuftGroup = scatter(tuft.geometry('g'), new THREE.MeshStandardMaterial({ map: blades, alphaTest: 0.25, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 1 }), tufts, false, 40);
+  const straws = new THREE.MeshStandardMaterial({ map: blades, alphaTest: 0.25, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 1 });
+  // And the same from behind: three.js would turn the light round on the back of a blade, and make it black.
+  straws.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);'); };
+  const blade = [tuft.geometry('g'), straws];
+  const tuftGroup = scatter(...blade, tufts, false, 40);
   tuftGroup.children.forEach(m => { m.receiveShadow = true; });
   scene.add(tuftGroup);
 
@@ -219,16 +232,18 @@ export async function buildWorld(renderer, scene, phone) {
   const steel = new THREE.MeshStandardMaterial({ color: '#9da0a2', metalness: 0.85, roughness: 0.46, side: THREE.DoubleSide });
   const beam = [[0, 1.5], [0.22, 1.68], [0.22, 1.86], [0, 2.05], [0.22, 2.24], [0.22, 2.42], [0, 2.6]];
   const X = ROAD / 2 + 5;
+  const lamps = [], palms = [], inner = []; // the rail on the inside goes away in the open world
+  const post = [box(0.3, 3, 0.45), new THREE.MeshStandardMaterial({ color: '#6d6468', roughness: 0.8 })];
   for (const s of [1, -1]) {
-    const rail = sweep(beam.map(([x, y]) => [s * (X - x), y]), 12, steel, 20);
+    const rail = sweep(beam.map(([x, y]) => [s * (X - x), y]), 12, steel, 20), posts = [];
     rail.children.forEach(m => { m.castShadow = true; });
-    scene.add(rail);
+    for (let d = 0; d < TOTAL; d += 14) posts.push(frame(d, s * (X + 0.25), 1.1));
+    const stand = scatter(...post, posts, false);
+    scene.add(rail, stand);
+    if (s < 0) inner.push(rail, stand);
   }
-  const posts = [], lamps = [], palms = [];
-  for (let d = 0; d < TOTAL; d += 14) for (const s of [1, -1]) posts.push(frame(d, s * (X + 0.25), 1.1));
-  scene.add(scatter(box(0.3, 3, 0.45), new THREE.MeshStandardMaterial({ color: '#6d6468', roughness: 0.8 }), posts, false));
 
-  buildRamps(scene);
+  scene.add(buildRamps(RAMPS, (r, u, x, y, m) => frame(r.d + u * 3, r.x + x, y, 0, m)));
 
   // Street lights
   for (let d = 60; d < TOTAL; d += 190) lamps.push(frame(d, X + 2.5));
@@ -270,8 +285,9 @@ export async function buildWorld(renderer, scene, phone) {
     g.computeVertexNormals();
     fronds.add('leaf', g, '#fff', at(top.x, top.y, top.z, 0, i * 2.4));
   }
-  scene.add(scatter(trunk.geometry('bark'), new THREE.MeshStandardMaterial({ vertexColors: true, map: bark, normalMap: barkN, roughness: 0.95 }), palms, true));
-  scene.add(scatter(fronds.geometry('leaf'), new THREE.MeshStandardMaterial({ map: leafMap, alphaTest: 0.25, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.8 }), palms, true));
+  const palm = [[trunk.geometry('bark'), new THREE.MeshStandardMaterial({ vertexColors: true, map: bark, normalMap: barkN, roughness: 0.95 })],
+    [fronds.geometry('leaf'), new THREE.MeshStandardMaterial({ map: leafMap, alphaTest: 0.25, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.8 })]];
+  for (const [g, m] of palm) scene.add(scatter(g, m, palms, true));
 
   // Buildings: concrete and glass, with real reflections in the windows
   const towers = [['#a39a8c', '#2b3138', 4, 0.62], ['#6f757a', '#26323b', 8, 0.86], ['#8d6b58', '#2c2c30', 5, 0.5]].map(([wall, pane, cols, fill]) => {
@@ -310,19 +326,125 @@ export async function buildWorld(renderer, scene, phone) {
   towers.forEach((m, i) => { const o = new THREE.Mesh(city.geometry('w' + i), m); scene.add(o); });
   scene.add(new THREE.Mesh(city.geometry('roof'), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })));
 
+  // The open world: built the first time someone rides there.
+  let wild = null, beacon = null;
+  const fields = [];
+  function build() {
+    wild = new THREE.Group();
+    const { grid, dirt } = country.survey(), { CELL, NX, NZ, X0, Z0, DROP } = country, soil = turf(true), ROWS = 48;
+    const h = (i, j) => grid[Math.min(NZ - 1, Math.max(0, j)) * NX + Math.min(NX - 1, Math.max(0, i))];
+    for (let from = 0; from < NZ - 1; from += ROWS) {
+      const rows = Math.min(ROWS, NZ - 1 - from), pos = [], nor = [], uv = [], bare = [], n = new THREE.Vector3();
+      for (let j = from; j <= from + rows; j++) for (let i = 0; i < NX; i++) {
+        const x = X0 + i * CELL, z = Z0 + j * CELL;
+        pos.push(x, h(i, j) - DROP + 0.03, z);
+        n.set(h(i - 1, j) - h(i + 1, j), 2 * CELL, h(i, j - 1) - h(i, j + 1)).normalize();
+        nor.push(n.x, n.y, n.z);
+        uv.push(x / 6400 + 0.5, 0.5 - z / 8400);
+        bare.push(dirt[j * NX + i]);
+      }
+      // The same points joined up twice: every one of them, and every other one for when it is far off.
+      const points = [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['dirt', bare, 1]].map(([k, list, size]) => [k, new THREE.Float32BufferAttribute(list, size)]);
+      const [fine, rough] = [1, 2].map(step => {
+        const g = new THREE.BufferGeometry(), idx = [];
+        for (let j = 0; j < rows; j += step) for (let i = 0; i < NX - 1; i += step) {
+          const x = X0 + (i + step / 2) * CELL, z = Z0 + (from + j + step / 2) * CELL, a = j * NX + i, b = a + step * NX;
+          if (Math.hypot(x, Math.max(0, Math.abs(z) - HALF)) - RADIUS < -39) idx.push(a, b, a + step, a + step, b, b + step);
+        }
+        for (const [k, list] of points) g.setAttribute(k, list);
+        g.setIndex(idx);
+        return g;
+      });
+      if (!fine.index.count) continue;
+      const mesh = new THREE.Mesh(fine, soil);
+      mesh.receiveShadow = true;
+      wild.add(mesh);
+      fields.push({ mesh, fine, rough, z: Z0 + (from + rows / 2) * CELL });
+    }
+    wild.add(buildRamps(country.JUMPS, (r, u, x, y, m) => m.makeRotationY(r.yaw).setPosition(r.x + x * r.cos - u * 3 * r.sin, y - DROP, r.z - x * r.sin - u * 3 * r.cos)));
+    const ordered = list => [...list].sort((a, b) => a.z - b.z); // so each batch covers one area, and can be left out when it is out of sight
+    const stand = (o, y, k) => new THREE.Matrix4().makeRotationY(o.turn).scale(new THREE.Vector3(k, k, k)).setPosition(o.x, country.height(o.x, o.z) + y, o.z);
+    for (const [g, m] of palm) wild.add(scatter(g, m, ordered(country.PALMS).map(o => stand(o, -0.25, o.size)), true, 12));
+    // Boulders: a ball cut by a dozen flat planes, then roughened.
+    const ball = new THREE.IcosahedronGeometry(1, 5);
+    ball.deleteAttribute('normal'); ball.deleteAttribute('uv');
+    const rock = mergeVertices(ball), p = rock.attributes.position, v = new THREE.Vector3();
+    const cuts = Array.from({ length: 15 }, () => [new THREE.Vector3(random(-1, 1), random(-0.5, 1), random(-1, 1)).normalize(), random(0.7, 0.98)]);
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      let far = 1.12;
+      for (const [n, away] of cuts) if (v.dot(n) > 0.2) far = Math.min(far, away / v.dot(n));
+      v.multiplyScalar(far + 0.018 * Math.sin(v.x * 11 + v.y * 5) * Math.sin(v.z * 13 - v.y * 7));
+      p.setXYZ(i, v.x * 1.12, v.y * 0.92 + 0.2, v.z);
+    }
+    rock.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(p.count * 2), 2));
+    rock.computeVertexNormals();
+    // The grain is laid on from three sides, so it never smears round a corner.
+    const grain = patch(new THREE.MeshStandardMaterial({ color: '#d8c9b4', roughness: 0.96, map: asphalt }), {}, '', {
+      map_fragment: `{
+        vec3 n=pow(abs(normalize(cross(dFdx(vSpot),dFdy(vSpot)))),vec3(4.)); n/=n.x+n.y+n.z;
+        vec3 c=texture2D(map,vSpot.zy*.6).rgb*n.x+texture2D(map,vSpot.xz*.6).rgb*n.y+texture2D(map,vSpot.xy*.6).rgb*n.z;
+        diffuseColor.rgb=diffuse*c*(.75+texture2D(map,vSpot.xz*.11+vSpot.y*.07).g);
+      }`,
+    });
+    const stone = scatter(rock, grain, ordered(country.ROCKS).map((o, i) => stand(o, 0, o.size).scale(new THREE.Vector3(1, 0.78 + (i * 7 % 5) * 0.09, 1))), true, 6);
+    wild.add(stone);
+    const more = [];
+    for (let i = 0, tries = 0, n = phone ? 2600 : 7000; i < n && tries < n * 3; tries++) {
+      const x = random(-255, 255), z = random(-1750, 1750);
+      if (Math.hypot(x, Math.max(0, Math.abs(z) - HALF)) - RADIUS > -44 || dirt[Math.round((z - Z0) / CELL) * NX + Math.round((x - X0) / CELL)] > 0.25) continue;
+      const k = random(0.6, 1.6);
+      more.push(new THREE.Matrix4().makeRotationY(random(0, 6)).scale(new THREE.Vector3(k, k * random(0.7, 1.2), k)).setPosition(x, country.height(x, z) - 0.05, z));
+      i++;
+    }
+    more.sort((a, b) => a.elements[14] - b.elements[14]);
+    const clumps = scatter(...blade, more, false, 24);
+    clumps.children.forEach(m => { m.receiveShadow = true; });
+    wild.add(clumps);
+
+    // The light to ride to: a beam to see from afar, and something turning at the foot of it.
+    beacon = new THREE.Group();
+    const glow = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 170, 28, 1, true).translate(0, 85, 0), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: 'varying float up,edge;void main(){up=uv.y;vec3 n=normalize(normalMatrix*normal);vec4 m=modelViewMatrix*vec4(position,1.);edge=abs(dot(n,normalize(m.xyz*vec3(1.,0.,1.))));gl_Position=projectionMatrix*m;}',
+      fragmentShader: 'varying float up,edge;void main(){gl_FragColor=vec4(1.,1.,1.,pow(1.-up,1.6)*(.12+.5*edge*edge));}',
+    }));
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(1.7), new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff', emissiveIntensity: 0.55, roughness: 0.2, metalness: 0.4 }));
+    gem.position.y = 5;
+    beacon.add(glow, gem);
+    beacon.gem = gem;
+    wild.add(beacon);
+    scene.add(wild);
+  }
   return {
+    light,
+    open(on) {
+      if (on && !wild) build();
+      if (wild) wild.visible = on;
+      inner.forEach(g => { g.visible = !on; });
+      cleared.value = on ? -47 : -9999;
+    },
+    beacon(x, y, z, clock) {
+      const eye = light.target.position.z;
+      for (const f of fields) f.mesh.geometry = Math.abs(f.z - eye) < 340 ? f.fine : f.rough;
+      beacon.position.set(x, y, z);
+      beacon.gem.rotation.y = clock * 1.8;
+      beacon.gem.position.y = 5 + Math.sin(clock * 2.4) * 0.5;
+    },
     cheaper() { light.castShadow = false; },
     // Keep the shadow window over the rider, snapped so edges don't shimmer.
     follow(p) {
-      light.target.position.set(Math.round(p.x / 4) * 4, 0, Math.round(p.z / 4) * 4);
+      light.target.position.set(Math.round(p.x / 4) * 4, Math.round(Math.max(0, p.y) / 4) * 4, Math.round(p.z / 4) * 4);
       light.position.copy(light.target.position).addScaledVector(SUN, 220);
     },
   };
 }
 
-// Ramps: painted ply on a steel frame, following the road, with a flag each side to spot from afar.
-function buildRamps(scene) {
-  const ply = canvasTexture(256, 512, (g, w, h) => {
+// Ramps: painted ply on a steel frame, with a flag each side to spot from afar.
+// where(ramp, metres along, units across, height, matrix) puts a part in its place.
+let ply;
+function buildRamps(list, where) {
+  ply ||= canvasTexture(256, 512, (g, w, h) => {
     g.fillStyle = '#a98a5f'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(${random() < 0.55 ? '58,38,20' : '222,196,150'},${random(0.03, 0.12)})`; g.fillRect(random(0, w), random(0, h), random(1, 3), random(20, 120)); }
     g.fillStyle = '#ece7dc';
@@ -334,9 +456,9 @@ function buildRamps(scene) {
   const pos = [], uv = [], idx = [], m = new THREE.Matrix4(), v = new THREE.Vector3(), o = {}, steel = new Mesher();
   const flag = new THREE.PlaneGeometry(1.5, 5, 1, 5).translate(0.85, 0, 0);
   const flagIn = flag.clone().translate(-1.7, 0, 0);
-  for (const r of RAMPS) {
+  for (const r of list) {
     const k = r.kind, n = Math.ceil(k.whole / 0.75), first = pos.length / 3;
-    const spot = (u, x, y) => { frame(r.d + u * 3, r.x + x, y, 0, m); return v.setFromMatrixPosition(m).toArray(); };
+    const spot = (u, x, y) => { where(r, u, x, y, m); return v.setFromMatrixPosition(m).toArray(); };
     const tall = u => profile(k, Math.min(u, k.whole - 1e-6), o).h * 3;
     for (let i = 0; i <= n; i++) {
       const u = i / n * k.whole;
@@ -355,7 +477,7 @@ function buildRamps(scene) {
     }
     for (const x of [-RAMP_HALF, RAMP_HALF]) { // clear of the lanes either side
       bar(spot(0, x, 0), spot(0, x, 8.4), 0.07, '#d8d5cd');
-      steel.add('steel', x < 0 ? flag : flagIn, r.name === 'mega' ? '#f2c521' : '#e8431f', frame(r.d, r.x + x, 5.9));
+      steel.add('steel', x < 0 ? flag : flagIn, r.name === 'mega' ? '#f2c521' : '#e8431f', where(r, 0, x, 5.9, new THREE.Matrix4()));
     }
   }
   const deck = new THREE.BufferGeometry();
@@ -363,10 +485,12 @@ function buildRamps(scene) {
   deck.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   deck.setIndex(idx);
   deck.computeVertexNormals();
+  const group = new THREE.Group();
   for (const mesh of [new THREE.Mesh(deck, new THREE.MeshStandardMaterial({ map: ply, roughness: 0.8, side: THREE.DoubleSide })), new THREE.Mesh(steel.geometry('steel'), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide }))]) {
     mesh.castShadow = mesh.receiveShadow = true;
-    scene.add(mesh);
+    group.add(mesh);
   }
+  return group;
 }
 
 // A soft dark patch that grounds things where they meet the road.

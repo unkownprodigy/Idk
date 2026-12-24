@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct WheelieHighwayApp: App {
+struct RearboundApp: App {
     @Environment(\.scenePhase) private var phase
     @StateObject private var game = Game()
 

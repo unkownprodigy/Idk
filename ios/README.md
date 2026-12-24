@@ -11,8 +11,8 @@ GitHub's Macs do the building (`.github/workflows/ios.yml`). You do these steps 
 
 1. **Join the Apple Developer Program** at https://developer.apple.com/programs/ (99 US dollars a year).
 2. **Reserve the app's id.** At https://developer.apple.com/account/resources/identifiers choose +, App IDs,
-   App, and enter `com.unkownprodigy.wheeliehighway`. Tick no extra capabilities.
-   For a different id, change it first in `ios/WheelieHighway.xcodeproj/project.pbxproj` (it appears twice)
+   App, and enter `com.unkownprodigy.rearbound`. Tick no extra capabilities.
+   For a different id, change it first in `ios/Rearbound.xcodeproj/project.pbxproj` (it appears twice)
    and `ios/check.sh`. It can never change after the first upload.
 3. **Create the app** at https://appstoreconnect.apple.com: Apps, +, New App, iOS, and pick that id.
    Under Business, accept any agreement that is waiting and declare your trader status
@@ -44,7 +44,7 @@ The build number goes up by itself.
 
 ## With a Mac
 
-Open `WheelieHighway.xcodeproj` in Xcode 26 or later, choose your team under Signing, and press Run.
+Open `Rearbound.xcodeproj` in Xcode 26 or later, choose your team under Signing, and press Run.
 
 ## What is where
 

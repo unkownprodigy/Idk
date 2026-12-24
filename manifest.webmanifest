@@ -1,12 +1,12 @@
 {
-  "name": "Wheelie highway",
-  "short_name": "Wheelie",
-  "description": "Hold a wheelie down a sunset highway for as long as you can.",
+  "name": "Rearbound",
+  "short_name": "Rearbound",
+  "description": "Hold the wheelie, land the flips, roam the open world.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
-  "background_color": "#16181c",
-  "theme_color": "#16181c",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

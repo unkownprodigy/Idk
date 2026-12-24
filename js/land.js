@@ -1,0 +1,175 @@
+// The open country inside the loop: hills, a dirt trail with ramps, palms, rocks, and places for the
+// lights to appear. No graphics in here, so tests/ can run it. World units; slopes are per unit.
+import { KINDS, RAMPS, RAMP_HALF, profile, gap, locate, place } from './ramps.js';
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const dome = t => t < 1 ? (1 - t * t) ** 3 : 0;
+export const DROP = 0.35; // the grass lies this much below the road
+const INSIDE = r => 1 - smooth(-78, -42, r); // 1 well inside the loop, 0 beside the road
+
+// x, z, half width across and along, height
+const HILLS = [[0, -40, 98, 150, 30], [-28, -745, 74, 92, 20], [52, -905, 62, 74, 15], [0, -1262, 128, 64, 14], [18, 1105, 92, 78, 17], [-150, 560, 64, 78, 11], [158, 330, 58, 66, 9], [-150, -545, 60, 82, 12], [172, -640, 50, 80, 10], [-165, -1040, 60, 84, 12], [165, -1290, 56, 70, 10], [-160, 1130, 56, 80, 11], [60, 1390, 84, 64, 13], [-70, -1545, 80, 60, 12]];
+const BOWLS = [[0, 620, 62, 54, 13]]; // x, z, radius of the rim, half its width, height
+const WHOOPS = [[-62, 330, 5], [70, -420, 6]].flatMap(([x, z, n]) => Array.from({ length: n }, (_, i) => [x, z - i * 62, 48, 31, 4]));
+
+// The trail: a closed curve up one side and back down the other.
+const POINTS = [[150, 1290], [214, 1010], [118, 780], [204, 520], [112, 250], [208, 10], [122, -250], [212, -500], [108, -780], [196, -1060], [112, -1390], [0, -1650], [-148, -1450], [-210, -1190], [-108, -930], [-204, -660], [-118, -400], [-212, -120], [-112, 150], [-204, 420], [-104, 730], [-212, 960], [-118, 1260], [-36, 1590], [92, 1530]];
+const curve = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+export const TRAIL = POINTS.flatMap((_, i) => {
+  const [a, b, c, d] = [-1, 0, 1, 2].map(k => POINTS[(i + k + POINTS.length) % POINTS.length]);
+  return Array.from({ length: 28 }, (_, j) => [0, 1].map(k => curve(a[k], b[k], c[k], d[k], j / 28)));
+});
+const heading = ([ax, az], [bx, bz]) => Math.atan2(ax - bx, az - bz);
+// Ramps on the trail, [how far along it, kind], and out in the open, [x, z, heading, kind].
+export const JUMPS = [
+  ...[[0.52, 'kicker'], [2.5, 'table'], [4.5, 'big'], [6.55, 'kicker'], [8.52, 'big'], [12.4, 'table'], [14.5, 'kicker'], [16.5, 'big'], [18.5, 'table'], [20.5, 'kicker'], [22.45, 'big']].map(([at, kind]) => {
+    const i = Math.round(at * 28);
+    return { x: TRAIL[i][0], z: TRAIL[i][1], yaw: heading(TRAIL[i], TRAIL[(i + 5) % TRAIL.length]), name: kind, kind: KINDS[kind] };
+  }),
+  ...[[0, 905, 0, 'mega'], [36, 262, 0, 'big'], [-30, -520, 0, 'mega'], [0, -1085, 0, 'big'], [30, -300, Math.PI, 'big'], [0, 340, Math.PI, 'mega'], [-40, 1330, 0, 'table']].map(([x, z, yaw, kind]) => ({ x, z, yaw, name: kind, kind: KINDS[kind] })),
+].map(r => ({ ...r, sin: Math.sin(r.yaw), cos: Math.cos(r.yaw) }));
+// Where a point is in a ramp's own terms: u along it, w to its right.
+const from = (r, x, z, o) => { const dx = x - r.x, dz = z - r.z; o.u = -dx * r.sin - dz * r.cos; o.w = dx * r.cos - dz * r.sin; return o; };
+
+// The hills, worked out once on a grid that the picture and the physics share.
+export const CELL = 5, NX = 107, NZ = 707, X0 = -(NX - 1) / 2 * CELL, Z0 = -(NZ - 1) / 2 * CELL;
+let grid = null, dirt = null;
+const o1 = {};
+export function survey() {
+  if (grid) return { grid, dirt };
+  grid = new Float32Array(NX * NZ); dirt = new Float32Array(NX * NZ);
+  // Bare earth along the trail and up to the ramps.
+  const mark = (x, z, reach) => {
+    const n = Math.ceil(reach / CELL), ci = Math.round((x - X0) / CELL), cj = Math.round((z - Z0) / CELL);
+    for (let j = Math.max(0, cj - n); j <= Math.min(NZ - 1, cj + n); j++) for (let i = Math.max(0, ci - n); i <= Math.min(NX - 1, ci + n); i++) {
+      const d = Math.hypot(X0 + i * CELL - x, Z0 + j * CELL - z), k = j * NX + i;
+      dirt[k] = Math.max(dirt[k], 1 - smooth(reach * 0.45, reach, d));
+    }
+  };
+  for (const [x, z] of TRAIL) mark(x, z, 15);
+  for (const r of JUMPS) for (let u = -50; u < r.kind.whole * 3 + 24; u += 8) mark(r.x - r.sin * u, r.z - r.cos * u, 13);
+  for (let j = 0, k = 0; j < NZ; j++) for (let i = 0; i < NX; i++, k++) {
+    const x = X0 + i * CELL, z = Z0 + j * CELL, inside = INSIDE(locate(x, z).x);
+    if (!inside) continue;
+    let h = 2.6 * (1 + Math.sin(x * 0.031 + 1.3) * Math.sin(z * 0.023) + 0.35 * Math.sin(x * 0.017 - z * 0.041)); // gentle swells everywhere
+    for (const [cx, cz, rx, rz, tall] of HILLS) h += tall * dome(Math.hypot((x - cx) / rx, (z - cz) / rz));
+    for (const [cx, cz, rx, rz, tall] of WHOOPS) h += tall * dome(Math.hypot((x - cx) / rx, (z - cz) / rz));
+    for (const [cx, cz, r, w, tall] of BOWLS) h += tall * dome(Math.abs(Math.hypot(x - cx, z - cz) - r) / w);
+    // Level ground under a ramp and its run-up.
+    let level = 1;
+    for (const r of JUMPS) {
+      from(r, x, z, o1);
+      const long = r.kind.whole * 3, off = Math.hypot(Math.max(0, -44 - o1.u, o1.u - long), Math.max(0, Math.abs(o1.w) - RAMP_HALF - 2));
+      if (off < 42) level = Math.min(level, smooth(4, 42, off));
+    }
+    grid[k] = Math.max(0, h) * inside * level;
+  }
+  return { grid, dirt };
+}
+
+const cubic = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+function hills(x, z) {
+  const gx = (x - X0) / CELL, gz = (z - Z0) / CELL, i = Math.floor(gx), j = Math.floor(gz);
+  if (i < 1 || j < 1 || i > NX - 3 || j > NZ - 3) return 0;
+  const u = gx - i, v = gz - j, row = k => { const a = (j + k) * NX + i; return cubic(grid[a - 1], grid[a], grid[a + 1], grid[a + 2], u); };
+  return Math.max(0, cubic(row(-1), row(0), row(1), row(2), v));
+}
+// Height of the bare land, in units: the road, the small step down from it, then the hills.
+export function height(x, z) {
+  const r = locate(x, z).x;
+  return hills(x, z) - DROP * smooth(32, 38, Math.abs(r));
+}
+// Every ramp, the highway's included, in the same terms.
+const ALL = [...JUMPS, ...RAMPS.map(r => { const p = place(r.d); return { road: r, x: p.x + r.x * Math.cos(p.yaw), z: p.z - r.x * Math.sin(p.yaw), yaw: p.yaw, sin: Math.sin(p.yaw), cos: Math.cos(p.yaw), kind: r.kind }; })];
+const part = (r, x, z, o) => {
+  if (!r.road) return from(r, x, z, o);
+  const at = locate(x, z); // the highway's follow its bends
+  o.u = gap(r.road.d, at.d); o.w = at.x - r.road.x;
+  return o;
+};
+// The ramp under a point, if there is one: sets o.h, o.k, o.b like profile(), and o.yaw, the way it faces.
+const o2 = {};
+export function rampAt(x, z, o) {
+  for (const r of ALL) {
+    if (Math.abs(x - r.x) > 60 || Math.abs(z - r.z) > 60) continue;
+    part(r, x, z, o2);
+    if (Math.abs(o2.w) > RAMP_HALF || o2.u <= 0 || o2.u >= r.kind.whole * 3) continue;
+    profile(r.kind, o2.u / 3, o);
+    o.yaw = r.road ? place(r.road.d + o2.u).yaw : r.yaw;
+    if (!r.road) o.h -= DROP / 3;
+    return r;
+  }
+  return null;
+}
+// Riding from a to b with the wheels `foot` metres up: is that into the side or the back of a ramp?
+// Sets o.x, o.z to the way out.
+const o4 = {}, o5 = {}, BARS = 1.1; // half the width of the handlebars
+export function blocked(ax, az, bx, bz, foot, o) {
+  for (const r of ALL) {
+    if (Math.abs(bx - r.x) > 60 || Math.abs(bz - r.z) > 60) continue;
+    part(r, bx, bz, o4);
+    if (Math.abs(o4.w) > RAMP_HALF + BARS || o4.u <= 0 || o4.u >= r.kind.whole * 3) continue;
+    const high = profile(r.kind, o4.u / 3, o5).h - (r.road ? 0 : DROP / 3), yaw = r.road ? place(r.road.d + o4.u).yaw : r.yaw;
+    if (high < foot + 0.4) continue;
+    if (rampAt(ax, az, o5) === r && o5.h > high - 0.3) return false; // already up on it
+    part(r, ax, az, o5);
+    const side = o5.u > 0 && o5.u < r.kind.whole * 3 ? Math.sign(o5.w) : 0;
+    o.x = side ? side * Math.cos(yaw) : -Math.sin(yaw); o.z = side ? -side * Math.sin(yaw) : -Math.cos(yaw);
+    return true;
+  }
+  return false;
+}
+// A ramp he is about to ride up: o.w, how far right of its middle he is, and o.a, how far right of it he points.
+export function ahead(x, z, yaw, o, reach = 125) {
+  for (const r of ALL) {
+    if (Math.abs(x - r.x) > 180 || Math.abs(z - r.z) > 180) continue;
+    part(r, x, z, o);
+    o.a = Math.atan2(Math.sin(r.yaw - yaw), Math.cos(r.yaw - yaw));
+    if (o.u > -reach && o.u < r.kind.whole * 3 && Math.abs(o.a) < 0.45 && Math.abs(o.w) < 5 + Math.max(0, -o.u) * 0.12) return r;
+  }
+  return null;
+}
+// What a wheel rolling along `yaw` meets, in metres, for stepRide.
+const o3 = {}, E = 1.6;
+export function ground(x, z, yaw, o) {
+  const h = height(x, z), fx = -Math.sin(yaw) * E, fz = -Math.cos(yaw) * E, up = height(x + fx, z + fz), down = height(x - fx, z - fz);
+  o.h = h / 3;
+  o.k = (up - down) / (2 * E);
+  o.b = (up + down - 2 * h) / (E * E) * 3;
+  o.soft = 1;
+  if (rampAt(x, z, o3) && o3.h > o.h) { const c = Math.cos(yaw - o3.yaw); o.h = o3.h; o.k = o3.k * c; o.b = o3.b * c * c; o.soft = 0; }
+  return o;
+}
+
+// Trees and rocks: x, z, how wide they are to run into, and how tall.
+let seed = 77;
+const random = (a = 0, b = 1) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647);
+const clear = (x, z, room) => {
+  if (locate(x, z).x > -46) return false;
+  for (let i = 0; i < TRAIL.length; i += 2) if (Math.hypot(x - TRAIL[i][0], z - TRAIL[i][1]) < room + 9) return false;
+  for (const r of JUMPS) { from(r, x, z, o1); if (Math.abs(o1.w) < room + 6 && o1.u > -90 && o1.u < r.kind.whole * 3 + 260) return false; }
+  for (const [cx, cz, r, w] of BOWLS) if (Math.hypot(x - cx, z - cz) < r + w) return false;
+  return true;
+};
+export const PALMS = [], ROCKS = [];
+for (let tries = 0; PALMS.length < 92 && tries < 4000; tries++) {
+  const x = random(-250, 250), z = random(-1720, 1720);
+  for (let i = 0, n = 1 + random(0, 3.6) | 0; i < n; i++) { // small groves
+    const px = x + (i && random(-22, 22)), pz = z + (i && random(-22, 22));
+    if (clear(px, pz, 9) && PALMS.every(p => Math.hypot(p.x - px, p.z - pz) > 11)) PALMS.push({ x: px, z: pz, r: 0.95, tall: 30, turn: random(0, 6.28), size: random(0.8, 1.25) });
+  }
+}
+for (let tries = 0; ROCKS.length < 34 && tries < 4000; tries++) {
+  const x = random(-250, 250), z = random(-1720, 1720), size = random(1.5, 4.2);
+  if (clear(x, z, 12) && PALMS.every(p => Math.hypot(p.x - x, p.z - z) > 9)) ROCKS.push({ x, z, r: size * 0.92, tall: size * 1.1, turn: random(0, 6.28), size });
+}
+const solid = [...PALMS, ...ROCKS];
+// Whatever solid thing is within `reach` of a point; `high` is how far above the ground it is.
+export const bump = (x, z, reach, high = 0) => solid.find(s => high < s.tall && Math.abs(s.x - x) < s.r + reach && Math.abs(s.z - z) < s.r + reach && Math.hypot(s.x - x, s.z - z) < s.r + reach);
+
+// Where lights may appear: hilltops, the bowl, beside the trail, past ramps and on the road.
+export const LIGHTS = [...HILLS.filter(h => h[4] > 9).map(([x, z]) => [x, z]), ...BOWLS.map(([x, z]) => [x, z]),
+  ...JUMPS.map(r => [r.x - r.sin * (r.kind.whole * 3 + 120), r.z - r.cos * (r.kind.whole * 3 + 120)]).filter(([x, z]) => locate(x, z).x < -40),
+  ...TRAIL.filter((_, i) => i % 56 === 20), ...[350, 1500, 2600, 4400, 5400, 6300, 7300].map(d => { const p = place(d); return [p.x + 7 * Math.cos(p.yaw), p.z - 7 * Math.sin(p.yaw)]; })].filter(([x, z]) => !bump(x, z, 4) && !rampAt(x, z, {}));
+export const START = { x: -200, z: 1050, yaw: 0.04 }; // on the trail, with nothing in the way for 300 metres

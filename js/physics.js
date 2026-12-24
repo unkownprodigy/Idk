@@ -19,11 +19,11 @@ export const newRide = () => ({
   scraping: false, scrape: 0, looped: false, endo: false, landing: 0,
   // In the air: time since either wheel touched, time left, and how far it has turned over and round.
   air: 0, left: 0, flip: 0, turn: 0, turnVel: 0, turned: 0, slope: 0, rel: 0, stick: 0,
-  trick: null, crashed: '',
+  trick: null, crashed: '', hill: false,
 });
 const TAU = Math.PI * 2;
 export const wrapAngle = a => a - TAU * Math.round(a / TAU);
-const FLAT = (u, o) => { o.h = o.k = o.b = 0; };
+const FLAT = (u, o) => { o.h = o.k = o.b = o.soft = 0; };
 
 // Small unevenness in the road surface, metres.
 const surface = x => 0.0035 * Math.sin(x * 1.7) + 0.0025 * Math.sin(x * 4.1 + 1) + 0.0015 * Math.sin(x * 9.7 + 2);
@@ -35,7 +35,7 @@ function wheelLoad(compression, rate, stiffer) {
 }
 
 // Where a wheel meets the ground: depth pressed in along the ground's normal.
-const spot = { h: 0, k: 0, b: 0 };
+const spot = { h: 0, k: 0, b: 0, soft: 0 }; // soft: a hill, not a ramp
 function meet(land, u, y, bump, o) {
   land(u, spot);
   if (spot.k) land(u + P.wheelRadius * spot.k / Math.hypot(1, spot.k), spot); // nearest point is uphill of the hub
@@ -43,6 +43,7 @@ function meet(land, u, y, bump, o) {
   o.t = Math.atan(spot.k);
   o.nx = -Math.sin(o.t); o.ny = Math.cos(o.t);
   o.b = spot.b;
+  o.soft = spot.soft;
   o.deep = P.wheelRadius + bump - (y - spot.h - spot.k * (u - at)) * o.ny;
 }
 // How fast to turn to finish the current rotation at the goal angle before landing.
@@ -70,6 +71,7 @@ function substep(s, input, map, fender, help, dt, land, moved) {
   meet(land, here + fx, s.height + fy, surface(s.dist + P.wheelbase), fore);
   if (back.deep > 0 || s.air < 0.05) s.slope = back.t; else s.slope = 0;
   const rel = s.rel = wrapAngle(s.pitch - s.slope), cr = Math.cos(rel);
+  const over = back.soft && back.deep > 0 ? w - v * back.b : w; // on a hill, how fast it pitches compared with the ground
   // Lever arms to the two contact patches, and how fast each patch moves into the ground.
   const rcx = rx - back.nx * (P.wheelRadius - Math.max(0, back.deep)), rcy = ry - back.ny * (P.wheelRadius - Math.max(0, back.deep));
   const fcx = fx - fore.nx * (P.wheelRadius - Math.max(0, fore.deep)), fcy = fy - fore.ny * (P.wheelRadius - Math.max(0, fore.deep));
@@ -93,13 +95,14 @@ function substep(s, input, map, fender, help, dt, land, moved) {
     const h = P.help;
     // Front down: stay just under the force that lifts it, unless the rider leans back.
     // Front up: ease off as it climbs quickly.
-    const lifts = P.mass * P.gravity * ahead / tall;
+    const lifts = P.mass * Math.max(0, back.soft ? P.gravity * back.ny + v * v * Math.min(0, back.b) : P.gravity) * ahead / tall; // sooner over the top of a hill
     // Near top speed the motor has little left, so leaning back spends a short burst on the lift.
     const burst = s.body > 0.3 ? input.throttle * h.burst * P.mass * P.gravity * Math.max(0, -rx) / tall : 0;
     want = Math.max(want, burst);
     if (s.front) want = Math.min(want, lifts * (0.93 + h.lift * Math.max(0, s.body)));
     else if (s.body < -0.3) want = Math.min(want, lifts * 0.6) * (1 + s.body); // leaning forward rolls off the gas
-    else want = Math.min(want, Math.max(h.limit + map.force * 0.12, burst)) * clamp((h.climb - w) / 0.7, 0, 1) * (s.body > 0.3 ? 1 : h.cruise);
+    else want = Math.min(want, Math.max(h.limit + map.force * 0.12, burst)) * clamp((h.climb - over) / 0.7, 0, 1) * (s.body > 0.3 ? 1 : h.cruise)
+      + (back.soft ? input.throttle * 0.5 * P.mass * P.gravity * clamp(-back.nx, 0, 0.4) : 0); // enough to get up a hill
   }
   const moving = clamp(v * 4, 0, 1);
   const drag = (P.regen * (1 - input.throttle) + input.brake * P.brakeRear) * moving;
@@ -116,6 +119,7 @@ function substep(s, input, map, fender, help, dt, land, moved) {
   const Rx = rearLoad * back.nx + rear * back.ny, Ry = rearLoad * back.ny - rear * back.nx;
   const Fx = frontLoad * fore.nx + front * fore.ny, Fy = frontLoad * fore.ny - front * fore.nx;
   let along = Rx + Fx - (P.drag * v * v + P.rolling * (rearLoad ? moving : 0));
+  if (back.soft && help) along -= 0.55 * Math.min(0, rearLoad * back.nx + frontLoad * fore.nx); // hills cost him less than they should
   let upward = Ry + Fy - P.mass * P.gravity;
   const tip = rcx * Ry - rcy * Rx;
   let torque = tip + fcx * Fy - fcy * Fx;
@@ -138,7 +142,7 @@ function substep(s, input, map, fender, help, dt, land, moved) {
   }
 
   const up = frontLoad === 0, flying = up && rearLoad === 0 && !s.scraping, about = P.inertia + P.mass * tall * tall * 0.8;
-  const ramp = Math.abs(s.slope) > 0.02, h = P.help;
+  const ramp = Math.abs(s.slope) > 0.02 && !back.soft, h = P.help;
   if (up && rearLoad > 0) {
     if (help && ramp) {
       // Carries the wheelie up the ramp: turns with its curve, plus whatever the rider throws in.
@@ -153,11 +157,11 @@ function substep(s, input, map, fender, help, dt, land, moved) {
       let near = help ? clamp((rad(h.range) - Math.abs(rel - BALANCE)) / rad(12), 0, 1) * (1 - h.trick * (input.trick || 0)) : 0;
       // It never stops you setting the front down: off the gas or leaning forward, let it fall.
       const down = Math.max(0, -s.body);
-      if (w < 0) near *= input.throttle * (1 - down * h.release);
+      if (over < 0) near *= input.throttle * (1 - down * h.release);
       else near *= 1 - 0.85 * Math.max(0, s.body) * clamp((BALANCE - rel - rad(5)) / rad(10), 0, 1); // nor from lifting it
       if (help) torque -= about * h.tuck * down;
-      torque -= clamp((h.base + (h.damping - h.base) * near) * about * w, -h.torque, h.torque);
-      if (w < 0) torque -= h.hold * near * rcx * rearLoad; // slows the fall, like a longer bike
+      torque -= clamp((h.base + (h.damping - h.base) * near) * about * over, -h.torque, h.torque);
+      if (over < 0) torque -= h.hold * near * rcx * rearLoad; // slows the fall, like a longer bike
     }
   }
   s.stick = Math.max(0, s.stick - dt);
@@ -177,7 +181,7 @@ function substep(s, input, map, fender, help, dt, land, moved) {
     }
   }
 
-  v = Math.max(ramp && rearLoad > 0 ? input.throttle * 2 : 0, v + along / P.mass * dt); // never stalls halfway up
+  v = Math.max((ramp || back.soft) && rearLoad > 0 ? input.throttle * 2 : 0, v + along / P.mass * dt); // never stalls halfway up
   s.rise += upward / P.mass * dt;
   w += torque / P.inertia * dt;
 
@@ -223,6 +227,7 @@ function substep(s, input, map, fender, help, dt, land, moved) {
     s.airborne = 0;
   }
   s.front = !up;
+  if (rearLoad > 0) s.hill = !!back.soft;
 
   if (cr < 0.35 || flying) for (const [fwd, high] of FRAGILE) {
     const [px, py] = offset(fwd - ahead, high - P.cgAbove);
@@ -254,7 +259,9 @@ export function stepRide(s, input, map, fender, dt, help = true, land = FLAT) {
 
   // Turning round in the air, about the vertical.
   if (flying) {
-    if (Math.abs(input.steer) > 0.3 && s.air > 0.15 && s.air + s.left > 0.8) s.turnVel += (input.steer * P.air.turn - s.turnVel) * Math.min(1, dt * P.air.quick);
+    // Only off a ramp: off a hill he is still steering for where he wants to go.
+    if (Math.abs(input.steer) > 0.3 && !s.hill && s.air > 0.15 && s.air + s.left > 0.8)
+      s.turnVel += (input.steer * P.air.turn - s.turnVel) * Math.min(1, dt * P.air.quick);
     else if (help) s.turnVel += (finish(s.turn, s.turnVel, 0, s.left) - s.turnVel) * Math.min(1, dt * 12);
     s.turn += s.turnVel * dt;
     s.turned += s.turnVel * dt;
@@ -274,3 +281,7 @@ export const turn = (s, heading, dt) => heading + (aim(s) - heading) * (1 - Math
 
 // Wears with speed and with how hard the tail is pressed into the road.
 export const fenderWear = (ride, dt) => F.damagePerSecond * clamp(ride.speed / 50, 0.25, 2) * clamp(ride.scrape / 500, 0.3, 3) * dt;
+
+// In the open world the lean carries it round instead, radians/second to the right. Tighter than a real bike,
+// and off a hill it can still be steered a little in the air.
+export const roam = s => s.air ? s.hill * 1.3 * s.lean : clamp(S.roam * P.gravity * UNITS * Math.tan(s.lean) / Math.max(s.speed, 16), -1.9, 1.9);

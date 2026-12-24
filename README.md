@@ -1,7 +1,8 @@
-# Wheelie highway
+# Rearbound
 
-A 3D browser game: balance an electric dirt bike on its back wheel down a coastal highway at golden hour,
-dodge traffic, earn cash for every second, and try not to snap the rear fender.
+A 3D browser game: balance an electric dirt bike on its back wheel. **Play** is a coastal highway at golden hour
+with traffic, ramps and a fender you can snap. **Open World** is the country inside that highway: hills, a dirt
+trail with more ramps, and a light to ride to, then another. Every second on one wheel pays.
 
 ## Run it
 
@@ -28,6 +29,13 @@ passes and jumping cars count too. Each different move raises the multiplier; re
 last few pays less. The combo is paid 1.3 seconds after both wheels come down, and lost in a crash.
 Goals (pause screen) pay extra.
 
+## Open World
+
+The land lies inside the highway's loop, and the highway and its traffic stay part of it. Here the lean steers the
+bike for real, so it goes wherever you point it. A light stands somewhere ahead; reaching it pays $50, and each one
+after that $10 more, up to $150. The arrow under the speed shows the way. Trees, rocks, ramp sides and the outer
+barrier are solid.
+
 ## On phones
 
 The joystick appears wherever the left thumb lands and follows it. Phones get smaller shadows and a
@@ -51,7 +59,8 @@ The figures in `js/config.js` are estimates, not the manufacturer's data.
 
 - `js/config.js`: power, payouts, prices, colours, balance help
 - `js/ramps.js`: ramp shapes and where they stand round the loop
-- `js/physics.js`: riding model; `js/score.js`: tricks, combos and goals (`npm test` checks both)
+- `js/land.js`: the open world: hills, trail, ramps, trees, rocks and lights
+- `js/physics.js`: riding model; `js/score.js`: tricks, combos and goals (`npm test` checks all of these)
 - `js/rider.js`: how his body moves on the bike, and the shape of each trick
 - `js/bodies.js`: crash physics: rigid-body bike and fender, ragdoll rider (he is one while riding too, holding on by his hands and feet)
 - `tools/make-rider.py`: sculpts the rider (skin, hair, clothes) from the character sheet in
@@ -59,13 +68,14 @@ The figures in `js/config.js` are estimates, not the manufacturer's data.
   `assets/rider.glb`, a standard rigged model
 - `js/bike.js`: the bike, and posing the rider; `js/world.js`: sky, road, scenery
 - `js/traffic.js`: how the other drivers behave (`npm test` checks it); `js/vehicles.js`: what they drive
+- `js/studio.js`: the garage: lights and the mirror floor
 - `js/main.js`: game loop, controls, camera, menus
 
 The sky, asphalt, grass and bark photos in `assets/` are from Poly Haven (public domain, CC0).
-The Saira typeface (`assets/saira*.woff2`) is by Omnibus-Type, SIL Open Font License 1.1. The loading
-pictures (`assets/load*.jpg`) were shot in the game.
+The Saira typeface (`assets/saira*.woff2`) is by Omnibus-Type, SIL Open Font License 1.1. The menu picture
+(`assets/menu.jpg`), the logo (`assets/logo.svg`) and the icons come from the owner's own menu design.
 
-Progress is saved in the player's own browser, so scores can be edited by anyone who
+Progress is saved in the player's own browser (still under the game's first name, `wheelie-highway`, so nobody loses theirs), so scores can be edited by anyone who
 tries. A public leaderboard would need a server.
 
 `roblox/` holds the earlier Roblox Studio version. The browser game does not use it.

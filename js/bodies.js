@@ -2,17 +2,20 @@
 import * as THREE from 'three';
 import { HALF, RADIUS, EDGE, locate, ground, place } from './track.js';
 import { PHYSICS, UNITS } from './config.js';
+import * as land from './land.js';
 
 const G = PHYSICS.gravity * UNITS, STEP = 1 / 240;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+let open = false; // in the open world the ground has hills, and only the outer guardrail
+export const setOpen = on => { open = on; };
 
 // How far a point is past the guardrail, with the direction back to the road in `out`.
 function pastRail(p, out) {
   const cz = Math.max(-HALF, Math.min(HALF, p.z)), dx = p.x, dz = p.z - cz, r = Math.hypot(dx, dz) || 1;
   const off = r - RADIUS, side = Math.sign(off);
   out.set(-dx / r * side, 0, -dz / r * side);
-  return p.y < 3 ? Math.abs(off) - (EDGE + 1.6) : -1;
+  return p.y < 3 && !(open && off < 0) ? Math.abs(off) - (EDGE + 1.6) : -1;
 }
 
 // Depth of a point below the road or a ramp, in units, with the ground's normal in `out`.
@@ -20,6 +23,12 @@ const flat = { h: 0, k: 0, b: 0 };
 let ramps = true; // set false while nothing is near one
 function underGround(p, out) {
   out.set(0, 1, 0);
+  if (open) {
+    const h = land.height(p.x, p.z), deep = h - p.y;
+    if (land.rampAt(p.x, p.z, flat) && flat.h * UNITS > h && flat.h * UNITS - p.y < 2.2) { const c = 1 / Math.hypot(1, flat.k); out.set(Math.sin(flat.yaw) * flat.k * c, c, Math.cos(flat.yaw) * flat.k * c); return (flat.h * UNITS - p.y) * c; }
+    if (deep > -0.6) out.set(h - land.height(p.x + 1, p.z), 1, h - land.height(p.x, p.z + 1)).normalize();
+    return deep * out.y;
+  }
   if (!ramps || p.y > 26) return -p.y;
   const at = locate(p.x, p.z);
   ground(at.d, at.x, flat);

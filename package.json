@@ -1,9 +1,9 @@
 {
-  "name": "wheelie-highway",
+  "name": "rearbound",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "npx serve .",
-    "test": "node tests/physics.test.js && node tests/traffic.test.js"
+    "test": "node tests/physics.test.js && node tests/traffic.test.js && node tests/land.test.js"
   }
 }

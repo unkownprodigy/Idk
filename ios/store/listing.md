@@ -4,27 +4,27 @@ Copy each block into the field with the same name in App Store Connect.
 
 **Name** (30 characters at most)
 
-    Wheelie Highway
+    Rearbound
 
 **Subtitle** (30 at most)
 
-    Balance, swerve, flip, repeat
+    Own the ride. Hold the wheelie
 
 **Category**: Games, then Racing and Sports. **Price**: your choice; free is the usual start.
 
 **Promotional text** (170 at most)
 
-    Lift the front, find the balance point and hold it. Knock your knees, swerve through traffic, send backflips off the ramps and land it all on one wheel.
+    Lift the front, find the balance point and hold it. Swerve through traffic, send backflips off the ramps, or leave the road and roam the open world.
 
 **Keywords** (100 at most)
 
-    dirt bike,motorbike,stunt,bikelife,moto,trick,ramp,backflip,motocross,ebike,combo,supermoto,3d
+    dirt bike,motorbike,stunt,bikelife,moto,trick,ramp,backflip,motocross,ebike,offroad,freeroam,3d
 
 **Description**
 
     One wheel up. How long can you hold it?
 
-    Wheelie Highway is a 3D stunt game about one perfect skill: balancing a dirt bike on its back wheel. Pull the stick back, feed in the gas and find the balance point. Every second you hold it pays, and every trick you add pays more.
+    Rearbound is a 3D stunt game about one perfect skill: balancing a dirt bike on its back wheel. Pull the stick back, feed in the gas and find the balance point. Every second you hold it pays, and every trick you add pays more.
 
     RIDE ON REAL PHYSICS
     Weight, grip, suspension and power are worked out as real forces. Lean too far and you loop it. Get greedy with the brake and the front slams down.
@@ -35,11 +35,14 @@ Copy each block into the field with the same name in App Store Connect.
     HIT THE RAMPS
     Backflips, frontflips, 360s, heel clickers, can-cans and Supermans. Land a flip on the back wheel and it pays double.
 
+    EXPLORE THE OPEN WORLD
+    Leave the highway for hills, dirt trails and big ramps. Go wherever you point the bike and chase the light: every one you reach pays more than the last.
+
     SHARE THE ROAD
     Cars, vans, pickups and big rigs signal, brake and change lanes around you. Pass them close for extra cash. Not too close.
 
     BUILD YOUR BIKE
-    Spend what you earn on more power and new colors, and fix the fender you just scraped away.
+    Spend what you earn in the garage on more power and new colors, and fix the fender you just scraped away.
 
     ALSO
     - First person view and three chase cameras
@@ -82,7 +85,7 @@ Copy each block into the field with the same name in App Store Connect.
 
 ## Notes for App Review
 
-    The game needs no account and works offline. Hold the red Gas button and pull the left stick back to lift the front wheel. Pause, then Settings, then About and privacy shows the privacy statement and licenses.
+    The game needs no account and works offline. Tap Play, hold the Gas button and pull the left stick back to lift the front wheel. Open World is a second place to ride. Settings, then About and privacy, shows the privacy statement and licenses.
 
 If the bike is meant to be recognised as a Stark VARG, attach your written licence from Stark Future
 in the App Review attachments and add this line to the notes:

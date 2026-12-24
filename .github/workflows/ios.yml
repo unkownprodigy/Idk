@@ -33,10 +33,10 @@ jobs:
       - name: Build for the simulator
         run: |
           xcodebuild -version
-          xcodebuild build -project WheelieHighway.xcodeproj -scheme WheelieHighway -configuration Debug \
+          xcodebuild build -project Rearbound.xcodeproj -scheme Rearbound -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
       - name: Play it in the simulator
-        run: ./check.sh build/Build/Products/Debug-iphonesimulator/WheelieHighway.app ${{ matrix.device }}
+        run: ./check.sh build/Build/Products/Debug-iphonesimulator/Rearbound.app ${{ matrix.device }}
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -49,10 +49,10 @@ jobs:
       - uses: actions/checkout@v5
       - name: Build for the App Store
         run: |
-          xcodebuild archive -project WheelieHighway.xcodeproj -scheme WheelieHighway -configuration Release \
+          xcodebuild archive -project Rearbound.xcodeproj -scheme Rearbound -configuration Release \
             -destination 'generic/platform=iOS' -archivePath build/app.xcarchive \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO -quiet
-          app=build/app.xcarchive/Products/Applications/WheelieHighway.app
+          app=build/app.xcarchive/Products/Applications/Rearbound.app
           plutil -p $app/Info.plist
           test -f $app/PrivacyInfo.xcprivacy && test -f $app/www/index.html && test -f $app/Assets.car
           echo "::notice title=App size::$(du -sh $app | cut -f1)"

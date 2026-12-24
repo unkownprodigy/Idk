@@ -41,6 +41,7 @@ export const STEER = {
   across: 27, least: 0.2, most: 0.5, // speed across the road at full stick, and the limits of the angle that takes
   quick: 6.5, // how fast the bike comes round to that angle
   slide: 0.6, // most of the tyre's grip that cornering can use up
+  roam: 1.6, // how much harder it turns in the open world than its lean alone would do
 };
 export const WHEELIE = {
   minAngle: 12, minSpeed: 8, minDuration: 0.6, grace: 0.25,
