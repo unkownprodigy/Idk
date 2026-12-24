@@ -23,6 +23,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const KEY = 'wheelie-highway';
 const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, muted: false, help: true, learned: false, flipped: false, tricked: false, goals: [], view: 0 };
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || {}); } catch {}
+const loading = window.loading; // the loading screen, in index.html
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
 // ---------------------------------------------------------------- scene
@@ -33,7 +34,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.95;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 2600);
-const [world, rider] = await Promise.all([buildWorld(renderer, scene, PHONE), buildRider()]).catch(e => { $('start').textContent = 'Could not load. Check your connection and reload'; throw e; });
+const [world, rider] = await Promise.all([buildWorld(renderer, scene, PHONE), buildRider(e => loading.part('rider.glb', e.loaded / 1000))]).catch(e => { loading.fail(); throw e; });
 const bike = buildBike();
 bike.root.matrixAutoUpdate = false;
 scene.add(bike.root, rider.group);
@@ -49,6 +50,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  if (window.game && paused) aside();
 }
 addEventListener('resize', resize);
 resize();
@@ -266,15 +268,18 @@ function recover() {
 const keys = {}, touch = { throttle: 0, brake: 0, steer: 0, weight: 0, tricks: [0, 0, 0] };
 const TRICK_KEYS = ['KeyJ', 'KeyK', 'KeyL'];
 addEventListener('keydown', e => {
-  if (e.target.closest?.('button') && (e.code === 'Space' || e.code === 'Enter') && mode === 'menu') return;
+  if (e.target.closest?.('button') && (e.code === 'Space' || e.code === 'Enter') && page) return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !paused) e.preventDefault();
   if (e.repeat) return;
   keys[e.code] = true;
   if (e.code === 'KeyC') look((view + 1) % (EYES + 1));
   if (e.code === 'KeyV') look();
   if (e.code === 'KeyM') mute();
-  if (e.code === 'KeyG' || e.code === 'Escape') mode === 'menu' ? 0 : garage(!paused);
-  if (e.code === 'Enter' && mode === 'menu') begin();
+  if (e.code === 'KeyG' || e.code === 'Escape') {
+    if (page && page !== 'title' && page !== 'pause') show(home());
+    else if (mode === 'menu') { if (e.code === 'KeyG') show('garage'); } else pause(!paused);
+  }
+  if (e.code === 'Enter' && page === 'title' && ready) begin();
   hurry();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -283,7 +288,7 @@ addEventListener('blur', release);
 // A call or an app switch pauses the ride instead of crashing it.
 document.addEventListener('visibilitychange', () => {
   release();
-  if (document.hidden && mode !== 'menu' && !paused) garage(true);
+  if (document.hidden && mode !== 'menu' && !paused) pause(true);
   else pauseAudio(document.hidden || paused);
   if (!document.hidden && mode !== 'menu') stayAwake();
 });
@@ -738,16 +743,16 @@ function placeEyes(dt, narrow) {
 let camHeading = 0, camX = x, camUp = 0, crashRise = 5, camLift = 0, cine = 0, close = 0, roll = 0, push = 0, clear = 1;
 const eye = V(0, 0, 0), aim = V(0, 0, 0);
 function placeCamera(dt) {
-  const narrow = clamp(1.25 - camera.aspect, 0, 0.75), inside = view === EYES && mode === 'ride'; // a crash is watched from outside
+  const narrow = clamp(1.25 - camera.aspect, 0, 0.75), inside = view === EYES && mode === 'ride' && !showroom; // a crash is watched from outside
   rider.showHead(!inside);
   if (inside) { camX = x; camHeading = heading * 0.4; roll = cine = close = 0; crashRise = 6; return placeEyes(dt, narrow); }
   seated = false;
   camera.near = 0.3;
-  if (mode === 'menu') {
-    const a = calm ? 2.3 : 2.3 + Math.sin(clock * 0.16) * 0.3, r = 10 + narrow * 7; // from the front, to see his face
+  if (mode === 'menu' || showroom) {
+    const a = calm ? 2.3 : 2.3 + Math.sin(clock * 0.16) * 0.3, r = 10 + narrow * 12.5, up = showroom ? Math.max(0, ride.height - 1) * UNITS : 0; // from the front, to see his face
     frame(d, x, 0, 0, tmp);
-    eye.set(Math.sin(a) * r, 2.1, -2 + Math.cos(a) * r).applyMatrix4(tmp);
-    aim.set(0, narrow ? 6.2 : 2.6, -2).applyMatrix4(tmp);
+    eye.set(Math.sin(a) * r, 2.1 + up, -2 + Math.cos(a) * r).applyMatrix4(tmp);
+    aim.set(0, 2.6 - narrow * 6.4 + (showroom ? Math.max(0, ride.pitch) * 1.3 : 0) + up, -2).applyMatrix4(tmp);
     camera.fov = 48;
   } else {
     camHeading += (heading * 0.4 - camHeading) * Math.min(1, dt * 4);
@@ -791,8 +796,8 @@ function placeCamera(dt) {
   if (shake > 0.01 && !calm) camera.position.add(V(Math.sin(clock * 71), Math.sin(clock * 93), Math.sin(clock * 57)).multiplyScalar(shake * 0.35));
   shake *= Math.exp(-6 * dt);
   camera.lookAt(aim);
-  if (mode !== 'menu') camera.rotateZ(roll);
-  if (mode === 'menu' && !narrow) camera.translateX(-2.9); // leave room for the title
+  if (mode === 'menu' || showroom) { if (!narrow) camera.translateX(-2.9); } // leave room for the panel
+  else camera.rotateZ(roll);
   camera.updateProjectionMatrix();
 }
 
@@ -846,7 +851,7 @@ const write = (id, text) => { if (texts[id] !== text) $(id).textContent = texts[
 let shownAir = null;
 function draw() {
   write('cash', `$${save.cash.toLocaleString('en-US')}`);
-  write('speed', `${mph(ride.speed)} mph`);
+  write('speed', `${mph(ride.speed)}`);
   write('fender', save.fender >= 40 ? '' : save.fender ? `Fender ${save.fender}%` : 'No fender');
   const angle = ride.rel * 180 / Math.PI, flying = mode === 'ride' && ride.air > 0.35, m = multiplier(score);
   $('run').classList.toggle('show', score.active);
@@ -864,30 +869,53 @@ function draw() {
   if (shownAir !== flying) { shownAir = flying; TRICKS.forEach((k, i) => { $(`t${i}`).textContent = k[flying ? 'air' : 'ground'].short; }); }
 }
 
-// ---------------------------------------------------------------- garage
-function drawGarage() {
-  const row = (kind, i, item, owned, current) => `<button id="${kind}-${i}" data-kind="${kind}" data-i="${i}" aria-pressed="${current}" ${!owned && save.cash < item.cost ? 'disabled' : ''}>
-    ${item.hex ? `<i style="background:${item.hex}"></i>` : ''}<b>${item.name}</b><span>${current ? 'Fitted' : owned ? 'Owned' : `$${item.cost.toLocaleString('en-US')}`}</span></button>`;
-  $('goals').innerHTML = current(save.goals).map(i => `<li><b>${GOALS[i].text}</b><span>$${GOALS[i].pay.toLocaleString('en-US')}</span></li>`).join('') || '<li><b>All done. Respect</b></li>';
-  $('record').textContent = `Best wheelie ${save.best.toFixed(1)}s`;
-  $('cam').lastElementChild.textContent = NAMES[view];
-  $('maps').innerHTML = MAPS.map((m, i) => row('map', i, m, save.maps.includes(i), save.map === i)).join('');
-  $('colors').innerHTML = COLORS.map((c, i) => row('color', i, c, save.colors.includes(i), save.color === i)).join('');
-  $('repair').disabled = save.fender >= 100 || save.cash < FENDER.cost;
-  $('repair').lastElementChild.textContent = save.fender >= 100 ? 'Like new' : `$${FENDER.cost}`;
-  $('traffic').lastElementChild.textContent = save.traffic ? 'On' : 'Off';
-  $('traffic').setAttribute('aria-pressed', save.traffic);
-  $('help').lastElementChild.textContent = save.help ? 'On' : 'Off';
-  $('help').setAttribute('aria-pressed', save.help);
-  $('mute').lastElementChild.textContent = save.muted ? 'Off' : 'On';
-  $('mute').setAttribute('aria-pressed', !save.muted);
-  draw();
-  $('money').textContent = `$${save.cash.toLocaleString('en-US')}`;
+// ---------------------------------------------------------------- menus
+// One panel with pages: the title and pause pages, and the garage, settings and how to ride off either.
+let page = 'title', showroom = false, ready = false;
+const dollars = n => `$${n.toLocaleString('en-US')}`, home = () => mode === 'menu' ? 'title' : 'pause';
+function show(name) {
+  page = name;
+  for (const p of document.querySelectorAll('.page')) p.hidden = p.id !== name;
+  document.body.classList.toggle('stopped', !!name && mode !== 'menu');
+  showroom = name === 'garage' && mode === 'ride'; // look the bike over while shopping
+  if (showroom) fleet.draw(0, d, false);
+  if (name) { drawPage(); $(name).scrollTop = 0; $(name).querySelector('.main, button.back')?.focus({ preventScroll: true }); }
+  aside();
 }
-$('garage').addEventListener('click', e => {
+// While a panel is open the frozen ride moves over into the space beside it.
+function aside() {
+  const w = innerWidth, h = innerHeight;
+  if (paused && page && !showroom) w < h ? camera.setViewOffset(w, h, 0, h * 0.24, w, h) : camera.setViewOffset(w, h, w * -0.19, 0, w, h);
+  else camera.clearViewOffset();
+  if (paused) { placeCamera(0); renderer.render(scene, camera); }
+}
+function drawPage() {
+  const left = current(save.goals);
+  $('menucash').textContent = $('money').textContent = dollars(save.cash);
+  $('menubest').textContent = `${save.best.toFixed(1)}s`;
+  $('menugoals').textContent = `${save.goals.length}/${GOALS.length}`;
+  $('goals').innerHTML = left.map(i => `<li>${GOALS[i].text}<span>${dollars(GOALS[i].pay)}</span></li>`).join('') || '<li>All done. Respect</li>';
+  $('stake').textContent = score.cash >= 1 ? `Loses ${dollars(Math.floor(score.cash))}` : '';
+  const price = (item, owned, on) => on ? 'Fitted' : owned ? 'Fit' : save.cash >= item.cost ? `<span class="buy">${dollars(item.cost)}</span>` : dollars(item.cost);
+  const button = (kind, i, item, owned, look, inside) => `<button class="${look}" id="${kind}-${i}" data-kind="${kind}" data-i="${i}" aria-pressed="${save[kind] === i}" ${!owned && save.cash < item.cost ? 'disabled' : ''}>${inside}</button>`;
+  $('maps').innerHTML = MAPS.map((m, i) => { const owned = save.maps.includes(i); return button('map', i, m, owned, 'row hp', `<b>${m.hp}<small>hp</small></b><div><b>${m.name}</b><small>${mph(m.top)} mph</small><i style="--w:${m.hp / 0.8}%"></i></div><span>${price(m, owned, save.map === i)}</span>`); }).join('');
+  $('colors').innerHTML = COLORS.map((c, i) => { const owned = save.colors.includes(i); return button('color', i, c, owned, 'tile', `<i style="background:${c.hex}"></i>${c.name}<span>${price(c, owned, save.color === i)}</span>`); }).join('');
+  $('repair').disabled = save.fender >= 100 || save.cash < FENDER.cost;
+  $('wear').textContent = save.fender >= 100 ? 'Like new' : save.fender ? `${save.fender}% left` : 'Worn away';
+  $('repair').lastElementChild.innerHTML = save.fender >= 100 ? '' : save.cash >= FENDER.cost ? `<span class="buy">Replace, ${dollars(FENDER.cost)}</span>` : `Replace, ${dollars(FENDER.cost)}`;
+  $('mute').setAttribute('aria-checked', !save.muted);
+  $('traffic').setAttribute('aria-checked', save.traffic);
+  $('help').setAttribute('aria-checked', save.help);
+  $('cam').lastElementChild.textContent = NAMES[view];
+  draw();
+}
+$('panel').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.id === 'close') return garage(false);
+  if (b.dataset.go) return show(b.dataset.go === 'back' ? home() : b.dataset.go);
+  if (b.id === 'start') return begin();
+  if (b.id === 'resume') return pause(false);
+  if (b.id === 'quit') return quit();
   if (b.id === 'repair') { save.cash -= FENDER.cost; save.fender = 100; bike.fender.visible = true; chime([392, 523]); }
   else if (b.id === 'mute') mute();
   else if (b.id === 'help') save.help = !save.help;
@@ -900,23 +928,46 @@ $('garage').addEventListener('click', e => {
     else { save.color = i; bike.paint.color.set(item.hex); }
   } else return;
   store();
-  drawGarage();
-  $(b.id)?.focus();
+  const at = $(page).scrollTop;
+  drawPage();
+  $(b.id)?.focus({ preventScroll: true });
+  $(page).scrollTop = at;
 });
-function garage(open) {
-  paused = open;
+function pause(stop) {
+  paused = stop;
   release();
-  $('garage').hidden = !open;
-  pauseAudio(open);
-  if (open) { drawGarage(); $('close').focus(); } else document.activeElement?.blur();
+  pauseAudio(stop);
+  show(stop ? 'pause' : null);
+  if (!stop) document.activeElement?.blur();
+}
+// Back to the title, parked where he was. An unpaid combo is lost.
+function quit() {
+  if (mode === 'crash') recover();
+  score = newScore();
+  swerve = newSwerve();
+  tricks.forEach(k => { k.on = false; });
+  ride = newRide();
+  body = new Body();
+  loosen = 0.1;
+  heading = lean = spin = 0;
+  x = 7;
+  mode = 'menu';
+  if (rampNear(d, 14, 60, 30) || rampNear(d, 0, 60, 30)) d = START;
+  fillTraffic();
+  document.body.classList.remove('riding');
+  $('toast').className = '';
+  paused = false;
+  pauseAudio(false);
+  show('title');
 }
 function mute() {
   save.muted = !save.muted;
   setMuted(save.muted);
   store();
+  if (page === 'settings') drawPage();
 }
 setMuted(save.muted);
-$('shop').onclick = () => garage(true);
+$('shop').onclick = () => pause(true);
 $('eyes').onclick = e => { look(); e.currentTarget.blur(); };
 $('eyes').setAttribute('aria-pressed', view === EYES);
 
@@ -925,13 +976,11 @@ function begin() {
   if (PHONE) { try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch {} stayAwake(); }
   mode = 'ride';
   document.body.classList.add('riding');
+  show(null);
   camX = x;
   document.activeElement?.blur();
   setTimeout(nextGoal, 2500);
 }
-$('start').onclick = begin;
-$('start').disabled = false;
-$('start').textContent = 'Ride';
 
 // ---------------------------------------------------------------- main loop
 let last = performance.now(), spare = 0, slow = 0;
@@ -958,7 +1007,8 @@ function loop(now) {
   requestAnimationFrame(loop);
   const real = (now - last) / 1000;
   last = now;
-  if (paused || document.hidden) return;
+  if (document.hidden) return;
+  if (paused) { if (showroom) { clock += Math.min(real, 0.05); placeCamera(0); renderer.render(scene, camera); } return; }
   pace += (1 - pace) * Math.min(1, real * 1.6);
   tick(Math.min(real, 0.05) * (mode === 'crash' ? pace : 1));
   renderer.render(scene, camera);
@@ -970,6 +1020,16 @@ function loop(now) {
     if (ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.8); resize(); } else world.cheaper();
   }
 }
+// Prepare every material and draw one frame behind the loading screen, so the first second is smooth.
+loading.part('build', 500);
+tick(1 / 60);
+await Promise.race([renderer.compileAsync(scene, camera).catch(() => {}), new Promise(done => setTimeout(done, 8000))]);
+renderer.render(scene, camera);
+show('title');
+ready = true;
+$('start').disabled = false;
+loading.done();
+last = performance.now();
 requestAnimationFrame(loop);
 
 // Used by tests/browser.js

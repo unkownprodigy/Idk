@@ -56,10 +56,10 @@ export const COMBO = {
 };
 // force: peak thrust at the tyre in newtons. power: watts. top: geared top speed.
 export const MAPS = [
-  { name: '24 hp, learner', force: 1850, power: 18000, top: 74, cost: 0 },
-  { name: '39 hp, trail', force: 2200, power: 29000, top: 90, cost: 1200 },
-  { name: '63 hp, race', force: 2650, power: 47000, top: 106, cost: 6000 },
-  { name: '80 hp, alpha', force: 3150, power: 60000, top: 124, cost: 20000 },
+  { name: 'Learner', hp: 24, force: 1850, power: 18000, top: 74, cost: 0 },
+  { name: 'Trail', hp: 39, force: 2200, power: 29000, top: 90, cost: 1200 },
+  { name: 'Race', hp: 63, force: 2650, power: 47000, top: 106, cost: 6000 },
+  { name: 'Alpha', hp: 80, force: 3150, power: 60000, top: 124, cost: 20000 },
 ];
 export const COLORS = [
   { name: 'White', hex: '#eceae6', cost: 0 },

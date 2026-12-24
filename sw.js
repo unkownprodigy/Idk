@@ -1,8 +1,8 @@
 // Newest version when online, last seen version when offline.
-const CACHE = 'wheelie-12';
+const CACHE = 'wheelie-13';
 const FILES = ['./', 'manifest.webmanifest', 'icons/icon-192.png', ...['main', 'config', 'physics', 'track', 'ramps', 'mesher', 'bike', 'world', 'audio', 'bodies', 'rider', 'score', 'traffic', 'vehicles'].map(f => `js/${f}.js`),
   ...['sky', 'asphalt', 'asphalt-n', 'grass', 'grass-n', 'green', 'bark', 'bark-n'].map(f => `assets/${f}.jpg`),
-  'assets/rider.glb', ...['build/three.module.min.js', 'examples/jsm/loaders/GLTFLoader.js', 'examples/jsm/utils/BufferGeometryUtils.js'].map(f => `https://cdn.jsdelivr.net/npm/three@0.170.0/${f}`)];
+  'assets/rider.glb', 'assets/load.jpg', 'assets/load-tall.jpg', 'assets/saira.woff2', 'assets/saira-italic.woff2', ...['build/three.module.min.js', 'examples/jsm/loaders/GLTFLoader.js', 'examples/jsm/utils/BufferGeometryUtils.js'].map(f => `https://cdn.jsdelivr.net/npm/three@0.170.0/${f}`)];
 self.addEventListener('install', e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(cache => Promise.allSettled(FILES.map(f => cache.add(f)))));

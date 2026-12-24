@@ -239,10 +239,10 @@ export function buildBike() {
 }
 
 // The rider: a skinned model made by tools/make-rider.py, posed joint by joint.
-export async function buildRider() {
+export async function buildRider(progress) {
   // Plain image loading: some hosts block the blob fetches the default loader uses.
   const loader = new GLTFLoader().register(parser => { parser.textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; });
-  const { scene } = await loader.loadAsync(new URL('../assets/rider.glb', import.meta.url).href);
+  const { scene } = await loader.loadAsync(new URL('../assets/rider.glb', import.meta.url).href, progress);
   const group = new THREE.Group(), bones = {}, meshes = [];
   scene.updateMatrixWorld(true);
   scene.traverse(o => { if (o.isBone) bones[o.name] = o; else if (o.isSkinnedMesh) meshes.push(o); });
