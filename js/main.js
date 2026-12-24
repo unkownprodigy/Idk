@@ -50,7 +50,9 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  if (window.game && paused) aside();
+  if (!window.game) return;
+  aside();
+  if (!paused) renderer.render(scene, camera); // resizing wipes the picture, so draw it again at once
 }
 addEventListener('resize', resize);
 resize();
