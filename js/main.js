@@ -700,6 +700,7 @@ function step() {
   if (ride.trick) {
     const { cash, name } = judge(ride.trick), { clean, flips, spins } = ride.trick;
     if (flips) { count('flips', Math.abs(flips)); save.flipped = true; store(); }
+    if (spins) { count('spins', spins); store(); }
     if (cash > 5) {
       if (clean) ride.speed = Math.max(ride.speed, Math.min(motor().top * TUNE.top * 0.85, ride.speed + WHEELIE.boost * (1 + Math.abs(flips))));
       if (name) move(name, cash, clean ? ' to wheelie' : ''); else if (score.active) { score.cash += cash; score.down = 0; }
@@ -1051,30 +1052,6 @@ let sweet = 0, zone = '';
 $('danger').style.left = `${along(FENDER.scrapeAngle)}%`;
 const texts = {};
 const write = (id, text) => { if (texts[id] !== text) $(id).textContent = texts[id] = text; }; // touching the page costs time
-// Open world: a light to ride to, then another. Each one pays a little more than the last.
-let light = null, found = 0;
-function nextLight() {
-  const far = ([lx, lz]) => Math.hypot(lx - here.x, lz - here.z), near = land.LIGHTS.filter(l => far(l) > 170 && far(l) < 640 && l !== light);
-  const onward = near.filter(([lx, lz]) => Math.abs(wrapAngle(Math.atan2(here.x - lx, here.z - lz) - here.yaw)) < 1), from = onward.length ? onward : near;
-  light = from[Math.random() * from.length | 0];
-}
-function seek() {
-  if (!free) return;
-  const [lx, lz] = light, y = land.height(lx, lz), dx = lx - here.x, dz = lz - here.z, far = Math.hypot(dx, dz);
-  world.beacon(lx, y, lz, clock);
-  if (mode === 'ride' && far < 10 && ride.height * UNITS - y < 170) { // anywhere up the beam
-    const pay = Math.min(150, 50 + found++ * 10);
-    save.cash += pay;
-    count('lights');
-    store();
-    toast(`Light found  +$${pay}`, 'good');
-    chime([523, 659, 784, 1047]);
-    buzz(30);
-    nextLight();
-  }
-  write('away', `${(Math.round(far / UNITS * 3.281 / 10) * 10).toLocaleString('en-US')} ft`);
-  $('arrow').style.transform = `rotate(${(-wrapAngle(Math.atan2(-dx, -dz) - (view === EYES ? here.yaw : camYaw)) * 180 / Math.PI).toFixed(0)}deg)`;
-}
 let shownAir = null;
 function draw() {
   write('cash', `$${save.cash.toLocaleString('en-US')}`);
@@ -1134,8 +1111,8 @@ function drawPage() {
   const n = save.stats;
   $('menucash').textContent = $('money').textContent = $('money2').textContent = dollars(save.cash);
   $('numbers').innerHTML = [['Best wheelie', `${save.best.toFixed(1)}s`], ['Best payout', dollars(n.paid || 0)], ['Best combo', `x${n.mult || 1}`], ['Cash', dollars(save.cash)],
-    ['Ridden', `${((n.far || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['On one wheel', `${((n.up || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['Top speed', `${mph(n.fast || 0)} mph`], ['Longest air', `${(n.air || 0).toFixed(1)}s`], ['Highest jump', `${n.high || 0} ft`], ['Flips landed', n.flips || 0], ['Lights found', n.lights || 0], ['Crashes', n.crashes || 0]].map(([k, v]) => `<li><b>${v}</b>${k}</li>`).join('');
-  $('prices').innerHTML = [['Wheelie', `$${COMBO.cashPerSecond} a second`], ['Holding a trick', `+$${COMBO.trickPerSecond} a second`], ['Swerve', `from $${COMBO.swerve + 2}`], ['Close pass', `$${COMBO.close}`], ['Inches away', `$${COMBO.inches}`], ['Over a car', `$${COMBO.jumpCar}`], ['360 spin', `$${COMBO.spin}`], ['Backflip', `$${COMBO.backflip}`], ['Frontflip', `$${COMBO.frontflip}`], ['Landing on one wheel', 'pays double'], ['Lights in Open World', '$50 to $150']].map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('');
+    ['Ridden', `${((n.far || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['On one wheel', `${((n.up || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['Top speed', `${mph(n.fast || 0)} mph`], ['Longest air', `${(n.air || 0).toFixed(1)}s`], ['Highest jump', `${n.high || 0} ft`], ['Flips landed', n.flips || 0], ['360s landed', n.spins || 0], ['Crashes', n.crashes || 0]].map(([k, v]) => `<li><b>${v}</b>${k}</li>`).join('');
+  $('prices').innerHTML = [['Wheelie', `$${COMBO.cashPerSecond} a second`], ['Holding a trick', `+$${COMBO.trickPerSecond} a second`], ['Swerve', `from $${COMBO.swerve + 2}`], ['Close pass', `$${COMBO.close}`], ['Inches away', `$${COMBO.inches}`], ['Over a car', `$${COMBO.jumpCar}`], ['360 spin', `$${COMBO.spin}`], ['Backflip', `$${COMBO.backflip}`], ['Frontflip', `$${COMBO.frontflip}`], ['Landing on one wheel', 'pays double']].map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('');
   $('stake').textContent = score.cash >= 1 ? `Loses ${dollars(Math.floor(score.cash))}` : '';
   const price = (item, owned, on) => on ? 'Fitted' : owned ? 'Fit' : save.cash >= item.cost ? `<span class="buy">${dollars(item.cost)}</span>` : dollars(item.cost);
   const button = (kind, i, item, owned, look, inside) => `<button class="${look}" id="${kind}-${i}" data-kind="${kind}" data-i="${i}" aria-pressed="${save[kind] === i}" ${!owned && save.cash < item.cost ? 'disabled' : ''}>${inside}</button>`;
@@ -1248,9 +1225,8 @@ function travel(open) {
   free = open;
   world.open(open);
   setOpen(open);
-  document.body.classList.toggle('free', open);
   d = open ? 0 : START;
-  if (open) { land.survey(); if (!light) { Object.assign(here, land.START); nextLight(); } Object.assign(safe, here); }
+  if (open) { land.survey(); Object.assign(safe, here); }
   settle();
   fillTraffic();
 }
@@ -1324,7 +1300,6 @@ function tick(dt) {
   follow(dt);
   updateAudio(ride.speed, input.throttle, ride.scraping && mode === 'ride', mode === 'ride', Math.max(ride.slip, ride.skid, ride.slide * 1.6), (ride.rearSpin || 0) * UNITS, input.palm, BIKES[save.bike].whine);
   draw();
-  seek();
   teach();
 }
 function loop(now) {
@@ -1390,7 +1365,7 @@ setTimeout(function next() {
 }, 1500);
 
 // Used by tests/browser.js
-window.game = { get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, light, found, safe, bike }; }, land, input, tick, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
+window.game = { get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, tick, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === top && 'serviceWorker' in navigator && location.protocol === 'https:') {

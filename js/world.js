@@ -223,8 +223,8 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   const land = new THREE.PlaneGeometry(6400, 8400, 16, 20).rotateX(-Math.PI / 2).translate(0, -0.35, 0);
   for (const t of [straw, strawN]) t.repeat.set(6400 / 17, 8400 / 17);
   // dirt: the hills of the open world, where a trail of bare earth is painted on. The flat ground makes room for them.
-  const cleared = { value: -9999 }, gleam = { value: new THREE.Vector3(0, -9999, 0) };
-  const turf = dirt => patch(new THREE.MeshStandardMaterial({ map: straw, normalMap: strawN, roughness: 1, envMapIntensity: 0.8, ...(!dirt && { polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 12 }) }), { green: { value: green }, wide: cleared, night, gleam }, `${LAMPLIGHT}uniform sampler2D green;uniform vec3 gleam;${dirt ? 'varying float vDirt;' : 'uniform float wide;'}`, {
+  const cleared = { value: -9999 };
+  const turf = dirt => patch(new THREE.MeshStandardMaterial({ map: straw, normalMap: strawN, roughness: 1, envMapIntensity: 0.8, ...(!dirt && { polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 12 }) }), { green: { value: green }, wide: cleared, night }, `${LAMPLIGHT}uniform sampler2D green;${dirt ? 'varying float vDirt;' : 'uniform float wide;'}`, {
     map_fragment: `{
       vec2 p=vSpot.xz;
       float big=texture2D(map,p/410.).r+texture2D(map,p.yx/133.).r-.95;
@@ -240,7 +240,6 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       diffuseColor.rgb=mix(c,vec3(dot(c,vec3(.3,.59,.11)))*mix(.44,1.5,worn),night*.93); // at night the trail is the paler part
     }`,
     emissivemap_fragment: `totalEmissiveRadiance+=diffuseColor.rgb*vec3(.94,.97,1.)*3.*lamplight(vSpot,1.);
-      ${dirt ? 'vec3 off=vSpot-gleam; totalEmissiveRadiance+=night*diffuseColor.rgb*7./(1.+dot(off,off)*.012);' : ''} // the light he is riding to
       #if NUM_DIR_LIGHTS>0
       { // silver where the light comes over it
         float side=1.-abs(dot(nonPerturbedNormal,normalize(vViewPosition))), over=max(0.,-dot(normalize(vViewPosition),directionalLights[0].direction));
@@ -404,7 +403,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   scene.add(new THREE.Mesh(city.geometry('roof'), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })));
 
   // The open world: built the first time someone rides there.
-  let wild = null, beacon = null;
+  let wild = null;
   const fields = [];
   function build() {
     wild = new THREE.Group();
@@ -478,20 +477,6 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     const clumps = scatter(...blade, more, false, 24);
     clumps.children.forEach(m => { m.receiveShadow = true; });
     wild.add(clumps);
-
-    // The light to ride to: a beam to see from afar, and something turning at the foot of it.
-    beacon = new THREE.Group();
-    const glow = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 170, 28, 1, true).translate(0, 85, 0), new THREE.ShaderMaterial({
-      uniforms: { night }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      vertexShader: 'varying float up,edge;void main(){up=uv.y;vec3 n=normalize(normalMatrix*normal);vec4 m=modelViewMatrix*vec4(position,1.);edge=abs(dot(n,normalize(m.xyz*vec3(1.,0.,1.))));gl_Position=projectionMatrix*m;}',
-      fragmentShader: 'varying float up,edge;uniform float night;void main(){gl_FragColor=vec4(mix(vec3(1.,.36,.05),vec3(1.),night),pow(1.-up,1.6)*(.03+.62*edge*edge)*(1.15-.15*night));}',
-    }));
-    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(1.7), new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff', emissiveIntensity: 0.55, roughness: 0.2, metalness: 0.4 }));
-    gem.position.y = 5;
-    beacon.add(glow, gem);
-    beacon.gem = gem;
-    tint();
-    wild.add(beacon);
     scene.add(wild);
   }
   const prepare = () => { if (!wild) { build(); wild.visible = false; } return wild; };
@@ -501,7 +486,6 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     inner.forEach(g => { g.visible = !on; });
     cleared.value = on ? -47 : -9999;
   };
-  const tint = () => { if (beacon) for (const k of ['color', 'emissive']) beacon.gem.material[k].set(night.value ? '#fff' : '#ff8a2b'); };
   let bearing = 0;
   return {
     light, open, prepare,
@@ -516,7 +500,6 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       bulb.color.set(on ? '#ffffff' : '#ffe2b0').multiplyScalar(on ? 3 : 1);
       towers.forEach(m => { m.emissiveIntensity = on ? 0.5 : 0; });
       glows.done();
-      tint();
     },
     // Draws everything in the open world once, wherever it is, so the graphics chip has it all ready.
     rehearse(draw) {
@@ -528,14 +511,6 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       all.forEach(o => { o.frustumCulled = true; });
       open(was);
     },
-    beacon(x, y, z, clock) {
-      const eye = light.target.position.z;
-      for (const f of fields) f.mesh.geometry = Math.abs(f.z - eye) < 340 ? f.fine : f.rough;
-      beacon.position.set(x, y, z);
-      gleam.value.set(x, y, z);
-      beacon.gem.rotation.y = clock * 1.8;
-      beacon.gem.position.y = 5 + Math.sin(clock * 2.4) * 0.5;
-    },
     cheaper() { light.castShadow = false; },
     // Keep the shadow window over the rider, snapped so edges don't shimmer. By day the sun stays where it is.
     // At night the light is always ahead: down the road he is on (yaw), and in the open it drifts round after him (dt).
@@ -544,6 +519,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       bearing = !night.value ? BEARING : dt === undefined ? 0.1 - yaw : bearing + Math.sign(off) * Math.min(Math.abs(off), 0.3 * much * dt);
       const h = night.value ? MOON : HEIGHT, to = night.value ? bearing - side : BEARING;
       air.turn(to);
+      for (const f of fields) f.mesh.geometry = Math.abs(f.z - p.z) < 340 ? f.fine : f.rough;
       light.target.position.set(Math.round(p.x / 4) * 4, Math.round(Math.max(0, p.y) / 4) * 4, Math.round(p.z / 4) * 4);
       light.position.set(Math.sin(to) * Math.cos(h), Math.sin(h), -Math.cos(to) * Math.cos(h)).multiplyScalar(220).add(light.target.position);
     },

@@ -3,7 +3,7 @@
 A 3D browser game: balance an electric dirt bike on its back wheel. There are two to ride, picked in the garage: a Stark VARG,
 big and strong, and a Surron, half the weight and quicker to lift. **Play** is a coastal highway with traffic,
 boost ramps and a fender you can snap. **Open World** is the country inside that highway: hills, a dirt trail with
-more ramps, and a light to ride to, then another. Every second on one wheel pays. The menus
+more ramps, and nowhere you have to be. Every second on one wheel pays. The menus
 are black and silver, the ride is in full colour on a sunny afternoon, and Settings has a switch for night.
 
 ## Run it
@@ -79,7 +79,7 @@ manufacturer's data.
 
 - `js/config.js`: the bikes, power, suspension, tyres, steering, the ramps' boost, payouts, prices, colours, how much riding help does
 - `js/ramps.js`: ramp shapes and where they stand round the loop
-- `js/land.js`: the open world: hills, trail, ramps, trees, rocks and lights
+- `js/land.js`: the open world: hills, trail, ramps, trees and rocks
 - `js/physics.js`: riding model; `js/score.js`: tricks and combos (`npm test` checks all of these)
 - `js/rider.js`: how his body moves on the bike, and the shape of each trick
 - `js/bodies.js`: crash physics: rigid-body bike and fender, ragdoll rider (he is one while riding too, holding on by his hands and feet)

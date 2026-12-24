@@ -133,7 +133,6 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
 #dash{display:flex;align-items:baseline;gap:6px;margin-top:9px;text-shadow:0 1px 8px #000c;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
 #speed{font-size:46px;font-weight:800;font-style:italic;line-height:.85;letter-spacing:-.01em}
 #fender{font-size:17px;margin-top:6px;text-shadow:0 1px 6px #000c}
-#find{display:none;align-items:center;gap:8px;width:max-content;margin-top:10px;padding:5px 14px 5px 8px;border:1.5px solid #ffffffa6;border-radius:99px;background:#050606b8;font-size:17px;font-weight:700}.free #find{display:flex}#find svg{width:22px;height:22px}
 #shop,#eyes{position:fixed;z-index:1;right:calc(14px + var(--r));top:calc(14px + var(--t));width:50px;height:50px;border-radius:50%;border:1.5px solid #ffffffa6;background:#050606b8;place-items:center;display:grid}
 #eyes{right:calc(74px + var(--r))}#eyes[aria-pressed=true]{background:#fff;color:#000}
 #top{position:fixed;left:50%;top:calc(17px + var(--t));translate:-50% 0;width:min(320px,54vw);display:grid;justify-items:center;gap:9px;text-align:center;pointer-events:none;text-shadow:0 2px 10px #000d}
@@ -175,7 +174,7 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
 #t3{right:calc(152px + var(--r));bottom:calc(14px + var(--b))}
 @media(max-width:374px){#t0,#t1{bottom:calc(136px + var(--b))}#t2,#t3{bottom:calc(210px + var(--b))}#t1,#t3{right:calc(86px + var(--r))}#t2{right:calc(12px + var(--r))}}
 
-@media(max-width:480px){#top{top:calc(112px + var(--t));width:min(300px,76vw)}#find{position:absolute;left:calc(100% + 12px);top:53px;margin:0}#toast{bottom:calc(296px + var(--b))}#trick{bottom:calc(240px + var(--b))}}
+@media(max-width:480px){#top{top:calc(112px + var(--t));width:min(300px,76vw)}#toast{bottom:calc(296px + var(--b))}#trick{bottom:calc(240px + var(--b))}}
 @media (max-aspect-ratio:5/6),(max-aspect-ratio:1/1) and (max-width:600px){ /* js/main.js has the same rule */
   /* --high: where the logo ends. --low: where the buttons begin, from the bottom. The bike is sized and centred to fit between them */
   body{--m:min(1.46vw,.78*var(--h),9.2px);--high:calc(var(--t) + clamp(52px,8.6*var(--h),110px) + min(82vw,60*var(--h))*.176 + 2.2*var(--m));--low:calc(var(--b) + clamp(12px,2*var(--h),30px) + max(2.4*var(--m),10.5px) + clamp(12px,2*var(--h),28px) + max(54.1*var(--m),min(41*var(--h),60*var(--m))));--a:min(58*var(--h),(100*var(--h) - var(--low) - var(--high))/.575)}
@@ -205,7 +204,7 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
   .row.hp{grid-template-columns:104px minmax(0,1fr) 98px}.row.hp>b{font-size:45px}.row.hp>b small{font-size:20px}.row.hp i{height:6px}
   .tiles{gap:9px}.tile{font-size:19px;padding:14px 4px 12px;border-radius:18px}.tile i{width:48px;height:48px}.tile span{font-size:17px}.tile .buy{font-size:16px}
   .how{font-size:21px}.how li>*{padding-block:12px}#panel p{font-size:20px}.tally{gap:10px}.tally li{font-size:18px;padding:16px 20px}.tally b{font-size:36px}
-  #cash{font-size:32px;padding:9px 24px}#dash{font-size:21px;margin-top:12px}#speed{font-size:66px}#fender{font-size:22px}#find{font-size:24px;padding:7px 20px 7px 12px}#find svg{width:30px;height:30px}
+  #cash{font-size:32px;padding:9px 24px}#dash{font-size:21px;margin-top:12px}#speed{font-size:66px}#fender{font-size:22px}
   #shop,#eyes{width:64px;height:64px}#shop svg,#eyes svg{width:30px;height:30px}#eyes{right:calc(90px + var(--r))}
   #top{width:min(460px,46vw)}#bar{height:21px;border-radius:12px}#danger{border-radius:0 12px 12px 0}#times{font-size:56px}#earn{font-size:58px}#time{font-size:26px}#move{font-size:28px}
   .stick{width:164px;height:164px}#knob{width:76px;height:76px}
@@ -310,7 +309,7 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
 <section class="page" id="bye" hidden><h1><img src="assets/logo.svg" width="854" height="150" alt="Rearbound"></h1><p>Your progress is saved. You can close the game now.</p><button class="b lit" id="again2"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Ride again</span><svg aria-hidden="true"><use href="#i-next"/></svg></button></section>
 </div>
 
-<div class="hud" id="wallet"><div id="cash"></div><div id="dash"><span id="speed"></span>mph</div><div id="fender"></div><div id="find"><svg id="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7.5 18.5L12 16.5 4.5 20.5z"/></svg><span id="away"></span></div></div>
+<div class="hud" id="wallet"><div id="cash"></div><div id="dash"><span id="speed"></span>mph</div><div id="fender"></div></div>
 <button class="hud" id="eyes" aria-label="First person view"><svg aria-hidden="true"><use href="#i-eye"/></svg></button>
 <button class="hud" id="shop" aria-label="Pause"><svg aria-hidden="true"><use href="#i-pause"/></svg></button>
 <div class="hud" id="top">
@@ -328,7 +327,7 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
 // The loading screen. Counts real kilobytes as files arrive, then the work of building the scene.
 {const $=id=>document.getElementById(id),root=$('load'),touch=matchMedia('(pointer: coarse)').matches;
 document.body.classList.toggle('touch',touch);
-const size={'three.module':692,'GLTFLoader':110,'BufferGeometryUtils':32,'main.js':81,'studio.js':8,'night.js':8,'land.js':12,'menu.jpg':135,'vehicles.js':36,'world.js':39,'bike.js':18,'surron.js':19,'parts.js':7,'physics.js':32,'rider.glb':4312,'sky.jpg':144,'asphalt.jpg':286,'asphalt-n':240,'bark.jpg':84,'bark-n':26,'grass.jpg':377,'grass-n':100,'green.jpg':82,build:500,warm:700},
+const size={'three.module':692,'GLTFLoader':110,'BufferGeometryUtils':32,'main.js':80,'studio.js':8,'night.js':8,'land.js':11,'menu.jpg':135,'vehicles.js':36,'world.js':38,'bike.js':18,'surron.js':19,'parts.js':7,'physics.js':32,'rider.glb':4312,'sky.jpg':144,'asphalt.jpg':286,'asphalt-n':240,'bark.jpg':84,'bark-n':26,'grass.jpg':377,'grass-n':100,'green.jpg':82,build:500,warm:700},
 got={},total=Object.values(size).reduce((a,b)=>a+b),born=performance.now();
 let shown=0,ended=false,over=false,waiting=false;
 const tips=[touch?'Pull the stick back to lift the front, then work the gas to stay in the white zone':'Hold Space to lift the front, then work the gas to stay in the white zone','Hit the ramps. Every one gives you a boost and throws you high',`In a wheelie, hold ${touch?'Hand drag':'H'} to hang off the side and touch the road`,'Different tricks in a row raise the multiplier. Repeats pay less','Land a flip on the back wheel and it pays double','Set both wheels down to bank the cash. Crash and you lose it','Pass cars close for extra cash, and watch for their turn signals','Swerve one way, then the other, without dropping the front'];

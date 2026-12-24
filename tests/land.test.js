@@ -19,7 +19,6 @@ console.log(`Highest hill ${(tall / 3).toFixed(0)} m, steepest ${(Math.atan(stee
 assert(steep < 0.65, 'no slope is a wall');
 for (let d = 0; d < 6.28; d += 0.1) assert.equal(land.height(300 * Math.cos(d), 1500 * Math.sign(Math.sin(d)) + 300 * Math.sin(d)) < 0.01, true, 'the highway stays level');
 for (const [x, z] of land.TRAIL) assert(!land.bump(x, z, 5), 'nothing stands on the trail');
-for (const [x, z] of land.LIGHTS) assert(!land.bump(x, z, 2) && !land.rampAt(x, z, {}) && locate(x, z).x < 28, 'every light can be reached');
 
 for (let u = 0; u < 880; u += 4) {
   const { x, z, yaw } = land.START, at = [x - Math.sin(yaw) * u, z - Math.cos(yaw) * u];

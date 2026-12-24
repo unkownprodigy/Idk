@@ -1,5 +1,5 @@
-// The open country inside the loop: hills, a dirt trail with ramps, palms, rocks, and places for the
-// lights to appear. No graphics in here, so tests/ can run it. World units; slopes are per unit.
+// The open country inside the loop: hills, a dirt trail with ramps, palms and rocks.
+// No graphics in here, so tests/ can run it. World units; slopes are per unit.
 import { KINDS, RAMPS, RAMP_HALF, EDGE, profile, gap, locate, place } from './ramps.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -175,8 +175,3 @@ for (let tries = 0; ROCKS.length < 34 && tries < 4000; tries++) {
 const solid = [...PALMS, ...ROCKS];
 // Whatever solid thing is within `reach` of a point; `high` is how far above the ground it is.
 export const bump = (x, z, reach, high = 0) => solid.find(s => high < s.tall && Math.abs(s.x - x) < s.r + reach && Math.abs(s.z - z) < s.r + reach && Math.hypot(s.x - x, s.z - z) < s.r + reach);
-
-// Where lights may appear: hilltops, the bowl, beside the trail, past ramps and on the road.
-export const LIGHTS = [...HILLS.filter(h => h[4] > 9).map(([x, z]) => [x, z]), ...BOWLS.map(([x, z]) => [x, z]),
-  ...JUMPS.map(r => [r.x - r.sin * (r.kind.whole * 3 + 120), r.z - r.cos * (r.kind.whole * 3 + 120)]).filter(([x, z]) => locate(x, z).x < -40),
-  ...TRAIL.filter((_, i) => i % 56 === 20), ...[350, 1500, 2600, 4400, 5400, 6300, 7300].map(d => { const p = place(d); return [p.x + 7 * Math.cos(p.yaw), p.z - 7 * Math.sin(p.yaw)]; })].filter(([x, z]) => !bump(x, z, 4) && !rampAt(x, z, {}));
