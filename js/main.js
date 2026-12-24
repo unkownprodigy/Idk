@@ -1198,7 +1198,8 @@ function loop(now) {
   paint();
   // Drop resolution, then shadows, if the device can't keep up. A steady 30 fps
   // (low power mode) is left alone.
-  slow = real > 1 / 27 && real < 0.5 ? slow + 1 : Math.max(0, slow - 0.5);
+  // One very long frame is a hiccup, but several in a row are not.
+  slow = real > 1 / 27 ? slow + (real < 0.5 ? 1 : 8) : Math.max(0, slow - 0.5);
   if (slow > 45) {
     slow = 0;
     if (ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.8); resize(); } else world.cheaper();
@@ -1215,6 +1216,24 @@ $('start').disabled = false;
 loading.done();
 last = performance.now();
 requestAnimationFrame(loop);
+
+// The picture on the main menu stands still, so the garage and the open world are made ready behind it, a bit at a time.
+// That way neither stutters the first time he goes there.
+const ahead = [
+  () => { studio.open(clock); studio.draw(clock, tall, 0, true); studio.close(); },
+  () => land.survey(),
+  () => renderer.compile(world.prepare(), camera, scene),
+  () => {
+    const whole = renderer.getViewport(new THREE.Vector4());
+    renderer.setViewport(0, 0, 48, 48);
+    world.rehearse(() => renderer.render(scene, camera));
+    renderer.setViewport(whole);
+  },
+];
+setTimeout(function next() {
+  if (mode === 'menu' && page === 'title' && !document.hidden && !lost) try { ahead.shift()(); } catch {} // it all happens again, for real, when he goes there
+  if (ahead.length) setTimeout(next, 500);
+}, 1500);
 
 // Used by tests/browser.js
 window.game = { get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, light, found, safe }; }, land, input, tick, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };

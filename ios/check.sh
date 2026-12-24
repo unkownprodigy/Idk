@@ -24,18 +24,22 @@ sideways="$start"' webkit.messageHandlers.game.postMessage({ sideways: true }); 
 say() { echo "$(date +%T) $*"; }
 limit() { perl -e 'alarm shift; exec @ARGV or exit 1' "$@"; } # macOS has no timeout command
 
+# The simulator's borrowed graphics chip can drop out at any moment. The game must then start itself again,
+# so what counts is what came after its last start: the thing waited for, and no error.
+settled() { tr -d '\r' < "$1" | awk -v want="GAME $2" '/^GAME READY/ { ok = bad = 0 } /^GAME ERROR/ { bad = 1 } index($0, want) == 1 { ok = 1 } END { exit !(ok && !bad) }'; }
+dropped='get(Shader|Program)(InfoLog|Parameter|PrecisionFormat)' # how three.js trips over a chip that has gone; any other error is a fault
+
 play() { # shot name, what to wait for, most seconds, script
   say "playing $1"
   limit 30 xcrun simctl terminate "$device" $id >/dev/null 2>&1
   SIMCTL_CHILD_GAME_SCRIPT="$4" xcrun simctl launch --console-pty "$device" $id > "shots/$1.log" 2>&1 < /dev/null &
-  for ((s = 0; s < $3; s += 2)); do grep -q "GAME $2" "shots/$1.log" && break; sleep 2; done
+  for ((s = 0; s < $3; s += 2)); do settled "shots/$1.log" "$2" && break; sleep 2; done
   sleep 3; limit 60 xcrun simctl io "$device" screenshot "shots/$1.png" >/dev/null 2>&1 || say "no screenshot"
   tr -d '\r' < "shots/$1.log" | grep '^GAME' | cut -c1-600 > lines
   while read -r line; do echo "::notice title=$1 after ${s}s::$line"; done < lines
   [ -s lines ] || head -c 1500 "shots/$1.log"
-  # The simulator's borrowed graphics chip can drop out while loading; the game must recover by itself.
-  if sed -n '/GAME READY/,$p' lines | grep -q 'GAME ERROR'; then echo "::error title=$1::page error"; bad=1; fi
-  if ! grep -q "GAME $2" lines; then echo "::error title=$1::never got to $2"; bad=1; fi
+  if grep '^GAME ERROR' lines | grep -qvE "$dropped"; then echo "::error title=$1::page error"; bad=1; fi
+  if ! settled lines "$2"; then echo "::error title=$1::never got to $2"; bad=1; fi
 }
 kind='iPhone.*Pro Max'; name=phone
 [ "${2:-iPhone}" = iPad ] && { kind='iPad Pro 13'; name=pad; }

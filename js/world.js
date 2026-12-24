@@ -416,13 +416,24 @@ export async function buildWorld(renderer, scene, phone) {
     wild.add(beacon);
     scene.add(wild);
   }
+  const prepare = () => { if (!wild) { build(); wild.visible = false; } return wild; };
+  const open = on => {
+    if (on) prepare();
+    if (wild) wild.visible = on;
+    inner.forEach(g => { g.visible = !on; });
+    cleared.value = on ? -47 : -9999;
+  };
   return {
-    light,
-    open(on) {
-      if (on && !wild) build();
-      if (wild) wild.visible = on;
-      inner.forEach(g => { g.visible = !on; });
-      cleared.value = on ? -47 : -9999;
+    light, open, prepare,
+    // Draws everything in the open world once, wherever it is, so the graphics chip has it all ready.
+    rehearse(draw) {
+      const was = prepare().visible, all = [];
+      wild.traverse(o => { if (o.isMesh && o.frustumCulled) all.push(o); });
+      open(true);
+      all.forEach(o => { o.frustumCulled = false; });
+      draw();
+      all.forEach(o => { o.frustumCulled = true; });
+      open(was);
     },
     beacon(x, y, z, clock) {
       const eye = light.target.position.z;
