@@ -310,6 +310,7 @@ export async function buildRider(progress) {
     return j;
   }
   // Through his own eyes, his head would be in the way.
-  const showHead = on => bones.head.scale.setScalar(on ? 1 : 1e-4);
+  const above = meshes.filter(m => /^(skin|hair)$/.test(m.material.name) || m.name === 'studs');
+  const showHead = on => { for (const m of above) m.visible = on; };
   return { group, pose, draw, showHead };
 }

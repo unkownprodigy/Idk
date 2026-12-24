@@ -330,8 +330,8 @@ def weights(p, kind):
     W = np.zeros((len(p), len(BONES)))
     if kind in WORLD: W[:, INDEX[kind]] = 1; return W
     x, y, z = p.T
-    if kind == 'head':
-        t = smooth(-.55, -.28, y - J['head'][1]); W[:, INDEX['head']] = t; W[:, 0] = 1 - t; return W
+    if kind == 'face':  # the neck stays in his collar, and everything from the jaw up turns with the head
+        h = y - J['head'][1]; t = np.maximum(smooth(-.46, -.16, h), smooth(-.14, -.21, z) * smooth(-.40, -.33, h)); W[:, INDEX['head']] = t; W[:, 0] = 1 - t; return W
     if kind == 'foot':
         for k, m in (('R', x > 0), ('L', x <= 0)): W[m, INDEX['foot' + k]] = 1
         return W
@@ -373,7 +373,7 @@ def make_head():
     ao = shade(head, v, n, .02) * .3 + .7
     img = bake(head, c0, skin_color, 1536, 1024, .62)
     soft = cv2.GaussianBlur(img.astype('f4'), (0, 0), 2.2); img = np.clip(img + (img - soft) * .7, 0, 255).astype('u1')
-    return [('head', 'skin', split_seam((v, t, n, np.repeat(ao[:, None], 3, 1), ball_uv(v, c0), weights(v, 'head')), 1))], {'skin': img}
+    return [('head', 'skin', split_seam((v, t, n, np.repeat(ao[:, None], 3, 1), ball_uv(v, c0), weights(v, 'face')), 1))], {'skin': img}
 def make_hair():  # thick, springy twists melted into one soft mass, longest on top, falling a little over the forehead
     rng = np.random.default_rng(7); pts, rad = [], []; count = 640
     for i in range(count):
