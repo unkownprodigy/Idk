@@ -39,7 +39,7 @@ The figures in `js/config.js` are estimates, not the manufacturer's data.
 - `js/physics.js`: riding model and scoring (`npm test` checks it)
 - `js/bodies.js`: crash physics: rigid-body bike and fender, ragdoll rider (he is one while riding too, holding on by his hands and feet)
 - `tools/make-rider.py`: sculpts the rider (skin, hair, clothes) from the character sheet in
-  `tools/rider-ref.png` and writes
+  `tools/rider-ref.png` and `tools/rider-body.png` and writes
   `assets/rider.glb`, a standard rigged model
 - `js/bike.js`: the bike, and posing the rider; `js/world.js`: sky, road, scenery, cars
 - `js/main.js`: game loop, controls, camera, garage

@@ -7,6 +7,7 @@ from multiprocessing import Pool
 import cv2
 import fast_simplification
 import numpy as np
+from scipy.spatial import cKDTree
 from scipy.interpolate import RBFInterpolator
 from skimage import measure
 
@@ -16,6 +17,10 @@ lin = lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
 srgb = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1 / 2.4) - .055)
 # The character sheet: face from the front and side, jeans from the front and back.
 REF = lin(cv2.imread(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rider-ref.png'))[..., ::-1] / 255.)
+# The clothes, front and back: hoodie 440 rows from sheet row 200, jeans 600 rows from row 575, each 400 wide.
+CLOTH = lin(cv2.imread(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rider-body.png'))[..., ::-1] / 255.)
+PX = 226.   # sheet pixels per unit; the floor is row 1212, the body's middle is column 256 in front and 1021 behind
+def on_sheet(p, back): return np.where(back, 200 + p[:, 0] * PX, 200 - p[:, 0] * PX), 1212 - p[:, 1] * PX
 def look(img, x, y):  # samples a picture at pixel positions
     n = len(x); pad = -n % 1024; m = [np.pad(np.asarray(a, 'f4'), (0, pad)).reshape(-1, 1024) for a in (x, y)]
     return cv2.remap(img.astype('f4'), m[0], m[1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE).reshape(-1, 3)[:n].clip(0)
@@ -50,6 +55,23 @@ def basis(name):
     m[:3, 3] = J[dict((b[0], b[1]) for b in BONES)[name]]
     return m
 WORLD = {b[0]: basis(b[0]) for b in BONES}
+# The clothes are modelled standing as on the sheet, so each bone also has its place in that pose.
+PJ = dict(J)
+for s, k in ((1, 'R'), (-1, 'L')):
+    m = A(s, 1, 1)
+    PJ['shoulder' + k], PJ['elbow' + k], PJ['hand' + k] = A(.47, 4.09, .02) * m, A(.606, 3.34, .07) * m, A(.664, 2.62, -.10) * m
+    PJ['hip' + k], PJ['knee' + k], PJ['ankle' + k] = A(.25, 2.85, 0) * m, A(.335, 1.55, .05) * m, A(.40, .3, .13) * m
+BIND = {}
+for name, at, _ in BONES:
+    b, k = WORLD[name].copy(), name[-1]; b[:3, 3] = PJ[at]
+    nxt = {'upperArm': 'elbow', 'foreArm': 'hand', 'thigh': 'knee', 'shin': 'ankle'}.get(name[:-1])
+    if nxt or name.startswith('hand'):
+        a, c = (PJ[at], PJ[nxt + k]) if nxt else (PJ['elbow' + k], PJ['hand' + k]); d = a - c; y = d / np.linalg.norm(d)
+        z = np.cross(b[:3, 0], y); z /= np.linalg.norm(z); b[:3, 0], b[:3, 1], b[:3, 2] = np.cross(y, z), y, z
+        if nxt: b[:3, 1] *= np.linalg.norm(d) / np.linalg.norm(J[at] - J[nxt + k])   # sheet limbs differ a little in length
+    BIND[name] = b
+def carry(v, n, name):  # moves a part sculpted on the straight skeleton onto the sheet's pose
+    m = BIND[name] @ np.linalg.inv(WORLD[name]); return v @ m[:3, :3].T + m[:3, 3], n @ m[:3, :3].T
 
 # ------------------------------------------------------------ distance functions on (N, 3) points
 def smin(a, b, k): h = np.clip(.5 + .5 * (b - a) / k, 0, 1); return b + (a - b) * h - k * h * (1 - h)
@@ -116,7 +138,8 @@ def face_front():
     dx = np.abs(x - 106.4); brow = (y > 92 + .5 * np.maximum(0, dx - 28)) & (y < 107) & (dx < 40)
     dark = ((img.sum(2) < .05) & (y < 107) & ~brow) | (y < 76) | ((dx > 41) & (y < 109))
     hole = cv2.dilate(dark.astype('u1'), np.ones((5, 5))) * ~brow
-    return lin(cv2.inpaint((srgb(img) * 255).clip(0, 255).astype('u1'), hole, 5, cv2.INPAINT_TELEA) / 255.)
+    out = lin(cv2.inpaint((srgb(img) * 255).clip(0, 255).astype('u1'), hole, 5, cv2.INPAINT_TELEA) / 255.); m = cv2.GaussianBlur(hole.astype('f4'), (0, 0), 4)[..., None]
+    return out * (1 - m) + cv2.GaussianBlur(out.astype('f4'), (0, 0), 9) * m   # and softened, so no edge shows
 SIDE = [((10.6, -1.9), (29.5, 143)), ((8.7, 2.4), (39, 109)), ((7.9, .4), (54, 121)), ((8.0, -4.85), (45, 166)), ((8.6, -7.6), (43, 190)), ((.2, -5.6), (112, 172)), ((-1.7, -1.0), (117, 133)), ((-2.4, 1.5), (122, 113)),
         ((-1.3, -3.7), (112, 150)), ((-4, -.3), (134, 124)), ((3, -11.5), (78, 208)), ((-6.5, -8.5), (139, 174)), ((3.2, 2.8), (90, 104)), ((9.4, -3.6), (33, 157)), ((9.7, -5.5), (35, 171))]
 def skin_color(p, n):
@@ -155,106 +178,67 @@ def hand_color(p, n, k):
     return c * (1 - palm[:, None] * .6) + A(.30, .150, .098) * palm[:, None] * .6
 
 # ------------------------------------------------------------ hoodie
-YS = [2.52, 2.62, 2.78, 3.1, 3.5, 3.9, 4.12, 4.28, 4.42, 4.6]
-WS = [.485, .49, .535, .52, .51, .535, .56, .48, .32, .24]
-DS = [.375, .38, .42, .395, .37, .37, .36, .32, .275, .235]
+def relief(img, wide):  # the folds in a photo as heights
+    g = np.log(img.mean(2) + .0015).astype('f4'); return cv2.GaussianBlur(g, (0, 0), 2.2) - cv2.GaussianBlur(g, (0, 0), wide)
+FOLDS = {'top': (relief(CLOTH[:440, :400], 16), relief(CLOTH[:440, 400:800], 16), 200), 'legs': (relief(CLOTH[:, 800:1200], 13), relief(CLOTH[:, 1200:1600], 13), 575)}
+def folds(p, kind, middle, amount):
+    f, b, row = FOLDS[kind]; out = np.zeros(len(p)); w = smooth(-.03, .03, p[:, 2] - middle)
+    for img, back, k in ((f, False, 1 - w), (b, True, w)):
+        x, y = on_sheet(p, back); n = len(p); pad = -n % 1024; m = [np.pad(a.astype('f4'), (0, pad)).reshape(-1, 1024) for a in (x, y - row)]
+        out += k * cv2.remap(img, m[0], m[1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE).reshape(-1)[:n]
+    return amount * np.tanh(out * 1.6)
+# The torso's outline: height, half width, front, back
+TORSO = A((2.60, .425, -.325, .275), (2.72, .435, -.335, .285), (2.90, .445, -.345, .30), (3.0, .475, -.375, .34), (3.3, .465, -.335, .35), (3.59, .45, -.32, .31), (3.89, .455, -.285, .29), (4.04, .47, -.26, .285), (4.155, .46, -.25, .275), (4.26, .385, -.235, .255), (4.345, .30, -.222, .23), (4.6, .26, -.20, .2))
+def loft(x, z, half, front, back, power=2.35):
+    c = (front + back) / 2; d_ = (back - front) / 2; q = np.sqrt(x * x + (z - c) ** 2) + 1e-9
+    k = (np.abs(x / half) ** power + np.abs((z - c) / d_) ** power) ** (1 / power) + 1e-9; return (k - 1) * q / k
 def core(p):
-    x, y, z = p.T; w, d_ = np.interp(y, YS, WS), np.interp(y, YS, DS); r = np.sqrt((x / w) ** 2 + (z / d_) ** 2) + 1e-9
-    return (r - 1) * np.sqrt(x * x + z * z) / r
+    x, y, z = p.T; return loft(x, z, *[np.interp(y, TORSO[:, 0], TORSO[:, i]) for i in (1, 2, 3)])
+SLEEVE = [((.42, 4.05, .02), .185), ((.545, 3.89, .05), .163), ((.59, 3.59, .065), .165), ((.608, 3.32, .065), .168), ((.634, 3.02, .02), .150), ((.655, 2.80, -.045), .138)]
 def tee(p):  # the white shirt inside, showing at the neck and under the hem
-    x, y, z = p.T; d = core(p) + .035
-    neck = smax(smax(d, 3.72 - y, .02), y - 4.35 + .17 * smooth(-.05, -.32, z), .03); neck = smax(neck, z + .02, .02)
-    neck = smax(neck, -stick(p, (0, 4.1, -.06), (0, 5.2, -.06), .185), .02)
-    neck -= .010 * np.exp(-((y - (4.31 - .17 * smooth(-.05, -.32, z)) + .045) / .03) ** 2)
-    hem = smax(smax(core(p) - .016 - .010 * noise(p, 9, 21), 2.475 - y, .02), y - 2.57, .02)
-    return np.minimum(neck, hem)
+    x, y, z = p.T; d = core(p); line = 4.345 - .04 * smooth(.05, -.2, z) + .35 * x * x
+    neck = smax(smax(d + .045, 3.8 - y, .02), y - line, .03); neck = smax(neck, z - .02, .02)
+    neck = smax(neck, -stick(p, (0, 4.1, .0), (0, 5.2, -.03), .168), .02); neck -= .009 * np.exp(-((y - line + .045) / .03) ** 2)
+    return np.minimum(neck, smax(smax(d + .006 + .05 * smooth(2.700, 2.735, y) - .005 * noise(p, 9, 21), 2.655 - y, .012), y - 2.80, .02))
 def hoodie(p, detail=True):
-    x, y, z = p.T; ax = np.abs(x)
-    w, d_ = np.interp(y, YS, WS), np.interp(y, YS, DS)
-    r = np.sqrt((x / w) ** 2 + (z / d_) ** 2) + 1e-9
-    d = (r - 1) * np.sqrt(x * x + z * z) / r
-    d = smax(smax(d, 2.53 - y, .03), y - 4.46, .05)
-    q = np.stack([ax, y, z], 1); s, e, h = J['shoulderR'], J['elbowR'], J['handR']
-    end = e + (h - e) * .76
-    arm = path(q, [s - A(.1, 0, 0), s + ARM * .3, e, e + (h - e) * .6, end], [.25, .25, .205, .20, .175], .08)
-    d = smin(d, arm, .16)
-    a = np.arctan2(z, x)
+    x, y, z = p.T; ax = np.abs(x); q = np.stack([ax, y, z], 1)
+    d = smax(smax(core(p), 2.715 - y, .02), y - 4.42, .04)
     if detail:
-        t1, r1 = along(q, s, e); t2, r2 = along(q, e, h)
-        on1 = smooth(.45, .3, r1) * smooth(.0, .3, t1); body = smooth(.36, .62, r1) * smooth(4.3, 4.0, y)
-        sleeve = q @ ARM
-        near = np.exp(-((t2 - .02) / .2) ** 2) * (r2 < .4); low = smooth(.42, .7, t2) * smooth(.8, .74, t2) * (r2 < .4)
-        d -= .034 * fold(p, (ARM[0], ARM[1], .25), 17, 1) * near + .036 * fold(p, (ARM[0], ARM[1], .1), 24, 2) * low
-        d -= .020 * fold(p, (.5, -.8, .3), 9, 3) * on1
-        sag = np.exp(-((y - 2.86) / .17) ** 2)
-        d -= body * (.032 * fold(p, (.12, 1, .1), 12, 4) * sag + .020 * fold(q, (.75, .62, .2), 8, 5) * smooth(2.8, 3.2, y))
-        d -= .012 * noise(p, 7, 6) * body
-        # raised seams and the front pocket
-        front = z < 0
-        pocket = np.maximum(ax - (.40 - .17 * smooth(2.98, 3.30, y)), np.maximum(2.80 - y, y - 3.30))
-        d -= .012 * smooth(.012, -.012, pocket) * front - .010 * np.exp(-((pocket + .035) / .007) ** 2) * front
-    # ribbed hem and cuffs
-    hem = smooth(2.735, 2.70, y) * (ax < .75); d += hem * .012 + (hem * .005 * np.sin(a * 40) if detail else 0)
-    cuff = arm_cuff(q)
-    around = np.arctan2(z, (q - e) @ np.cross(ARM, A(0, 0, 1)))
-    d += cuff * .036 + (cuff * .005 * np.sin(around * 18) if detail else 0)
-    # hood lying on the shoulders
-    ring = []
-    for i in range(12):
-        t = (.17 + .83 * i / 11) * np.pi; back = (1 - np.cos(t)) / 2     # from beside the throat round to behind
-        ring.append((A(.05 + .28 * np.sin(t) ** .8, 4.25 + .16 * back + .08 * np.sin(t), -.27 + .55 * back), .05 + .075 * back))
-    lapel = [(A(.03, 3.93, -np.interp(3.93, YS, DS) + .012), .028), (A(.10, 4.09, -np.interp(4.09, YS, DS) + .008), .038)]
-    ring = lapel + ring
-    hood = path(q, [c for c, _ in ring], [r for _, r in ring], .03)
-    pouch = smin(egg(p, (0, 4.24, .36), (.37, .27, .19)), egg(p, (0, 4.02, .37), (.15, .20, .13)), .12); hood = smin(hood, pouch, .10)
-    if detail: hood -= .022 * fold(p, (.0, 1, .5), 15, 7) * smooth(.1, .3, z)
-    crease = np.exp(-(ax / .022) ** 2) * (z > .3) * .012
-    gap = np.maximum(np.maximum(ax - .012 - (y - 3.92) * .40, z + .05), -(core(p) + .10)); d = smax(d, -gap, .015)   # unzipped at the neck
-    d = smin(d, hood + crease, .03)
-    d = smax(d, -stick(p, (0, 4.22, -.03), (0, 5.2, -.03), .20, .32), .03)
-    return smax(d, -stick(q, end - ARM * .02, h + ARM * .3, .105), .015)
-def arm_cuff(q): t, r = along(q, J['elbowR'], J['handR']); return smooth(.625, .645, t) * (r < .35)
-def hoodie_color(p, n):
-    x, y, z = p.T; q = np.stack([np.abs(x), y, z], 1)
-    c = np.tile(A(.0165, .0165, .0175), (len(p), 1)) * (1 + .12 * noise(p, 50, 8))[:, None]
-    rib = np.maximum(smooth(2.735, 2.70, y) * (np.abs(x) < .7), arm_cuff(q))
-    return c * (1 - .3 * rib[:, None])
+        d -= (.2 + .8 * smooth(.05, .20, np.abs(z))) * folds(p, 'top', 0, .030) * smooth(2.74, 2.90, y)
+        a = np.arctan2(z, x); d -= .004 * np.sin(a * 52) * smooth(2.90, 2.87, y) * (ax < .52) * (y > 2.6)
+        d += .010 * np.exp(-((y - 2.895) / .012) ** 2) * (ax < .5)
+    # Hood, lying open round the neck
+    ring = [((.030, 4.00, -.275), .030), ((.085, 4.12, -.272), .042), ((.165, 4.245, -.235), .066), ((.285, 4.325, -.12), .090), ((.345, 4.345, .06), .100), ((.29, 4.355, .24), .108), ((.13, 4.365, .33), .112), ((0, 4.365, .345), .112)]
+    hood = path(q, [c for c, _ in ring], [w for _, w in ring], .03)
+    pouch = smin(egg(p, (0, 4.20, .27), (.42, .27, .165)), egg(p, (0, 4.02, .29), (.20, .20, .115)), .16)
+    lip = .010 * np.exp(-((y - 4.33 + .25 * smooth(.1, -.3, z)) / .03) ** 2)
+    gap = np.maximum(np.maximum(ax - .012 - (y - 4.02) * .50, z + .03), -(core(p) + .10)); d = smax(d, -gap, .015)   # unzipped at the neck
+    d = smin(d, smin(hood, pouch, .05) + lip, .028)
+    return smax(d, -stick(p, (0, 4.24, -.02), (0, 5.2, -.02), .185, .33), .03)
+def sleeves(p):
+    x, y, z = p.T; q = np.stack([np.abs(x), y, z], 1); d = path(q, [c for c, _ in SLEEVE], [w for _, w in SLEEVE], .10)
+    d -= (.25 + .75 * smooth(.02, .10, np.abs(z - .04))) * folds(p, 'top', .04, .034) * smooth(2.72, 2.85, y) * smooth(4.0, 3.8, y)
+    cuff = stick(q, (.655, 2.82, -.05), PJ['handR'], .108, .098); a = np.arctan2(z + .08, q[:, 0] - .66)
+    d = smin(d, smax(cuff - .003 * np.sin(a * 26), 2.60 - y, .015), .02)
+    return smax(d, -stick(q, PJ['handR'] + A(0, .10, .02), PJ['handR'] - A(0, .2, 0), .078), .015)
+def hoodie_color(p, n): return np.ones((len(p), 3))
 
 # ------------------------------------------------------------ stacked jeans
-def roll(p, y0, size, wide, tilt, turn, part):  # one slumped fold round a leg
-    a = np.arctan2(p[:, 2], p[:, 0] - .25); c = np.cos(a - turn)
-    return size * np.exp(-((p[:, 1] - y0 - tilt * c) / wide) ** 2) * (1 - part + part * (.5 + .5 * np.cos(a * 1 - turn * 1.7)))
+# Leg outlines on the sheet: row, outer, inner (rider's right), inner, outer (left); then the side view's front and back.
+LEG = A((560, 157, 256, 256, 354), (590, 155, 256, 256, 356), (640, 149, 256, 256, 361), (690, 141, 255, 257, 368), (720, 139, 251, 261, 369), (760, 135, 243, 266, 372), (840, 131, 232, 278, 374), (920, 128, 226, 281, 377), (1000, 126, 226, 276, 386), (1040, 118, 230, 281, 392), (1080, 114, 224, 285, 392), (1120, 122, 221, 284, 386), (1160, 124, 210, 296, 381))
+DEEP = A((560, 572, 696), (640, 574, 692), (720, 578, 688), (800, 586, 696), (880, 594, 708), (950, 604, 712), (1000, 608, 718), (1050, 606, 723), (1090, 606, 722), (1160, 616, 718))
 def trousers(p):
-    x, y, z = p.T; ax = np.abs(x); q = np.stack([ax, y, z], 1); h, k, a = J['hipR'], J['kneeR'], J['ankleR']
-    d = egg(p, (0, 2.78, .02), (.44, .34, .34))
-    leg = path(q, [h + A(.02, -.1, .01), A(.245, 2.1, 0), k + A(.03, 0, -.01), A(.25, .95, .02), A(.24, .34, .055)], [.262, .262, .235, .228, .232], .08)
-    d = smin(d, leg, .10); d = smin(d, egg(p, (0, 2.42, 0), (.13, .2, .19)), .10)
-    d = smax(d, .245 + .05 * smooth(0, -.2, z) - y, .02); d = smax(d, y - 2.98, .02)
-    for s in (1, -1):   # each leg slumps its own way
-        m = x * s > 0; w = np.stack([ax[m], y[m], z[m]], 1); t = np.zeros(m.sum())
-        for i, (y0, size, wide, tilt, turn, part) in enumerate([(.44, .050, .052, .04, 1.2, .5), (.57, .056, .050, -.05, 4.0, .6), (.70, .062, .056, .05, 2.4, .6), (.84, .058, .058, -.06, .4, .7), (.98, .044, .056, .07, 5.2, .8), (1.13, .034, .06, -.08, 3.2, .9), (1.5, .026, .06, .09, 4.6, 1), (1.62, .022, .05, -.07, 1.6, 1)]):
-            t += roll(w, y0 + .025 * s * (-1) ** i, size * 1.2, wide, tilt, turn + (1 - s) * .8, part)
-        d[m] -= t - .035 * smooth(1.3, .9, w[:, 1]) * smooth(.3, .45, w[:, 1])
-    d -= .018 * fold(q, (.55, .8, .2), 8, 13) * smooth(1.6, 2.1, y) * smooth(2.8, 2.4, y) + .008 * noise(p, 8, 14)
-    d -= .010 * smooth(.375, .36, y + .05 * smooth(0, .2, z))   # turned hem
-    d += .008 * np.exp(-(z / .008) ** 2) * (ax > .3) * (y < 2.6)
-    return smax(d, -stick(q, (a[0] + .02, .15, .055), (a[0] + .02, .38, .055), .155), .02)
-# Leg outlines on the sheet: [row, left edge, right edge] of the leg on the picture's left, then the other.
-EDGE = {'front': (156, [(590, 155, 256, 256, 356), (640, 149, 256, 256, 361), (690, 141, 255, 257, 368), (720, 139, 251, 261, 369), (760, 135, 243, 266, 372), (840, 131, 232, 278, 374), (920, 128, 226, 281, 377), (1000, 126, 226, 276, 386), (1040, 118, 230, 281, 392), (1080, 114, 224, 285, 392), (1120, 122, 221, 284, 386), (1158, 126, 208, 298, 380)]),
-        'back': (150, [(590, 920, 1019, 1019, 1118), (640, 917, 1019, 1019, 1119), (690, 913, 1019, 1020, 1125), (760, 908, 1019, 1023, 1132), (840, 903, 1008, 1032, 1135), (920, 901, 1000, 1039, 1139), (1000, 890, 999, 1036, 1144), (1040, 886, 993, 1036, 1150), (1080, 884, 992, 1056, 1150), (1120, 885, 986, 1057, 1149), (1158, 890, 978, 1059, 1140)])}
-def jeans_place(p, face, inner, outer):
-    """Where a point lies on the sheet, as pixels in rider-ref.png."""
-    left, rows = EDGE[face]; rows = A(*rows); x, y, z = p.T; ax = np.abs(x)
-    py = 1156 - (y - .27) * 209
-    on_left = (x > 0) if face == 'front' else (x < 0)
-    e = [np.interp(py, rows[:, 0], rows[:, i]) for i in range(1, 5)]
-    i_, o_ = np.where(on_left, e[1], e[2]), np.where(on_left, e[0], e[3])
-    arc = lambda t: np.arcsin(np.clip(t, -1, 1)) * 2 / np.pi   # even round the leg, so the sides don't smear
-    t = (arc((ax - inner) / (outer - inner) * 2 - 1) + 1) / 2; whole = arc(ax / outer)
-    up = smooth(2.2, 2.5, y); t = t * (1 - up) + whole * up
-    t = .03 + .94 * t
-    px = i_ + (o_ - i_) * t
-    return np.stack([px - 100 + 420 if face == 'front' else px - 868 + 732, py - 588], 1)
+    x, y, z = p.T; row = 1212 - y * PX; q = np.stack([np.abs(x), y, z], 1); col = lambda i: np.interp(row, LEG[:, 0], LEG[:, i])
+    front, back = [(np.interp(row, DEEP[:, 0], DEEP[:, i]) - 637) / PX for i in (1, 2)]; d = None
+    for a, b, s in ((1, 2, 1), (3, 4, -1)):
+        lo, hi = (256 - col(b)) / PX, (256 - col(a)) / PX; e = loft(x - (lo + hi) / 2, z, (hi - lo) / 2 + .004, front, back, 2.2)
+        d = e if d is None else smin(d, e, .05)
+    hips = smax(loft(x, z, np.maximum((col(4) - col(1)) / 2 / PX, .2), front, back, 2.3), 2.36 - y, .10); d = smin(d, hips, .05)
+    d = smax(smax(d, y - 2.99, .02), .245 + .05 * smooth(.05, .3, z) - y, .015)
+    side = smooth(.10, .62, np.abs(z - (front + back) / 2) / ((back - front) / 2))   # folds fade round the sides, where the photos end
+    d -= folds(p, 'legs', (front + back) / 2, .034) * smooth(2.78, 2.62, y) * (.15 + .85 * side) + .012 * noise(p * A(1, 2.2, 1), 5, 31) * (1 - side) * smooth(2.7, 2.4, y)
+    d += .085 * smooth(2.64, 2.78, y)   # tucked under the hoodie
+    return smax(d, -stick(q, (.425, .12, .09), (.42, .42, .10), .155), .02)
 
 # ------------------------------------------------------------ trainers
 def shoe_space(p): return np.stack([np.abs(p[:, 0]) - .235, p[:, 1], -p[:, 2]], 1)  # f forward
@@ -352,18 +336,17 @@ def weights(p, kind):
         for k, m in (('R', x > 0), ('L', x <= 0)): W[m, INDEX['foot' + k]] = 1
         return W
     for k, m in (('R', x > 0), ('L', x <= 0)):
-        q = p[m] * A(1 if k == 'R' else -1, 1, 1)
-        if kind == 'top':
-            t, r = along(q, J['shoulderR'], J['elbowR']); s = (q - J['shoulderR']) @ ARM
-            up = smooth(-.12, .30, s) * smooth(.46, .27, np.minimum(r, along(q, J['elbowR'], J['handR'])[1]))
-            t2 = (q - J['elbowR']) @ ARM; fore = smooth(-.17, .17, t2) * up
-            lap = smooth(2.95, 2.5, q[:, 1]) * .38 * (1 - up) * smooth(.05, -.25, q[:, 2]); share = smooth(-.12, .12, q[:, 0])
-            W[m, INDEX['thigh' + k]] = lap * share; W[m, INDEX['thigh' + ('L' if k == 'R' else 'R')]] = lap * (1 - share)
-            W[m, 0] = 1 - up - lap; W[m, INDEX['upperArm' + k]] = up - fore; W[m, INDEX['foreArm' + k]] = fore
+        q = p[m] * A(1 if k == 'R' else -1, 1, 1); other = 'L' if k == 'R' else 'R'; share = smooth(-.10, .10, q[:, 0])
+        if kind != 'legs':
+            arm = PJ['elbowR'] - PJ['shoulderR']; arm = arm / np.linalg.norm(arm); fore = PJ['handR'] - PJ['elbowR']; fore = fore / np.linalg.norm(fore)
+            up = smooth(-.16, .22, (q - PJ['shoulderR']) @ A(.75, -.66, 0))      # the shoulder turns with the arm, the ribs stay
+            if kind == 'top': up = up * smooth(3.72, 3.98, q[:, 1]) * smooth(.30, .47, q[:, 0])
+            low = smooth(-.16, .16, (q - PJ['elbowR']) @ (arm + fore) / 2) * up
+            lap = smooth(3.0, 2.68, q[:, 1]) * .42 * (1 - up) * smooth(.08, -.25, q[:, 2])
+            W[m, INDEX['thigh' + k]] = lap * share; W[m, INDEX['thigh' + other]] = lap * (1 - share)
+            W[m, 0] = 1 - up - lap; W[m, INDEX['upperArm' + k]] = up - low; W[m, INDEX['foreArm' + k]] = low
         else:
-            leg = smooth(2.95, 2.45, q[:, 1]); shin = smooth(1.75, 1.35, q[:, 1]) * leg
-            share = smooth(-.10, .10, q[:, 0])   # the crotch follows both legs
-            other = 'L' if k == 'R' else 'R'
+            leg = smooth(2.95, 2.45, q[:, 1]); shin = smooth(1.77, 1.33, q[:, 1]) * leg
             W[m, 0] = 1 - leg; W[m, INDEX['thigh' + k]] = (leg - shin) * share; W[m, INDEX['thigh' + other]] = (leg - shin) * (1 - share); W[m, INDEX['shin' + k]] = shin
     return W
 
@@ -391,70 +374,67 @@ def make_head():
     img = bake(head, c0, skin_color, 1536, 1024, .62)
     soft = cv2.GaussianBlur(img.astype('f4'), (0, 0), 2.2); img = np.clip(img + (img - soft) * .7, 0, 255).astype('u1')
     return [('head', 'skin', split_seam((v, t, n, np.repeat(ao[:, None], 3, 1), ball_uv(v, c0), weights(v, 'head')), 1))], {'skin': img}
-def make_hair():  # thick, springy twists, longest on top, falling a little over the forehead
-    rng = np.random.default_rng(7); vs, ts, ns, cs = [], [], [], []; count = 430
+def make_hair():  # thick, springy twists melted into one soft mass, longest on top, falling a little over the forehead
+    rng = np.random.default_rng(7); pts, rad = [], []; count = 640
     for i in range(count):
         yy = 1 - (i + .5) / count * 1.62; a = i * 2.39996; s_ = np.sqrt(max(0, 1 - yy * yy)); d = A(np.cos(a) * s_, yy, np.sin(a) * s_)
         root = J['head'] + A(0, 3.0, 1.4) * CM + d * A(6.9, 7.8, 9.1) * CM; q = to_head(root[None])
         if hairline(q)[0] < .35: continue
-        x_, y_, f_ = q[0]
-        out = d + rng.normal(size=3) * .26; out[1] += .28 * max(0, yy) + (-.25 if yy < 0 else 0); out /= np.linalg.norm(out)
-        low = smooth(5.5, -4, y_); length = rng.uniform(.125, .185) * (1 - .35 * low)
+        _, y_, f_ = q[0]; out = d + rng.normal(size=3) * .30; out[1] += .28 * max(0, yy) + (-.25 if yy < 0 else 0); out /= np.linalg.norm(out)
+        low = smooth(5.5, -4, y_); length = rng.uniform(.115, .18) * (1 - .35 * low)
         if f_ > 5.5 and y_ < 8: length *= .85; out = out * .8 + A(0, -.15, -.35)
-        fall = A(0, -.30 - .35 * low, 0) + d * A(.1, 0, .1); kink = rng.normal(size=3) * .30
-        side = np.cross(out, A(.3, .1, .9)); side /= np.linalg.norm(side); up = np.cross(out, side); rings, sides, base = 6, 6, len(vs); fat = rng.uniform(.032, .041); ph = rng.uniform(0, 6)
-        for r_ in range(rings):
-            t_ = r_ / (rings - 1); c = root - out * .012 + (out * t_ + fall * t_ * t_ + kink * np.sin(t_ * 3.1) * .45) * length
-            rad = fat * (.88 + .15 * np.sin(t_ * 14 + ph)) * (0.72 if r_ == rings - 1 else .85 if r_ == 0 else 1)
-            for k in range(sides):
-                b = k / sides * 2 * np.pi + t_ * 1.6; nn = side * np.cos(b) + up * np.sin(b); lump = 1 + .10 * np.sin(b * 2 + r_ * 2.1 + ph)
-                vs.append(c + nn * rad * lump + (out * .006 if r_ == rings - 1 else 0)); m = nn + out * (1.4 if r_ == rings - 1 else .25 * np.cos(t_ * 14 + ph)); ns.append(m / np.linalg.norm(m)); cs.append(A(.0135, .0125, .0125) * (.25 + 1.0 * t_) * rng.uniform(.8, 1.2))
-                if r_ < rings - 1: o = base + r_ * sides; j = (k + 1) % sides; ts += [[o + k, o + j, o + sides + k], [o + j, o + sides + j, o + sides + k]]
-        o = base + (rings - 1) * sides; ts += [[o, o + k, o + k + 1] for k in range(1, sides - 1)]
-    vs, ts, ns, cs = map(np.array, (vs, ts, ns, cs)); return [('hair', 'hair', (vs, outward(vs, ts, ns), ns, cs, none(vs), weights(vs, 'head')))], {}
+        fall = A(0, -.30 - .35 * low, 0) + d * A(.1, 0, .1); kink = rng.normal(size=3) * .34; fat = rng.uniform(.0195, .0265); ph = rng.uniform(0, 6)
+        for t in np.linspace(0, 1, 12): pts.append(root - out * .012 + (out * t + fall * t * t + kink * np.sin(t * 3.1) * .45) * length); rad.append(fat * (1 + .17 * np.sin(t * 17 + ph)) * (1 - .18 * t))
+    pts, rad = np.array(pts), np.array(rad); tree = cKDTree(pts)
+    def hair(p):
+        dist, i = tree.query(p, k=10, workers=1); e = dist - rad[i]; k = .0055; m = e.min(1); return m - k * np.log(np.exp(-(e - m[:, None]) / k).sum(1)) + .0035 * noise(p, 75, 4)
+    v, t, n = surface(hair, (-.52, 4.5, -.62), (.52, 5.5, .50), .0085, 36000)
+    q = (v - J['head'] - A(0, 3.0, 1.4) * CM) / (A(6.9, 7.8, 9.1) * CM); depth = smooth(1.0, 1.55, np.linalg.norm(q, axis=1)); ao = shade(hair, v, n, .014) * (.30 + .70 * depth)
+    return [('hair', 'hair', (v, t, n, A(.0175, .0160, .0158) * ao[:, None] * (1 + .25 * noise(v, 60, 9))[:, None], none(v), weights(v, 'head')))], {}
 def make_hands():
     out = []
     for k in 'RL':
         f = lambda p: hand(p, k); c = J['hand' + k]; v, t, n = surface(f, c - .42, c + .42, .009, 2600)
-        out.append(('hand' + k, 'hands', (v, t, n, hand_color(v, n, k) * shade(f, v, n, .015)[:, None], none(v), weights(v, 'hand' + k))))
+        col = hand_color(v, n, k) * shade(f, v, n, .015)[:, None]; v, n = carry(v, n, 'hand' + k)
+        out.append(('hand' + k, 'hands', (v, t, n, col, none(v), weights(v, 'hand' + k))))
     return out, {}
+def photo_wrap(name, material, v, t, n, ao, kind):
+    """Splits a garment down its sides and lays the front and back photos on it."""
+    row, height = (200, 440) if kind != 'legs' else (575, 600); back = n[t].mean(1)[:, 2] > 0; out = [[], [], [], [], []]; base = 0
+    for b in (False, True):
+        used, idx = np.unique(t[back == b], return_inverse=True); x, y = on_sheet(v[used], np.full(len(used), b)); uv = np.stack([(x.clip(2, 398) + 400 * b) / 800, (y - row).clip(2, height - 3) / height], 1)
+        for l, a in zip(out, (v[used], idx.reshape(-1, 3) + base, n[used], ao[used], uv)): l.append(a)
+        base += len(used)
+    v, t, n, ao, uv = map(np.concatenate, out); return (name, material, (v, t, n, np.repeat(ao[:, None], 3, 1), uv, weights(v, kind)))
+def print_map(kind, gain, grey):
+    img = CLOTH[:440, :800] if kind == 'top' else CLOTH[:, 800:]; img = cv2.resize(img.astype('f4'), None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC).clip(0); soft = cv2.GaussianBlur(img, (0, 0), 2)
+    img = (img + (img - soft) * .6).clip(0); img = img * (1 - grey) + img.mean(2, keepdims=True) * grey; return (np.clip(srgb(img * gain), 0, 1) * 255).astype('u1')
 def make_hoodie():
-    v, t, n = surface(hoodie, (-2.0, 2.46, -.66), (2.0, 4.8, .70), .0145, 19000)
-    a = np.arctan2(v[:, 2], v[:, 0]) / (2 * np.pi) + .5; q = v.copy(); q[:, 0] = np.abs(q[:, 0]); w = weights(v, 'top'); isarm = w[:, INDEX['upperArmR']] + w[:, INDEX['upperArmL']] + w[:, INDEX['foreArmR']] + w[:, INDEX['foreArmL']] > .5
-    ring = np.arctan2(v[:, 2], (q - J['elbowR']) @ np.cross(ARM, A(0, 0, 1))) / (2 * np.pi) + .5
-    uv = np.where(isarm[:, None], np.stack([ring * 7, q @ ARM * 1.9], 1), np.stack([a * 7, v[:, 1] * 1.9], 1))
-    return [('hoodie', 'fleece', split_seam((v, t, n, hoodie_color(v, n) * shade(hoodie, v, n, .035)[:, None], uv, w), 7))], {}
+    v, t, n = surface(hoodie, (-.62, 2.6, -.55), (.62, 4.6, .60), .0115, 17000)
+    both = lambda p: np.minimum(hoodie(p, False), sleeves(p)); made = [photo_wrap('hoodie', 'fleece', v, t, n, .4 + .6 * shade(both, v, n, .035), 'top')]
+    v, t, n = surface(sleeves, (-.92, 2.5, -.40), (.92, 4.4, .42), .0115, 13000)
+    return made + [photo_wrap('sleeves', 'fleece', v, t, n, .4 + .6 * shade(sleeves, v, n, .03), 'sleeve')], {'hoodie': print_map('top', 2.6, .5)}
 def make_tee():
-    v, t, n = surface(tee, (-.62, 2.38, -.55), (.62, 4.5, .55), .013, 3600)
+    v, t, n = surface(tee, (-.62, 2.6, -.5), (.62, 4.5, .5), .012, 4500)
     return [('tee', 'cotton', (v, t, n, flat(v, (.62, .62, .61)) * shade(lambda p: np.minimum(tee(p), hoodie(p, False)), v, n, .03)[:, None], none(v), weights(v, 'top')))], {}
 def make_jeans():
-    v, t, n = surface(trousers, (-.75, .2, -.5), (.75, 3.04, .5), .0135, 14500)
-    ax, y = np.abs(v[:, 0]), v[:, 1]; rows = np.arange(.2, 3.04, .06); inner, outer = [], []
-    for r_ in rows:
-        m = np.abs(y - r_) < .05; inner.append(np.quantile(ax[m], .01) if m.any() and r_ < 2.3 else 0); outer.append(np.quantile(ax[m], .995) if m.any() else .4)
-    inner, outer = np.interp(y, rows, inner), np.interp(y, rows, outer)
-    size = A(1040, 584); uv = {f: jeans_place(v, f, inner, outer) / size for f in EDGE}
-    ahead = n[t].mean(1)[:, 2] < 0; V_, T_, N_, UV_ = [], [], [], []; base = 0
-    for face, m in (('front', ahead), ('back', ~ahead)):
-        used, idx = np.unique(t[m], return_inverse=True); V_.append(v[used]); N_.append(n[used]); UV_.append(uv[face][used]); T_.append(idx.reshape(-1, 3) + base); base += len(used)
-    v, t, n, uv = np.concatenate(V_), np.concatenate(T_), np.concatenate(N_), np.concatenate(UV_)
-    ao = .45 + .55 * shade(trousers, v, n, .035)
-    raw = (srgb(REF[:, 420:]) * 255).astype('u1'); white = cv2.dilate((raw.min(2) > 72).astype('u1'), np.ones((7, 7)))   # shirt and shoes
-    white[545:] |= np.uint8(raw[545:].min(2) > 38); img = lin(cv2.inpaint(raw, white, 4, cv2.INPAINT_TELEA) / 255.)
-    img = img * .35 + img.mean(2, keepdims=True) * .65; img = cv2.resize(img.astype('f4'), None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC).clip(0); soft = cv2.GaussianBlur(img, (0, 0), 2)
-    img = (img + (img - soft) * .6).clip(0) * 2.3; uv = (uv - A(420 / 1040, 0)) * A(1040 / 620, 1)
-    return [('jeans', 'denim', (v, t, n, np.repeat(ao[:, None], 3, 1), uv, weights(v, 'legs')))], {'denim': (np.clip(srgb(img), 0, 1) * 255).astype('u1')}
+    v, t, n = surface(trousers, (-.75, .15, -.45), (.75, 3.06, .55), .0125, 20000)
+    return [photo_wrap('jeans', 'denim', v, t, n, .5 + .5 * shade(trousers, v, n, .035), 'legs')], {'denim': print_map('legs', 2.4, .6)}
 def make_shoes():
     out = []; v, t, n = surface(sole, (-.45, -.03, -.72), (.45, .2, .40), .010, 4200)
     out.append(('soles', 'rubber', (v, t, n, sole_color(v, n) * shade(sole, v, n, .012)[:, None], none(v), weights(v, 'foot'))))
     v, t, n = surface(upper, (-.45, .06, -.72), (.45, .56, .36), .0105, 6500); c = A(0, .17, .12)
     uv = ball_uv(shoe_space(v) * A(1, 1, -1), c * A(1, 1, -1))
     left = v[:, 0] < 0; parts_ = []
-    f = lambda p: upper(p + A(.235, 0, 0)); img = bake(f, c * A(1, 1, -1), lambda p, n_: upper_color(p + A(.235, 0, 0), n_), 1024, 512, .75)
+    f = lambda p: upper(p + A(.235, 0, 0)); img = bake(f, c * A(1, 1, -1), lambda p, n_: upper_color(p + A(.235, 0, 0), n_), 2048, 1024, .75)
     out.append(('uppers', 'leather', split_seam((v, t, n, np.repeat((.5 + .5 * shade(upper, v, n, .015))[:, None], 3, 1), uv, weights(v, 'foot')), 1)))
     v, t, n = surface(laces, (-.40, .12, -.42), (.40, .46, -.04), .0085, 3400)
     out.append(('laces', 'cotton', (v, t, n, flat(v, (.70, .70, .69)) * shade(lambda p: np.minimum(laces(p), upper(p)), v, n, .012)[:, None], none(v), weights(v, 'foot'))))
-    return out, {'shoe': img}
+    moved = []
+    for name, m, (v, t, n, c_, uv_, w) in out:
+        for k, side in (('R', v[:, 0] > 0), ('L', v[:, 0] <= 0)): v[side], n[side] = carry(v[side], n[side], 'foot' + k)
+        moved.append((name, m, (v, t, n, c_, uv_, w)))
+    return moved, {'shoe': img}
 def rest(x, y, f=hoodie, lift=0):  # the point on the cloth's front at x, y
     p = A([x, y, -.62])
     for _ in range(60): p[:, 2] += f(p)[:1] * .7
@@ -462,19 +442,19 @@ def rest(x, y, f=hoodie, lift=0):  # the point on the cloth's front at x, y
 def make_trim():
     out = []
     # Drawstrings
-    pts = [rest(.175 + .012 * min(i, 3), 4.17 - i * .082, lift=.010) for i in range(7)]
+    pts = [rest(.205 + .004 * min(i, 3), 4.20 - i * .086, lift=.010) for i in range(7)]
     def strings(p): q = np.stack([np.abs(p[:, 0]), p[:, 1], p[:, 2]], 1); return np.minimum(path(q, pts, [.0115] * 7, .01), stick(q, pts[-1], pts[-1] - A(0, .06, 0), .0155))
-    v, t, n = surface(strings, (-.27, 3.52, -.64), (.27, 4.25, -.2), .0065, 1500); out.append(('strings', 'cord', (v, t, n, flat(v, (.02, .02, .021)), none(v), weights(v, 'top'))))
+    v, t, n = surface(strings, (-.27, 3.55, -.60), (.27, 4.28, -.1), .0065, 1500); out.append(('strings', 'cord', (v, t, n, flat(v, (.02, .02, .021)), none(v), weights(v, 'top'))))
     # Zip: a tape of teeth, a stop and a pull
-    ys = np.linspace(2.56, 3.935, 230); vs, cs, ts, ns = [], [], [], []
+    ys = np.linspace(2.735, 4.02, 215); vs, cs, ts, ns = [], [], [], []
     zs = np.array([rest(0, y)[2] for y in ys[::6]]); zs = np.interp(ys, ys[::6], zs)
     for i, y in enumerate(ys):
         for x, lift in ((-.017, .001), (-.006, .009), (.006, .009), (.017, .001)):
             vs.append((x, y, zs[i] - lift)); ns.append((x * 25, 0, -1)); cs.append(A(.50, .50, .52) * (1 if i % 2 else .22))
         if i: o = i * 4; ts += [q for k in range(3) for q in ([o - 4 + k, o - 3 + k, o + k], [o - 3 + k, o + 1 + k, o + k])]
     vs, ts, ns, cs = np.array(vs), np.array(ts), np.array(ns), np.array(cs); ns = ns / np.linalg.norm(ns, axis=1)[:, None]; out.append(('zip', 'metal', (vs, outward(vs, ts, ns), ns, cs, none(vs), weights(vs, 'top'))))
-    z = zs[-1]; pull = lambda p: np.minimum(boxy(p, (0, 3.93, z - .014), (.022, .028, .012), .006), smax(boxy(p, (0, 3.855, z - .018), (.014, .05, .005), .004), -boxy(p, (0, 3.835, z - .018), (.006, .018, .02), .003), .002))
-    v, t, n = surface(pull, (-.03, 3.79, z - .04), (.03, 3.97, z + .01), .0035, 500); out.append(('pull', 'metal', (v, t, n, flat(v, (.62, .62, .64)), none(v), weights(v, 'top'))))
+    z = zs[-1]; pull = lambda p: np.minimum(boxy(p, (0, 4.01, z - .014), (.022, .028, .012), .006), smax(boxy(p, (0, 3.935, z - .018), (.014, .05, .005), .004), -boxy(p, (0, 3.915, z - .018), (.006, .018, .02), .003), .002))
+    v, t, n = surface(pull, (-.03, 3.87, z - .04), (.03, 4.05, z + .01), .0035, 500); out.append(('pull', 'metal', (v, t, n, flat(v, (.62, .62, .64)), none(v), weights(v, 'top'))))
     # Stud earrings
     vs, ts, ns, cs = [], [], [], []
     for s in (1, -1):
@@ -488,7 +468,7 @@ def make_trim():
         tri = np.array(tri); ts.append(outward(np.array(vs), tri, np.array(ns)))
     vs, ns, cs = map(np.array, (vs, ns, cs)); out.append(('studs', 'metal', (vs, np.concatenate(ts), ns, cs, none(vs), weights(vs, 'head'))))
     # Chest mark, laid onto the sculpted cloth
-    gx, gy = 14, 9; g = np.array([rest(-.27 + x, 3.80 + y) for y in np.linspace(-.062, .062, gy) for x in np.linspace(.105, -.105, gx)])
+    gx, gy = 14, 9; g = np.array([rest(-.275 + x, 3.90 + y) for y in np.linspace(-.062, .062, gy) for x in np.linspace(.105, -.105, gx)])
     nor = np.stack([hoodie(g + d) - hoodie(g - d) for d in np.eye(3) * .01], 1); nor /= np.linalg.norm(nor, axis=1)[:, None]; g = g + nor * .004
     ts = np.array([q for j in range(gy - 1) for i in range(gx - 1) for q in ([j * gx + i, j * gx + i + 1, (j + 1) * gx + i], [j * gx + i + 1, (j + 1) * gx + i + 1, (j + 1) * gx + i])])
     uv = np.array([[i / (gx - 1), 1 - j / (gy - 1)] for j in range(gy) for i in range(gx)])
@@ -536,11 +516,11 @@ def image(a, png=False):
     a = a[..., [2, 1, 0, 3]] if a.shape[2] == 4 else a[..., ::-1]
     ok, data = cv2.imencode('.png' if png else '.jpg', a, [] if png else [1, 88]); images.append({'bufferView': view(data.tobytes()), 'mimeType': 'image/png' if png else 'image/jpeg'}); return len(images) - 1
 blank = np.full((8, 8, 3), 128, 'u1')
-tex = [image(paint.get('skin', blank)), image(weave('fleece')), image(weave('canvas')), image(paint.get('art', np.zeros((8, 8, 4), 'u1')), True), image(paint.get('denim', blank)), image(paint.get('shoe', blank))]
+tex = [image(paint.get('skin', blank)), image(weave('fleece')), image(weave('canvas')), image(paint.get('art', np.zeros((8, 8, 4), 'u1')), True), image(paint.get('denim', blank)), image(paint.get('shoe', blank)), image(paint.get('hoodie', blank))]
 def mat(name, rough, metal=0, **k): pbr = {'roughnessFactor': rough, 'metallicFactor': metal, **k.pop('pbr', {})}; return {'name': name, 'pbrMetallicRoughness': pbr, **k}
 materials = [mat('skin', .64, pbr={'baseColorTexture': {'index': 0}}), mat('hands', .55), mat('hair', .92),
-             mat('fleece', .95, normalTexture={'index': 1, 'scale': .55}), mat('cotton', .9), mat('rubber', .6), mat('cord', .85), mat('metal', .25, .9),
-             mat('denim', .9, pbr={'baseColorTexture': {'index': 4}}, normalTexture={'index': 2, 'scale': .45, 'extensions': {'KHR_texture_transform': {'scale': [14, 14]}}}),
+             mat('fleece', .95, pbr={'baseColorTexture': {'index': 6}}, normalTexture={'index': 1, 'scale': .5, 'extensions': {'KHR_texture_transform': {'scale': [14, 8]}}}), mat('cotton', .9), mat('rubber', .6), mat('cord', .85), mat('metal', .25, .9),
+             mat('denim', .9, pbr={'baseColorTexture': {'index': 4}}, normalTexture={'index': 2, 'scale': .4, 'extensions': {'KHR_texture_transform': {'scale': [14, 10]}}}),
              mat('leather', .42, pbr={'baseColorTexture': {'index': 5}}), mat('print', .7, pbr={'baseColorTexture': {'index': 3}}, alphaMode='BLEND')]
 where = {m['name']: i for i, m in enumerate(materials)}
 nodes, joints = [], []
@@ -549,7 +529,7 @@ for name, _, parent in BONES:
     joints.append(len(nodes)); nodes.append({'name': name, 'matrix': local.T.ravel().round(6).tolist()})
 for i, (name, _, parent) in enumerate(BONES):
     if parent: nodes[INDEX[parent]].setdefault('children', []).append(i)
-ibm = access(np.stack([np.linalg.inv(WORLD[b[0]]).T for b in BONES]).astype('f4').reshape(-1, 16), 5126, 'MAT4')
+ibm = access(np.stack([np.linalg.inv(BIND[b[0]]).T for b in BONES]).astype('f4').reshape(-1, 16), 5126, 'MAT4')
 meshes = []
 for name, material, (v, t, n, c, uv, w) in parts:
     top = np.argsort(-w, 1)[:, :4]; ww = np.take_along_axis(w, top, 1); ww = ww / ww.sum(1)[:, None]
