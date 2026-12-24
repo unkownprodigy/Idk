@@ -319,7 +319,8 @@ function joystick() {
     knob.style.transform = `translate(${dx}px,${dy}px)`;
     const sx = dx / reach, sy = dy / reach;
     // Pulling mostly back shouldn't steer, and steering hard shouldn't tip him.
-    touch.steer = curve(sx, 0.1 + Math.abs(sy) * 0.16);
+    const s = curve(sx, 0.1 + Math.abs(sy) * 0.16);
+    touch.steer = s * (0.45 + 0.55 * Math.abs(s)); // gentle near the middle
     touch.weight = curve(sy, 0.16 + Math.abs(sx) * 0.12);
     touch.brake = sy < -0.88 ? 1 : 0;
   };
@@ -400,7 +401,7 @@ function readInput(dt) {
   const ease = k => 1 - Math.exp(-k * dt);
   input.throttle += (gas * (1 - stop) - input.throttle) * ease(12);
   input.brake += (stop - input.brake) * ease(12);
-  input.steer += (clamp(steer, -1, 1) - input.steer) * ease(30); // the bike's own lean does the smoothing
+  input.steer += (clamp(steer, -1, 1) - input.steer) * ease(14);
   input.weight += (clamp(weight, -1, 1) - input.weight) * ease(18);
   tricks.forEach((k, i) => { k.held = !!held[i]; });
 }
@@ -709,9 +710,9 @@ function placeCamera(dt) {
     aim.set(0, narrow ? 6.2 : 2.6, -2).applyMatrix4(tmp);
     camera.fov = 48;
   } else {
-    camHeading += (heading * 0.5 - camHeading) * Math.min(1, dt * 6);
-    camX += (x - camX) * Math.min(1, dt * (13 + narrow * 34)); // a tall screen has no room to lag
-    roll += ((mode === 'ride' && !calm ? -ride.lean * 0.13 : 0) - roll) * Math.min(1, dt * 8);
+    camHeading += (heading * 0.4 - camHeading) * Math.min(1, dt * 4);
+    camX += (x - camX) * Math.min(1, dt * (9 + narrow * 26)); // a tall screen has no room to lag
+    roll += ((mode === 'ride' && !calm ? -ride.lean * 0.1 : 0) - roll) * Math.min(1, dt * 5);
     push += (input.throttle * (ride.air ? 0 : 1) - push) * Math.min(1, dt * 3);
     kick *= Math.exp(-4 * dt);
     close += ((mode === 'ride' && !view && !ride.air && tricks.some(k => k.on && k.t > 0.15) ? 1 : 0) - close) * Math.min(1, dt * 2.6);

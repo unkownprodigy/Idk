@@ -69,8 +69,8 @@ export const POSES = [
 export class Body {
   constructor() {
     this.surge = new Spring(8, 0.42); // chest thrown back by the motor, forward by the brakes
-    this.tip = new Spring(11, 0.5); // shoulders left behind as the bike swings under him
-    this.hips = new Spring(13, 0.6);
+    this.tip = new Spring(8, 0.75); // shoulders left behind as the bike swings under him
+    this.hips = new Spring(9, 0.8);
     this.bob = new Spring(13, 0.38); // legs and spine giving over bumps and landings
     this.nod = new Spring(10, 0.35);
     this.pushed = 0;

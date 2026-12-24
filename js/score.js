@@ -59,11 +59,11 @@ export function judge(t) {
 // Swerves: a full lean one way and then the other, quickly. Returns true as each one is completed.
 export const newSwerve = () => ({ side: 0, since: 9, held: 0, row: 0 });
 export function stepSwerve(w, ride, dt) {
-  const side = ride.air || ride.speed < 20 ? 0 : ride.lean > 0.42 ? 1 : ride.lean < -0.42 ? -1 : 0;
+  const side = ride.air || ride.speed < 20 ? 0 : ride.lean > 0.36 ? 1 : ride.lean < -0.36 ? -1 : 0;
   w.since += dt;
-  if (w.since > 1.1 || w.held > 1.6) w.row = 0;
+  if (w.since > 1.5 || w.held > 2) w.row = 0;
   if (!side) return false;
-  const swung = side === -w.side && w.since < 1.1;
+  const swung = side === -w.side && w.since < 1.5;
   w.held = side === w.side ? w.held + dt : 0;
   w.side = side;
   w.since = 0;

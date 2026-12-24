@@ -19,7 +19,7 @@ export const PHYSICS = { // SI units: metres, kilograms, newtons, seconds
   brakeRear: 1500, // N at the tyre
   brakeFront: 1200,
   regen: 110, // motor drag with the throttle shut
-  maxLean: 46, // degrees
+  maxLean: 40, // degrees
   loopAngle: 102, // past this you have looped out
   // The rider's reflexes: resisting torque (N m) and an educated throttle hand.
   // In the air: how fast he can throw the bike round, radians/second, and how quickly.
@@ -36,10 +36,10 @@ export const FENDER = {
   cost: 150,
 };
 export const STEER = {
-  roll: 17, damping: 0.86, // how fast it falls into a lean (radians/second), and how firmly it stops there
+  roll: 8.5, damping: 1, // how fast it falls into a lean (radians/second), and how firmly it stops there
   wheelie: 0.86, // share of the lean he can use on one wheel
-  across: 38, least: 0.3, most: 0.72, // speed across the road at full stick, and the limits of the angle that takes
-  quick: 11, // how fast the bike comes round to that angle
+  across: 27, least: 0.2, most: 0.5, // speed across the road at full stick, and the limits of the angle that takes
+  quick: 6.5, // how fast the bike comes round to that angle
   slide: 0.6, // most of the tyre's grip that cornering can use up
 };
 export const WHEELIE = {

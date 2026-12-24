@@ -244,7 +244,7 @@ export function stepRide(s, input, map, fender, dt, help = true, land = FLAT) {
   const steps = Math.max(1, Math.round(dt * 480)), from = s.dist;
   for (let i = 0; i < steps; i++) substep(s, input, map, fender, help, dt / steps, land, s.dist - from);
   const flying = s.air > 0;
-  // The lean is a stiff spring with a little less damping than it needs: quick in, quick out, no snap.
+  // The lean is a spring with just enough damping: it rolls in and out of a swerve without a snap or a wobble.
   const target = flying ? input.steer * 0.35 * Math.min(1, s.air * 2) : input.steer * rad(P.maxLean) * (s.front ? 1 : S.wheelie) * Math.min(1, s.speed / 20);
   const w = flying ? S.roll * 0.4 : S.roll;
   for (let i = 0; i < 2; i++) {

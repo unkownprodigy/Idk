@@ -60,9 +60,9 @@ function weave(speed, wheelie, plan, map = MAPS[2]) {
 for (const speed of [40, 60, 90]) for (const wheelie of [false, true]) {
   const { lane } = weave(speed, wheelie, () => 1), there = weave(speed, wheelie, t => t < lane ? 1 : -1), let_go = weave(speed, wheelie, t => t < 0.5 ? 1 : 0);
   console.log(`${mph(speed)} mph ${wheelie ? 'on one wheel' : 'on two'}: a lane in ${lane.toFixed(2)}s, and back in ${(there.back - lane).toFixed(2)}s, drifts ${(let_go.top - let_go.x).toFixed(2)} after letting go`);
-  assert(lane > 0.2 && lane < 0.8, 'changes lane quickly');
-  assert(there.back - lane < 1.1, 'and swings back quickly');
-  assert(Math.abs(let_go.heading) < 0.01 && let_go.top - let_go.x < 0.6, 'and runs straight when you let go');
+  assert(lane > 0.7 && lane < 1.25, 'changes lane smoothly, without dawdling');
+  assert(there.back - lane < 1.8, 'and swings back');
+  assert(Math.abs(let_go.heading) < 0.01 && let_go.top - let_go.x < 0.3, 'and runs straight when you let go');
   if (wheelie) assert(there.s.rel > 0.3 && !there.s.looped, 'without losing the wheelie');
 }
 // Suspension, brakes and landing behave like a real bike.
@@ -142,8 +142,8 @@ function flip2() { return jump('big', 70, true, flipFor(1)).trick; }
   assert(paid && paid.mult === 3 && paid.cash > 60 && !s.active, 'and it pays out once the front stays down');
   const w = newSwerve();
   let n = 0;
-  for (let t = 0; t < 3; t += DT) n += stepSwerve(w, { air: 0, speed: 50, lean: 0.7 * Math.sin(t * 7) }, DT);
-  assert(n >= 5 && w.row === n, 'counts swerves');
+  for (let t = 0; t < 3; t += DT) n += stepSwerve(w, { air: 0, speed: 50, lean: 0.7 * Math.sin(t * 4.5) }, DT);
+  assert(n >= 3 && w.row === n, 'counts swerves');
   for (let t = 0; t < 2; t += DT) stepSwerve(w, { air: 0, speed: 50, lean: 0 }, DT);
   assert(w.row === 0, 'until you stop');
   const done = [];
