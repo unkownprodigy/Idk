@@ -603,7 +603,7 @@ function drive(dt) {
 
 // ---------------------------------------------------------------- drawing the bike and rider
 const tmp = new THREE.Matrix4(), tmp2 = new THREE.Matrix4();
-let corner = 0, body = new Body(), crouch = 0.45, slide = 0, frontSpin = 0, frontRoll = 0, sink = 0, sway = 0, tilt = 0, pivot = 1.24;
+let corner = 0, counter = 0, body = new Body(), crouch = 0.45, slide = 0, frontSpin = 0, frontRoll = 0, sink = 0, sway = 0, tilt = 0, pivot = 1.24;
 const toWorld = new THREE.Matrix4();
 function drawBike(dt) {
   const roll = ride.speed / WHEEL_RADIUS;
@@ -614,7 +614,12 @@ function drawBike(dt) {
   bike.rear.rotation.x = spin;
   bike.front.rotation.x = frontSpin;
   // Steers into the lean, less the faster it goes.
-  bike.turn.rotation.y = -ride.lean * 0.5 / (1 + ride.speed / 40) + clamp(ride.leanVel * 0.035, -0.2, 0.2); // and the other way first
+  // On the back wheel it is the other way round: the tyre carves out to the side he is going,
+  // and the front end and bars swing out to the opposite one.
+  const lifted = mode === 'ride' && !ride.air ? clamp((ride.rel - 0.22) / 0.3, 0, 1) : 0;
+  counter += (lifted - counter) * Math.min(1, dt * 6);
+  const shown = ride.lean * (1 - 1.65 * counter), nose = (heading + ride.lean * 0.35) * counter;
+  bike.turn.rotation.y = -ride.lean * 0.5 / (1 + ride.speed / 40) + clamp(ride.leanVel * 0.035, -0.2, 0.2) + ride.lean * 0.6 * counter; // and the other way first
   bike.suspend(ride.squat * UNITS, ride.dive * UNITS);
   const wobble = ride.scraping && mode === 'ride' ? 0.07 + Math.sin(clock * 70) * 0.04 : 0;
   // Bent by past damage, and pushed up further by whatever the road demands right now.
@@ -630,7 +635,7 @@ function drawBike(dt) {
     // Curves get a natural lean of their own; the first half circle turns left, as does the second.
     const bend = !ride.air && place(d + ride.speed * 0.25).bend ? Math.min(0.4, 0.7 * Math.atan(ride.speed ** 2 / (RADIUS * PHYSICS.gravity * UNITS))) : 0;
     corner += (bend - corner) * Math.min(1, dt * 5);
-    lean = ride.lean - corner;
+    lean = shown - corner;
     lean = Math.sign(lean) * (Math.abs(lean) < 0.6 ? Math.abs(lean) : 0.6 + 0.3 * Math.tanh((Math.abs(lean) - 0.6) / 0.3)); // never flat on the road
     // A hard landing sets it weaving, and it shakes itself straight.
     sway += (-tilt * 90 - sway * 3.4) * dt;
@@ -640,7 +645,8 @@ function drawBike(dt) {
     pivot += ((ride.air ? 0.5 : ride.height - floor) - pivot) * Math.min(1, dt * 10);
     const low = (ride.height - pivot) * UNITS;
     frame(d, x, 0, -heading, bike.root.matrix);
-    bike.root.matrix.multiply(tmp2.makeTranslation(0, low, -PHYSICS.cgAhead * UNITS)).multiply(tmp.makeRotationZ(-lean - tilt - body.rock)).multiply(tmp2.makeTranslation(0, pivot * UNITS, 0))
+    const foot = PHYSICS.cgAhead * UNITS - reach(); // it swings round the tyre, which stays where it is
+    bike.root.matrix.multiply(tmp2.makeTranslation(0, low, -PHYSICS.cgAhead * UNITS + foot)).multiply(tmp.makeRotationY(nose)).multiply(tmp2.makeTranslation(0, 0, -foot)).multiply(tmp.makeRotationZ(-lean - tilt - body.rock)).multiply(tmp2.makeTranslation(0, pivot * UNITS, 0))
       .multiply(tmp.makeRotationY(-ride.turn - tilt * 0.5)).multiply(tmp.makeRotationX(ride.pitch)).multiply(tmp2.makeTranslation(0, -PHYSICS.cgAbove * UNITS, ahead * UNITS));
   }
   bike.root.updateMatrixWorld(true);
@@ -656,7 +662,7 @@ function drawBike(dt) {
     rider.draw(doll.now);
   } else if (dt > 0 || !doll) {
     const grips = bike.grips.map(g => bike.root.worldToLocal(g.getWorldPosition(V(0, 0, 0))));
-    const p = body.step({ ride, crouch, slide, sink, tricks, grips, clock }, dt), want = rider.pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees);
+    const p = body.step({ ride, lean: shown, nose, crouch, slide, sink, tricks, grips, clock }, dt), want = rider.pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees);
     for (const k in want) want[k].applyMatrix4(bike.root.matrixWorld);
     headAim.copy(want.head);
     doll ||= new Ragdoll(want);
@@ -718,13 +724,13 @@ let level = 0, glance = 0, bank = 0, seated = false;
 function placeEyes(dt, narrow) {
   // Mostly where he means to hold his head, so a hard knock jolts the view without throwing it.
   spot.copy(doll.now.head).lerp(headAim, 0.68).applyMatrix4(toWorld.copy(bike.root.matrixWorld).invert());
-  if (seated) seat.lerp(spot, Math.min(1, dt * 16)); else { seat.copy(spot); level = ride.rel; glance = heading; bank = lean; }
+  if (seated) seat.lerp(spot, Math.min(1, dt * 16)); else { seat.copy(spot); level = ride.rel; glance = heading; bank = ride.lean; }
   seated = true;
   const flying = ride.air > 0.1;
   if (!flying) level += (Math.min(ride.rel * 0.96, 0.95) - level) * Math.min(1, dt * 9); // his neck makes up for the bike's angle
   else if (calm) level = ride.pitch;
   glance += (heading * 0.75 - glance) * Math.min(1, dt * 7);
-  bank += (lean * (calm ? 0 : 0.42) - bank) * Math.min(1, dt * 7);
+  bank += (ride.lean * (calm ? 0 : 0.42) - bank) * Math.min(1, dt * 7);
   const pitch = ride.pitch - level - 0.16 - 0.27 * clamp(1 - level / 0.6, 0, 1) - (flying ? 0 : ride.slope * 0.35);
   frame(d, x, 0, -glance - (calm ? 0 : ride.turn), tmp);
   camera.quaternion.setFromRotationMatrix(tmp).multiply(turnBy.setFromAxisAngle(V(0, 0, 1), -bank)).multiply(turnBy.setFromAxisAngle(V(1, 0, 0), pitch));
