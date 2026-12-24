@@ -22,8 +22,12 @@ defaults:
     working-directory: ios
 jobs:
   check:
-    runs-on: macos-26-intel # a separate pool, often quicker to get
-    timeout-minutes: 40
+    runs-on: macos-26-intel # a separate pool, often quicker to get than macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
     steps:
       - uses: actions/checkout@v4
       - name: Build for the simulator
@@ -32,14 +36,14 @@ jobs:
           xcodebuild build -project WheelieHighway.xcodeproj -scheme WheelieHighway -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
       - name: Play it in the simulator
-        run: ./check.sh build/Build/Products/Debug-iphonesimulator/WheelieHighway.app
+        run: ./check.sh build/Build/Products/Debug-iphonesimulator/WheelieHighway.app ${{ matrix.device }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: simulator
+          name: ${{ matrix.device }}
           path: ios/shots
   archive:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
