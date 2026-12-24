@@ -22,9 +22,14 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway';
 const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, muted: false, help: true, learned: false, flipped: false, tricked: false, goals: [], view: 0 };
-try { Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || {}); } catch {}
+// Inside the iPhone and iPad app (ios/) this hands saves, vibration and the screen lock to iOS.
+const native = window.webkit?.messageHandlers?.game;
+try { Object.assign(save, JSON.parse(window.savedGame || localStorage.getItem(KEY)) || {}); } catch {}
 const loading = window.loading; // the loading screen, in index.html
-const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
+const store = () => {
+  native?.postMessage({ save: JSON.stringify(save) });
+  try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {}
+};
 
 // ---------------------------------------------------------------- scene
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
@@ -278,7 +283,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyV') look();
   if (e.code === 'KeyM') mute();
   if (e.code === 'KeyG' || e.code === 'Escape') {
-    if (page && page !== 'title' && page !== 'pause') show(home());
+    if (page === 'about') show('settings');
+    else if (page && page !== 'title' && page !== 'pause') show(home());
     else if (mode === 'menu') { if (e.code === 'KeyG') show('garage'); } else pause(!paused);
   }
   if (e.code === 'Enter' && page === 'title' && ready) begin();
@@ -298,7 +304,11 @@ const stayAwake = () => { try { navigator.wakeLock?.request('screen').catch(() =
 
 // Left thumb: a joystick that appears where the thumb lands. Sideways steers, back lifts the front,
 // forward drops it, and hard forward brakes. Slide too far and it follows, so turning back is instant.
-const buzz = pattern => { if (touching) try { navigator.vibrate?.(pattern); } catch {} };
+const buzz = pattern => {
+  if (!touching) return;
+  if (native) native.postMessage({ buzz: [pattern].flat() });
+  else try { navigator.vibrate?.(pattern); } catch {}
+};
 const curve = (t, dead) => Math.sign(t) * clamp((Math.abs(t) - dead) / (0.86 - dead), 0, 1);
 function joystick() {
   const zone = $('steer'), base = zone.querySelector('.stick'), knob = $('knob');
@@ -614,12 +624,11 @@ function drawBike(dt) {
   bike.rear.rotation.x = spin;
   bike.front.rotation.x = frontSpin;
   // Steers into the lean, less the faster it goes.
-  // On the back wheel it is the other way round: the tyre carves out to the side he is going,
-  // and the front end and bars swing out to the opposite one.
+  // On the back wheel the bike still leans into the swerve and tracks under him, but the front
+  // wheel and bars, up in the air, turn the other way.
   const lifted = mode === 'ride' && !ride.air ? clamp((ride.rel - 0.22) / 0.3, 0, 1) : 0;
   counter += (lifted - counter) * Math.min(1, dt * 6);
-  const shown = ride.lean * (1 - 1.65 * counter), nose = (heading + ride.lean * 0.35) * counter;
-  bike.turn.rotation.y = -ride.lean * 0.5 / (1 + ride.speed / 40) + clamp(ride.leanVel * 0.035, -0.2, 0.2) + ride.lean * 0.6 * counter; // and the other way first
+  bike.turn.rotation.y = -ride.lean * 0.5 / (1 + ride.speed / 40) * (1 - counter) + clamp(ride.leanVel * 0.035, -0.2, 0.2) * (1 - counter * 0.5) + 0.82 * Math.tanh(ride.lean * 1.9) * counter; // and the other way first
   bike.suspend(ride.squat * UNITS, ride.dive * UNITS);
   const wobble = ride.scraping && mode === 'ride' ? 0.07 + Math.sin(clock * 70) * 0.04 : 0;
   // Bent by past damage, and pushed up further by whatever the road demands right now.
@@ -635,7 +644,7 @@ function drawBike(dt) {
     // Curves get a natural lean of their own; the first half circle turns left, as does the second.
     const bend = !ride.air && place(d + ride.speed * 0.25).bend ? Math.min(0.4, 0.7 * Math.atan(ride.speed ** 2 / (RADIUS * PHYSICS.gravity * UNITS))) : 0;
     corner += (bend - corner) * Math.min(1, dt * 5);
-    lean = shown - corner;
+    lean = ride.lean - corner;
     lean = Math.sign(lean) * (Math.abs(lean) < 0.6 ? Math.abs(lean) : 0.6 + 0.3 * Math.tanh((Math.abs(lean) - 0.6) / 0.3)); // never flat on the road
     // A hard landing sets it weaving, and it shakes itself straight.
     sway += (-tilt * 90 - sway * 3.4) * dt;
@@ -645,8 +654,7 @@ function drawBike(dt) {
     pivot += ((ride.air ? 0.5 : ride.height - floor) - pivot) * Math.min(1, dt * 10);
     const low = (ride.height - pivot) * UNITS;
     frame(d, x, 0, -heading, bike.root.matrix);
-    const foot = PHYSICS.cgAhead * UNITS - reach(); // it swings round the tyre, which stays where it is
-    bike.root.matrix.multiply(tmp2.makeTranslation(0, low, -PHYSICS.cgAhead * UNITS + foot)).multiply(tmp.makeRotationY(nose)).multiply(tmp2.makeTranslation(0, 0, -foot)).multiply(tmp.makeRotationZ(-lean - tilt - body.rock)).multiply(tmp2.makeTranslation(0, pivot * UNITS, 0))
+    bike.root.matrix.multiply(tmp2.makeTranslation(0, low, -PHYSICS.cgAhead * UNITS)).multiply(tmp.makeRotationZ(-lean - tilt - body.rock)).multiply(tmp2.makeTranslation(0, pivot * UNITS, 0))
       .multiply(tmp.makeRotationY(-ride.turn - tilt * 0.5)).multiply(tmp.makeRotationX(ride.pitch)).multiply(tmp2.makeTranslation(0, -PHYSICS.cgAbove * UNITS, ahead * UNITS));
   }
   bike.root.updateMatrixWorld(true);
@@ -662,7 +670,7 @@ function drawBike(dt) {
     rider.draw(doll.now);
   } else if (dt > 0 || !doll) {
     const grips = bike.grips.map(g => bike.root.worldToLocal(g.getWorldPosition(V(0, 0, 0))));
-    const p = body.step({ ride, lean: shown, nose, crouch, slide, sink, tricks, grips, clock }, dt), want = rider.pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees);
+    const p = body.step({ ride, crouch, slide, sink, tricks, grips, clock }, dt), want = rider.pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees);
     for (const k in want) want[k].applyMatrix4(bike.root.matrixWorld);
     headAim.copy(want.head);
     doll ||= new Ragdoll(want);
@@ -881,6 +889,7 @@ function show(name) {
   document.body.classList.toggle('stopped', !!name && mode !== 'menu');
   showroom = name === 'garage' && mode === 'ride'; // look the bike over while shopping
   if (showroom) fleet.draw(0, d, false);
+  native?.postMessage({ awake: !name });
   if (name) { drawPage(); $(name).scrollTop = 0; $(name).querySelector('.main, button.back')?.focus({ preventScroll: true }); }
   aside();
 }
@@ -918,6 +927,7 @@ $('panel').addEventListener('click', e => {
   if (b.id === 'start') return begin();
   if (b.id === 'resume') return pause(false);
   if (b.id === 'quit') return quit();
+  if (b.id === 'legal') return fetch('licenses.txt').then(r => r.text()).then(t => { $('licenses').textContent = t; $('licenses').hidden = !$('licenses').hidden; });
   if (b.id === 'repair') { save.cash -= FENDER.cost; save.fender = 100; bike.fender.visible = true; chime([392, 523]); }
   else if (b.id === 'mute') mute();
   else if (b.id === 'help') save.help = !save.help;
@@ -975,7 +985,7 @@ $('eyes').setAttribute('aria-pressed', view === EYES);
 
 function begin() {
   startAudio();
-  if (PHONE) { try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch {} stayAwake(); }
+  if (PHONE && !native) { try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch {} stayAwake(); }
   mode = 'ride';
   document.body.classList.add('riding');
   show(null);
@@ -1035,7 +1045,7 @@ last = performance.now();
 requestAnimationFrame(loop);
 
 // Used by tests/browser.js
-window.game = { get state() { return { mode, d, x, heading, ride, score, save, cars, ratio }; }, input, tick, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: () => renderer.render(scene, camera), get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, info: renderer.info };
+window.game = { get state() { return { mode, d, x, heading, ride, score, save, cars, ratio }; }, input, tick, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: () => renderer.render(scene, camera), get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === top && 'serviceWorker' in navigator && location.protocol === 'https:') {

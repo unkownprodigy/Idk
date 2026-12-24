@@ -81,9 +81,9 @@ export class Body {
     this.weights = POSES.map((_, i) => ({ ground: new Spring(i ? 13 : 9.5, 0.85), air: new Spring(13, 0.9) }));
   }
   land(hard) { this.bob.v -= Math.min(hard, 9) * 0.62; this.nod.v += Math.min(hard, 9) * 0.55; }
-  // o: { ride, lean (of the bike under him), nose (how far its front points off his way), crouch, slide, sink, tricks: [{ on, air, t, side }], grips, clock }
+  // o: { ride, crouch, slide, sink, tricks: [{ on, air, t, side }], grips, clock }
   step(o, dt) {
-    const { ride, tricks } = o, lean = o.lean, push = clamp((ride.speed - this.speed) / Math.max(dt, 1e-3), -90, 60);
+    const { ride, tricks } = o, lean = ride.lean, push = clamp((ride.speed - this.speed) / Math.max(dt, 1e-3), -90, 60);
     this.speed = ride.speed;
     this.pushed += (push - this.pushed) * Math.min(1, dt * 14);
     const surge = this.surge.step(clamp(-this.pushed * 0.0075, -0.22, 0.42), dt);
@@ -128,7 +128,7 @@ export class Body {
       }
     });
     this.most = most;
-    this.head = { pitch: p.head + clamp(nod, -0.3, 0.3), yaw: clamp(-ride.lean * 0.45 - o.nose * 0.8, -0.9, 0.9), // he looks where he is going
+    this.head = { pitch: p.head + clamp(nod, -0.3, 0.3), yaw: clamp(-lean * 0.45, -0.9, 0.9), // he looks where he is going
       roll: lean * 0.3 };
     return p;
   }

@@ -6,10 +6,10 @@ dodge traffic, earn cash for every second, and try not to snap the rear fender.
 ## Run it
 
 `npm start`, then open the address it prints. There is no build step, so any static host
-works (GitHub Pages, Netlify and so on): upload `index.html`, `js/`, `assets/`, `icons/`,
+works (GitHub Pages, Netlify and so on): upload `index.html`, `js/`, `assets/`, `icons/`, `vendor/`, `licenses.txt`,
 `manifest.webmanifest` and `sw.js`. Opening
 `index.html` by double-clicking does not work, because browsers block modules from files.
-Three.js loads from a public CDN.
+Three.js is bundled in `vendor/three/`, so nothing loads from other sites.
 
 | | Keyboard | Gamepad | Phone |
 |---|---|---|---|

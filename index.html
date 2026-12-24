@@ -86,6 +86,8 @@ h3{margin:6px 0 -4px;font-size:18px;font-weight:700}
 .how{display:grid;grid-template-columns:auto minmax(0,1fr);font-size:17px;line-height:1.25}
 .how li{display:contents}.how li>*{padding:9px 0;border-bottom:1px solid var(--line)}
 .how b{font-weight:800;white-space:nowrap;padding-right:18px}.how span{font-weight:500}
+#about p{font-weight:500;max-width:34em}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:500 14px/1.4 Saira,sans-serif;user-select:text;-webkit-user-select:text}
 .touch .keys{display:none}body:not(.touch) .thumbs{display:none}
 
 .hud{visibility:hidden;color:#fff}.riding .hud{visibility:visible}.stopped .hud,.stopped #pads,.stopped #toast,body:not(.riding) #toast{visibility:hidden!important}
@@ -185,7 +187,15 @@ h3{margin:6px 0 -4px;font-size:18px;font-weight:700}
       <button class="row switch" id="traffic" role="switch"><b>Traffic<small>Other cars on the road</small></b><em></em></button>
       <button class="row switch" id="help" role="switch"><b>Riding help<small>Catches small mistakes in a wheelie</small></b><em></em></button>
       <button class="row" id="cam"><b>Camera<small>Tap to change</small></b><span></span></button>
+      <button class="row" data-go="about"><b>About and privacy</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
     </div>
+  </section>
+  <section class="page" id="about" hidden>
+    <header><button class="back" data-go="settings" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2>About</h2></header>
+    <h3>Keep it in the game</h3><p>These stunts are for the game only. Don't try them on a real road.</p>
+    <h3>Privacy</h3><p>Wheelie Highway collects nothing about you. It has no accounts, ads or tracking. Your cash, bike and settings are saved on this device, and deleting the game deletes them.</p>
+    <h3>Credits</h3><p>Built with three.js. Lettering in Saira by Omnibus-Type. Sky and road photographs from Poly Haven.</p>
+    <button class="row" id="legal"><b>Licenses</b></button><pre id="licenses" hidden></pre>
   </section>
   <section class="page" id="howto" hidden>
     <header><button class="back" data-go="back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2>Controls</h2></header>
@@ -247,7 +257,7 @@ loading.fail=()=>{if(over)return;over=true;clearInterval(timer);root.classList.a
 addEventListener('error',e=>{if(!window.game&&(!e.target.tagName||e.target.tagName==='SCRIPT'))loading.fail()},true);
 addEventListener('unhandledrejection',()=>{if(!window.game)loading.fail()})}
 </script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

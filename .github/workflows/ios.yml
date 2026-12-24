@@ -1,0 +1,73 @@
+# Builds the iPhone and iPad app on GitHub's Macs, so no Mac is needed.
+# Every push that touches the game: build, run it in the simulator, keep the screenshots.
+# "Run workflow" with "Send to App Store Connect" ticked: also sign it and upload it to TestFlight.
+# That needs four repository secrets; ios/README.md says where each one comes from.
+name: iPhone app
+on:
+  push:
+    paths: ['ios/**', '.github/workflows/ios.yml', 'index.html', 'js/**', 'assets/**', 'vendor/**', 'licenses.txt']
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Send to App Store Connect
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: ios
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for the simulator
+        run: |
+          xcodebuild -version
+          xcodebuild build -project WheelieHighway.xcodeproj -scheme WheelieHighway -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Play it in the simulator
+        run: ./check.sh build/Build/Products/Debug-iphonesimulator/WheelieHighway.app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator
+          path: ios/shots
+  archive:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for the App Store
+        run: |
+          xcodebuild archive -project WheelieHighway.xcodeproj -scheme WheelieHighway -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/app.xcarchive \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO -quiet
+          app=build/app.xcarchive/Products/Applications/WheelieHighway.app
+          plutil -p $app/Info.plist
+          test -f $app/PrivacyInfo.xcprivacy && test -f $app/www/index.html && test -f $app/Assets.car
+          echo "::notice title=App size::$(du -sh $app | cut -f1)"
+      - name: Sign and send to App Store Connect
+        if: inputs.upload
+        env:
+          KEY: ${{ secrets.ASC_KEY }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for name in KEY KEY_ID ISSUER_ID TEAM_ID; do
+            [ -n "${!name}" ] || { echo "::error::The secret for $name is missing. See ios/README.md"; exit 1; }
+          done
+          umask 077
+          key="$RUNNER_TEMP/key.p8"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$KEY" > "$key"
+          plutil -insert teamID -string "$TEAM_ID" ExportOptions.plist
+          xcodebuild -exportArchive -archivePath build/app.xcarchive -exportOptionsPlist ExportOptions.plist \
+            -exportPath build/export -allowProvisioningUpdates \
+            -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
