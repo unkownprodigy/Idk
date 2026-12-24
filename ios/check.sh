@@ -47,7 +47,8 @@ play $name-again READY 180 "$menu"
 # At least what was saved: a goal met on the way pays extra.
 kept=$(grep 'GAME READY' lines | grep -oE '"cash":[0-9]+' | cut -d: -f2)
 [ "${kept:-0}" -ge 777 ] && grep -q '"native":true' lines || { echo "::error title=$name::the save did not survive a restart"; bad=1; }
-play $name-sideways RODE 240 "$sideways"
+# An iPad app may not turn its own window, so only the iPhone is tried sideways.
+[ $name = phone ] && play $name-sideways RODE 240 "$sideways"
 # The home screen, to see the icon and its name.
 limit 30 xcrun simctl terminate "$device" $id >/dev/null 2>&1
 sleep 4; limit 60 xcrun simctl io "$device" screenshot "shots/$name-home.png" >/dev/null 2>&1

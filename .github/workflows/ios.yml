@@ -15,7 +15,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.event_name }}-${{ github.ref }} # so a push never cuts off an upload
   cancel-in-progress: true
 defaults:
   run:

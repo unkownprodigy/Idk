@@ -129,7 +129,7 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:500 14px/1.4 Saira
 #gas span{position:absolute;display:grid;place-items:center;border-radius:50%;text-align:center;line-height:1;font-weight:800;pointer-events:none;color:#fff}
 #go{right:calc(18px + var(--r));bottom:calc(18px + var(--b));width:108px;height:108px;background:var(--hot);border:4px solid #fff;font-size:29px;font-style:italic;font-weight:900!important}
 #go.on{background:#b81f0d;transform:scale(.94)}
-#gas .trick{width:70px;height:70px;font-size:15px;font-stretch:78%;padding:4px 9px;background:#14161aa6;border:3px solid #ffffffa6}
+#gas .trick{width:70px;height:70px;font-size:15px;font-stretch:78%;word-spacing:100vw;padding:2px;background:#14161aa6;border:3px solid #ffffffa6}
 #gas .trick.on{background:var(--good);color:var(--ink);border-color:#fff;transform:scale(1.1)}
 #t0{right:calc(20px + var(--r));bottom:calc(140px + var(--b))}
 #t1{right:calc(108px + var(--r));bottom:calc(116px + var(--b))}
@@ -149,6 +149,7 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:500 14px/1.4 Saira
   .main{min-height:56px;font-size:27px}.menu button{min-height:58px}.facts b{font-size:22px}
   #earn{font-size:32px}#times{font-size:34px}#move{font-size:19px}.touch #toast{bottom:64px;max-width:calc(100vw - 490px)}#trick{bottom:18px}
 }
+@media(max-height:700px){#pause header,#pause .main{order:-2}#pause .menu{order:-1}} /* the goals can scroll, the buttons shouldn't have to */
 @media(max-width:600px) and (max-height:480px){.row{padding-inline:10px}.row.hp{grid-template-columns:62px minmax(0,1fr) 66px;column-gap:8px}.row.hp>b:first-child{font-size:30px}.page{padding-right:52px}.menu button{padding-inline:8px;font-size:15px}}
 @media(min-width:700px) and (min-height:860px){
   .page{gap:20px}

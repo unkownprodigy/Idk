@@ -21,7 +21,6 @@ final class Game: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigati
         view = WKWebView(frame: .zero, configuration: setup)
         super.init()
         view.navigationDelegate = self
-        view.isOpaque = false // the launch picture shows through until the page is up
         view.backgroundColor = .clear
         view.scrollView.backgroundColor = .clear
         view.scrollView.isScrollEnabled = false
@@ -32,6 +31,7 @@ final class Game: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigati
     }
 
     private func load() {
+        view.isOpaque = false // the launch picture shows through until the page is up
         let scripts = view.configuration.userContentController
         scripts.removeAllUserScripts()
         // Plays along with the player's own music, and the mute switch works.

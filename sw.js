@@ -1,5 +1,5 @@
 // Newest version when online, last seen version when offline.
-const CACHE = 'wheelie-17';
+const CACHE = 'wheelie-18';
 const FILES = ['./', 'manifest.webmanifest', 'icons/icon-192.png', ...['main', 'config', 'physics', 'track', 'ramps', 'mesher', 'bike', 'world', 'audio', 'bodies', 'rider', 'score', 'traffic', 'vehicles'].map(f => `js/${f}.js`),
   ...['sky', 'asphalt', 'asphalt-n', 'grass', 'grass-n', 'green', 'bark', 'bark-n'].map(f => `assets/${f}.jpg`),
   'assets/rider.glb', 'assets/load.jpg', 'assets/load-tall.jpg', 'assets/saira.woff2', 'assets/saira-italic.woff2', 'licenses.txt', ...['three.module.min', 'addons/loaders/GLTFLoader', 'addons/utils/BufferGeometryUtils'].map(f => `vendor/three/${f}.js`)];
