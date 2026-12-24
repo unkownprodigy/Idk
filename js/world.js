@@ -484,7 +484,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     const glow = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 170, 28, 1, true).translate(0, 85, 0), new THREE.ShaderMaterial({
       uniforms: { night }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       vertexShader: 'varying float up,edge;void main(){up=uv.y;vec3 n=normalize(normalMatrix*normal);vec4 m=modelViewMatrix*vec4(position,1.);edge=abs(dot(n,normalize(m.xyz*vec3(1.,0.,1.))));gl_Position=projectionMatrix*m;}',
-      fragmentShader: 'varying float up,edge;uniform float night;void main(){gl_FragColor=vec4(mix(vec3(1.,.36,.05),vec3(1.),night),pow(1.-up,1.6)*(.03+.62*edge*edge)*(1.4-.4*night));}',
+      fragmentShader: 'varying float up,edge;uniform float night;void main(){gl_FragColor=vec4(mix(vec3(1.,.36,.05),vec3(1.),night),pow(1.-up,1.6)*(.03+.62*edge*edge)*(1.15-.15*night));}',
     }));
     const gem = new THREE.Mesh(new THREE.OctahedronGeometry(1.7), new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff', emissiveIntensity: 0.55, roughness: 0.2, metalness: 0.4 }));
     gem.position.y = 5;

@@ -41,8 +41,8 @@ Copy each block into the field with the same name in App Store Connect.
     SHARE THE ROAD
     Cars, vans, pickups and big rigs signal, brake and change lanes around you. Pass them close for extra cash. Not too close.
 
-    RIDE THE NIGHT
-    Wet roads, silver light and a city glowing in the dark. Want sun instead? It's one switch in the settings.
+    RIDE DAY OR NIGHT
+    Afternoon sun over a palm-lined coast, or one switch in the settings for wet roads, silver light and a city glowing in the dark.
 
     BUILD YOUR BIKE
     Spend what you earn in the garage on more power and new colors, and fix the fender you just scraped away.

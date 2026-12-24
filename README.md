@@ -2,8 +2,8 @@
 
 A 3D browser game: balance an electric dirt bike on its back wheel. **Play** is a coastal highway with traffic,
 boost ramps and a fender you can snap. **Open World** is the country inside that highway: hills, a dirt trail with
-more ramps, and a light to ride to, then another. Every second on one wheel pays. It is night, in the black and silver of the
-main menu; Settings has a switch for a sunny afternoon.
+more ramps, and a light to ride to, then another. Every second on one wheel pays. The menus
+are black and silver, the ride is in full colour on a sunny afternoon, and Settings has a switch for night.
 
 ## Run it
 
