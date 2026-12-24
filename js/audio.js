@@ -63,5 +63,32 @@ export function chime(notes) {
     o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.32);
   });
 }
+// Air rushing past: a swerve, a car, a leg.
+export function whoosh(volume = 0.4, freq = 600) {
+  if (!ctx) return;
+  const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime;
+  s.buffer = noise; b.type = 'bandpass'; b.Q.value = 1.4;
+  b.frequency.setValueAtTime(freq * 0.6, t);
+  b.frequency.linearRampToValueAtTime(freq * 1.5, t + 0.1);
+  b.frequency.exponentialRampToValueAtTime(freq * 0.45, t + 0.34);
+  g.gain.setValueAtTime(0.001, t);
+  g.gain.linearRampToValueAtTime(volume, t + 0.1);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+  s.connect(b); b.connect(g); g.connect(master);
+  s.start(t, Math.random()); s.stop(t + 0.38);
+}
+const beep = (type, f, volume, from, length, bend = 1) => {
+  const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + from;
+  o.type = type;
+  o.frequency.setValueAtTime(f, t);
+  o.frequency.exponentialRampToValueAtTime(f * bend, t + length);
+  g.gain.setValueAtTime(0.001, t);
+  g.gain.linearRampToValueAtTime(volume, t + 0.006);
+  g.gain.setValueAtTime(volume, t + length * 0.5);
+  g.gain.exponentialRampToValueAtTime(0.001, t + length);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + length + 0.02);
+};
+export function knock(n = 1) { if (ctx) { beep('sine', 210 + Math.min(n, 12) * 14, 0.5, 0, 0.09, 0.5); thud(0.35, 1400, 0.05); } }
+export function horn(coming) { if (ctx) for (const f of [370, 466]) beep('sawtooth', f * (coming ? 1.08 : 1), 0.05, 0.04, 0.38, coming ? 0.84 : 0.94); }
 export function setMuted(m) { muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.6, ctx.currentTime, 0.02); }
 export function pauseAudio(p) { if (ctx) p ? ctx.suspend() : ctx.resume(); }

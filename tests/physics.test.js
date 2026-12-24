@@ -1,8 +1,9 @@
 // node tests/physics.test.js : simulated riders, from pinned throttle to a careful human.
 import assert from 'node:assert/strict';
-import { MAPS } from '../js/config.js';
+import { MAPS, mph } from '../js/config.js';
 import { KINDS, profile } from '../js/ramps.js';
-import { judge, newRide, stepRide, newScore, stepScore, fenderWear, turnRate, BALANCE } from '../js/physics.js';
+import { newRide, stepRide, fenderWear, turn, aim, BALANCE } from '../js/physics.js';
+import { judge, newScore, stepScore, addMove, multiplier, newSwerve, stepSwerve, GOALS, current, meet } from '../js/score.js';
 
 const DT = 1 / 120, deg = r => r * 180 / Math.PI;
 function simulate(map, seconds, react, brain, fender = 100) {
@@ -40,7 +41,30 @@ for (const map of MAPS) {
 }
 const pinned = () => ({ throttle: 1, weight: 1 });
 assert(simulate(MAPS[3], 20, 0.1, pinned).looped > simulate(MAPS[3], 20, 0.1, pinned, 0).looped + 1, 'the fender buys time');
-assert(turnRate(simulate(MAPS[0], 3, 0.1, () => ({ throttle: 1, weight: -1, steer: 1 })).s) > 0.2, 'steering right turns right');
+// Steering: how long a lane change takes, flat out on the stick, and whether it settles without weaving.
+function weave(speed, wheelie, plan, map = MAPS[2]) {
+  const s = { ...newRide(), speed }, log = { x: 0, heading: 0, top: 0, lane: 0, back: 0, s };
+  if (wheelie) Object.assign(s, { pitch: 0.8, height: 1 / 3 + 0.68 * Math.sin(0.8) + 0.6 * Math.cos(0.8) });
+  for (let t = 0; t < 4; t += DT) {
+    const e = deg(s.rel) + deg(s.pitchVel) * 0.3 - 47, hold = !wheelie ? { throttle: 1, weight: -1 } : e < -4 ? { throttle: 1, weight: 1 } : e > 4 ? { weight: -0.3 } : { throttle: 1 };
+    const steer = plan(t);
+    stepRide(s, { throttle: 0, brake: 0, weight: 0, ...hold, steer }, map, 100, DT);
+    log.heading = turn(s, log.heading, DT);
+    log.x += s.speed * Math.sin(log.heading) * DT;
+    log.top = Math.max(log.top, log.x);
+    if (!log.lane && log.x > 14) log.lane = t;
+    if (!log.back && log.lane && log.x < 0) log.back = t;
+  }
+  return log;
+}
+for (const speed of [40, 60, 90]) for (const wheelie of [false, true]) {
+  const { lane } = weave(speed, wheelie, () => 1), there = weave(speed, wheelie, t => t < lane ? 1 : -1), let_go = weave(speed, wheelie, t => t < 0.5 ? 1 : 0);
+  console.log(`${mph(speed)} mph ${wheelie ? 'on one wheel' : 'on two'}: a lane in ${lane.toFixed(2)}s, and back in ${(there.back - lane).toFixed(2)}s, drifts ${(let_go.top - let_go.x).toFixed(2)} after letting go`);
+  assert(lane > 0.2 && lane < 0.8, 'changes lane quickly');
+  assert(there.back - lane < 1.1, 'and swings back quickly');
+  assert(Math.abs(let_go.heading) < 0.01 && let_go.top - let_go.x < 0.6, 'and runs straight when you let go');
+  if (wheelie) assert(there.s.rel > 0.3 && !there.s.looped, 'without losing the wheelie');
+}
 // Suspension, brakes and landing behave like a real bike.
 const run = (input, seconds, s = newRide(), help = true) => { let low = 0; for (let t = 0; t < seconds; t += DT) { stepRide(s, { throttle: 0, brake: 0, steer: 0, weight: 0, ...input }, MAPS[2], 100, DT, help); low = Math.min(low, deg(s.pitch)); } return { s, low }; };
 const still = run({}, 2).s;
@@ -105,4 +129,25 @@ row('kicker 45 never lets go', greedy);
 assert(jump('big', 50, true, () => ({ steer: 1 })).crash || jump('big', 56, true, () => ({ steer: 1 })).crash, 'holding a spin too long hurts');
 assert(judge(twice.trick).cash > judge(flip2()).cash * 1.5, 'two flips pay more than one');
 function flip2() { return jump('big', 70, true, flipFor(1)).trick; }
+// Combos: different moves raise the multiplier, repeats don't, and a short touch down doesn't end it.
+{
+  const s = newScore(), wheel = { air: 0, rel: 0.8, speed: 50 }, down = { air: 0, rel: 0, speed: 50 };
+  const go = (ride, seconds) => { let done = null; for (let t = 0; t < seconds; t += DT) done = stepScore(s, ride, DT) || done; return done; };
+  go(wheel, 2);
+  const one = addMove(s, 'Knee knocks', 10), two = addMove(s, 'One leg', 10), again = addMove(s, 'One leg', 10);
+  assert(one === 20 && two === 30 && again < two / 2 && multiplier(s) === 3, 'fresh moves build the multiplier');
+  assert(!go(down, 1) && !go(wheel, 1) && s.moves === 2, 'a quick touch down keeps the combo');
+  assert(s.time < 1.1 && s.longest >= 1.9, 'but starts a new wheelie');
+  const paid = go(down, 1.5);
+  assert(paid && paid.mult === 3 && paid.cash > 60 && !s.active, 'and it pays out once the front stays down');
+  const w = newSwerve();
+  let n = 0;
+  for (let t = 0; t < 3; t += DT) n += stepSwerve(w, { air: 0, speed: 50, lean: 0.7 * Math.sin(t * 7) }, DT);
+  assert(n >= 5 && w.row === n, 'counts swerves');
+  for (let t = 0; t < 2; t += DT) stepSwerve(w, { air: 0, speed: 50, lean: 0 }, DT);
+  assert(w.row === 0, 'until you stop');
+  const done = [];
+  assert(current(done).length === 3 && meet(done, 'wheelie', 25).length === 1 && meet(done, 'wheelie', 1).length === 0, 'goals');
+  while (current(done).length) { const g = GOALS[current(done)[0]]; assert(meet(done, g.on, g.need).length, g.text); }
+}
 console.log('ok');

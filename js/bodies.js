@@ -91,7 +91,7 @@ const RODS = [['pelvis', 'neck'], ['neck', 'head'], ['shoulderR', 'shoulderL'], 
   ...pair('shoulder', 'elbow'), ...pair('elbow', 'hand'), ...pair('hip', 'knee'), ...pair('knee', 'ankle'),
   ...['neck', 'pelvis', 'head'].flatMap(a => [[a, 'shoulderR'], [a, 'shoulderL']]), ['neck', 'hipR'], ['neck', 'hipL'], ['shoulderR', 'hipL'], ['shoulderL', 'hipR']];
 // Joints that may fold, but not all the way: [a, b, least distance].
-const LIMITS = [...pair('shoulder', 'hand').map(p => [...p, 0.7]), ...pair('hip', 'ankle').map(p => [...p, 1]), ['kneeR', 'kneeL', 0.45], ['ankleR', 'ankleL', 0.4], ['head', 'pelvis', 1.7], ['kneeR', 'neck', 1.1], ['kneeL', 'neck', 1.1], ['handR', 'handL', 0.3]];
+const LIMITS = [...pair('shoulder', 'hand').map(p => [...p, 0.7]), ...pair('hip', 'ankle').map(p => [...p, 1]), ['kneeR', 'kneeL', 0.36], ['ankleR', 'ankleL', 0.4], ['head', 'pelvis', 1.7], ['kneeR', 'neck', 1.1], ['kneeL', 'neck', 1.1], ['handR', 'handL', 0.3]];
 
 // How strongly each joint is pulled to the riding pose: [holding firm, hanging loose], radians/second.
 const both = (k, v) => ({ [k + 'R']: v, [k + 'L']: v });
@@ -104,7 +104,7 @@ export class Ragdoll {
     this.goal = {};
     for (const k of JOINTS) { this.old[k] = joints[k].clone(); this.goal[k] = joints[k].clone(); }
     this.sub = STEP;
-    this.feet = 1; // 1: on the pegs, 0: kicked loose
+    this.feet = [1, 1]; // right and left. 1: held where the pose puts it, 0: kicked loose
     this.rods = RODS.map(([a, b]) => [joints[a], joints[b], joints[a].distanceTo(joints[b])]);
     this.limits = LIMITS.map(([a, b, d]) => [joints[a], joints[b], d]);
     this.spare = 0;
@@ -112,6 +112,7 @@ export class Ragdoll {
   }
   // Riding: the same ragdoll, hanging on. Hands stay on the grips and muscles pull every other
   // joint towards the pose; the looser he is (0..1), the more he is just thrown about.
+  // feet: how firmly each foot is planted, right then left.
   ride(dt, pose, loose, feet) {
     if (dt <= 0) return;
     const { now, old, goal } = this, n = Math.max(1, Math.round(dt / STEP)), sub = dt / n, jump = now.pelvis.distanceTo(pose.pelvis) > 9;
@@ -122,8 +123,8 @@ export class Ragdoll {
       (this.move ||= {})[k] = (this.move[k] || V()).copy(c);
     }
     this.sub = sub;
-    this.feet += clamp(feet - this.feet, -dt * 9, dt * 5);
-    const slack = 1 - loose, ease = 0.65 - loose * 0.5, held = this.feet * this.feet;
+    const held = this.feet = this.feet.map((f, i) => f + clamp(feet[i] - f, -dt * 9, dt * 5));
+    const slack = 1 - loose, ease = 0.65 - loose * 0.5;
     for (let i = 0; i < n; i++) {
       for (const k of JOINTS) {
         const p = now[k], o = old[k], [firm, limp] = MUSCLE[k], w = limp + (firm - limp) * slack * slack, a = w * w * sub * sub, b = Math.min(1, 2 * ease * w * sub);
@@ -139,7 +140,8 @@ export class Ragdoll {
       }
       for (let j = 0; j < 7; j++) {
         now.handR.copy(goal.handR); now.handL.copy(goal.handL);
-        if (held > 0.01) { now.ankleR.lerp(goal.ankleR, held); now.ankleL.lerp(goal.ankleL, held); }
+        now.ankleR.lerp(goal.ankleR, held[0] * held[0]);
+        now.ankleL.lerp(goal.ankleL, held[1] * held[1]);
         this.joint();
       }
       now.handR.copy(goal.handR); now.handL.copy(goal.handL);

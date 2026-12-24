@@ -13,15 +13,24 @@ Three.js and the font load from public CDNs.
 
 | | Keyboard | Gamepad | Phone |
 |---|---|---|---|
-| Gas / rear brake | W / S | R2 / L2 | Right thumb: hold / slide to the top |
-| Lean back / forward | Space / Shift | Left stick down / up | Right thumb down / up |
-| Steer | A / D | Left stick | Left thumb |
-| Camera, garage, sound | C, G, M | | Top buttons |
+| Gas / brake | W / S | R2 / L2 | Gas button / joystick hard forward |
+| Lean back / forward | Space / Shift | Left stick down / up | Joystick back / forward |
+| Swerve, spin in the air | A / D | Left stick | Joystick sideways |
+| Tricks (hold) | J, K, L | Square, triangle, circle | Slide from Gas on to a trick |
+| Camera, garage, sound | C, G, M | | Pause button |
+
+## Tricks and combos
+
+On one wheel: knee knocks, one leg, one hand (one leg and one hand go together). In the air the
+same buttons do a heel clicker, can-can and Superman, on top of flips and spins. Swerves, close
+passes and jumping cars count too. Each different move raises the multiplier; repeating one of the
+last few pays less. The combo is paid 1.3 seconds after both wheels come down, and lost in a crash.
+Goals (garage) pay extra.
 
 ## On phones
 
-Thumb pads appear wherever you touch. Phones get smaller shadows and a resolution cap,
-which drop further if the frame rate falls below 27. On its own https site the game can be
+The joystick appears wherever the left thumb lands and follows it. Phones get smaller shadows and a
+resolution cap, which drop further if the frame rate falls below 27. On its own https site the game can be
 added to the home screen and played offline (`manifest.webmanifest`, `sw.js`).
 
 ## Physics
@@ -36,7 +45,8 @@ The figures in `js/config.js` are estimates, not the manufacturer's data.
 
 - `js/config.js`: power, payouts, prices, colours, balance help
 - `js/ramps.js`: ramp shapes and where they stand round the loop
-- `js/physics.js`: riding model and scoring (`npm test` checks it)
+- `js/physics.js`: riding model; `js/score.js`: tricks, combos and goals (`npm test` checks both)
+- `js/rider.js`: how his body moves on the bike, and the shape of each trick
 - `js/bodies.js`: crash physics: rigid-body bike and fender, ragdoll rider (he is one while riding too, holding on by his hands and feet)
 - `tools/make-rider.py`: sculpts the rider (skin, hair, clothes) from the character sheet in
   `tools/rider-ref.png` and `tools/rider-body.png` and writes

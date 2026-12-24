@@ -19,12 +19,12 @@ export const PHYSICS = { // SI units: metres, kilograms, newtons, seconds
   brakeRear: 1500, // N at the tyre
   brakeFront: 1200,
   regen: 110, // motor drag with the throttle shut
-  maxLean: 40, // degrees
+  maxLean: 46, // degrees
   loopAngle: 102, // past this you have looped out
   // The rider's reflexes: resisting torque (N m) and an educated throttle hand.
   // In the air: how fast he can throw the bike round, radians/second, and how quickly.
   air: { flip: 7.2, turn: 6.4, quick: 4.5, goal: 45 },
-  help: { damping: 17, range: 30, base: 1.4, torque: 1300, lift: 0.6, climb: 0.9, cruise: 0.2, hold: 0.75, limit: 950, tuck: 0.7, burst: 1.35, release: 0.6 },
+  help: { damping: 17, range: 30, base: 1.4, torque: 1300, lift: 0.6, climb: 0.9, cruise: 0.2, hold: 0.75, limit: 950, tuck: 0.7, burst: 1.35, release: 0.6, trick: 0.3 },
 };
 export const FENDER = {
   scrapeAngle: 84, // for the dial; the real contact is worked out from the tail's position
@@ -35,26 +35,38 @@ export const FENDER = {
   damagePerSecond: 16,
   cost: 150,
 };
+export const STEER = {
+  roll: 17, damping: 0.86, // how fast it falls into a lean (radians/second), and how firmly it stops there
+  wheelie: 0.86, // share of the lean he can use on one wheel
+  across: 38, least: 0.3, most: 0.72, // speed across the road at full stick, and the limits of the angle that takes
+  quick: 11, // how fast the bike comes round to that angle
+  slide: 0.6, // most of the tyre's grip that cornering can use up
+};
 export const WHEELIE = {
-  minAngle: 12, minSpeed: 8, grace: 0.2, minDuration: 0.6,
-  cashPerSecond: 12, multiplierEvery: 5, maxMultiplier: 8, scrapeBonus: 1.5, nearMiss: 25,
-  // Tricks: airtime per second, then each flip and full turn. Landing in a wheelie pays double.
-  airtime: 20, backflip: 100, frontflip: 140, spin: 90, jumpCar: 60,
+  minAngle: 12, minSpeed: 8, minDuration: 0.6, grace: 0.25,
   boost: 7, // speed for landing on the back wheel, and again for each flip
+};
+// A combo starts when the front comes up and is paid once both wheels have been down for `link` seconds.
+export const COMBO = {
+  link: 1.3, cashPerSecond: 8, stepEvery: 6, most: 20, scrapeBonus: 1.5,
+  fresh: 4, stale: 0.4, // a move among the last few again pays this share and doesn't raise the multiplier
+  close: 15, inches: 35, swerve: 8, jumpCar: 40, knock: 4, trickPerSecond: 14,
+  // Airtime per second, then each flip and full turn. Landing in a wheelie pays double.
+  airtime: 12, backflip: 60, frontflip: 85, spin: 55,
 };
 // force: peak thrust at the tyre in newtons. power: watts. top: geared top speed.
 export const MAPS = [
-  { name: '20 hp, learner', force: 1750, power: 15000, top: 62, cost: 0 },
-  { name: '35 hp, trail', force: 2100, power: 26000, top: 78, cost: 750 },
-  { name: '60 hp, race', force: 2600, power: 45000, top: 96, cost: 3000 },
-  { name: '80 hp, alpha', force: 3100, power: 60000, top: 116, cost: 9000 },
+  { name: '24 hp, learner', force: 1850, power: 18000, top: 74, cost: 0 },
+  { name: '39 hp, trail', force: 2200, power: 29000, top: 90, cost: 1200 },
+  { name: '63 hp, race', force: 2650, power: 47000, top: 106, cost: 6000 },
+  { name: '80 hp, alpha', force: 3150, power: 60000, top: 124, cost: 20000 },
 ];
 export const COLORS = [
   { name: 'White', hex: '#eceae6', cost: 0 },
   { name: 'Grey', hex: '#59615f', cost: 0 },
-  { name: 'Red', hex: '#c81f27', cost: 500 },
-  { name: 'Volt', hex: '#c3ea2c', cost: 1500 },
-  { name: 'Sky', hex: '#3f9fe0', cost: 1500 },
+  { name: 'Red', hex: '#c81f27', cost: 800 },
+  { name: 'Volt', hex: '#c3ea2c', cost: 2500 },
+  { name: 'Sky', hex: '#3f9fe0', cost: 2500 },
 ];
 export const WHEEL_RADIUS = 1;
 export const WHEELBASE = 4.4;

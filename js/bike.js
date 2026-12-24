@@ -271,12 +271,12 @@ export async function buildRider() {
     bones[name].position.copy(at);
     bones[name].quaternion.setFromRotationMatrix(basis.makeBasis(x, y, z));
   };
-  // j: a position for every joint. look: extra head pitch.
-  function draw(j, look = 0) {
+  // j: a position for every joint. look, yaw, roll: how the head turns on the neck.
+  function draw(j, look = 0, yaw = 0, roll = 0) {
     const right = j.shoulderR.clone().sub(j.shoulderL), up = j.neck.clone().sub(j.pelvis), across = j.hipR.clone().sub(j.hipL);
     set('torso', j.pelvis, up, right);
     set('head', j.head, j.head.clone().sub(j.neck), right);
-    bones.head.rotateX(look + 0.21); // the head sits a little ahead of the neck
+    bones.head.rotateY(yaw).rotateX(look + 0.21).rotateZ(roll); // the head sits a little ahead of the neck
     for (const k of ['R', 'L']) {
       const [s, e, h, t, n, a] = ['shoulder', 'elbow', 'hand', 'hip', 'knee', 'ankle'].map(p => j[p + k]);
       const upper = s.clone().sub(e), fore = e.clone().sub(h), shin = n.clone().sub(a), hinge = upper.clone().cross(fore);
@@ -289,19 +289,21 @@ export async function buildRider() {
       set('foot' + k, a, shin.normalize().lerp(up.clone().normalize(), 0.35), across);
     }
   }
-  // hip: seat position, bend: torso forward lean, hands/feet: targets
-  function pose(hip, bend, hands, feet) {
-    const along = V(0, Math.cos(bend), -Math.sin(bend)), j = { pelvis: hip.clone() };
+  // hip: seat position, bend: torso forward lean, hands/feet: targets, tip: torso leaning sideways,
+  // twist: shoulders turning, knees: which way each knee points (right first).
+  function pose(hip, bend, hands, feet, tip = 0, twist = 0, knees = null) {
+    const along = V(Math.sin(tip), Math.cos(bend) * Math.cos(tip), -Math.sin(bend) * Math.cos(tip)), j = { pelvis: hip.clone() };
+    const across = V(Math.cos(tip) * Math.cos(twist), -Math.sin(tip), Math.sin(twist));
     j.neck = hip.clone().addScaledVector(along, 1.62);
-    j.head = j.neck.clone().add(V(0, 0.36, -0.08));
+    j.head = j.neck.clone().add(V(along.x * 0.2, 0.36, -0.08));
     ['R', 'L'].forEach((side, i) => {
       const s = i ? -1 : 1;
-      j['shoulder' + side] = hip.clone().addScaledVector(along, 1.3).add(V(0.46 * s, 0, 0));
+      j['shoulder' + side] = hip.clone().addScaledVector(along, 1.3).addScaledVector(across, 0.46 * s);
       j['hand' + side] = hands[i].clone();
       j['elbow' + side] = joint(j['shoulder' + side], hands[i], 0.98, 0.95, V(s * 1.2, 0.1, 0.5));
       j['hip' + side] = hip.clone().add(V(0.22 * s, 0, 0));
       j['ankle' + side] = feet[i].clone().add(V(0, 0.3, 0.12));
-      j['knee' + side] = joint(j['hip' + side], j['ankle' + side], 1.3, 1.25, V(s * 0.45, 0.35, -1));
+      j['knee' + side] = joint(j['hip' + side], j['ankle' + side], 1.3, 1.25, knees ? knees[i] : V(s * 0.45, 0.35, -1));
     });
     return j;
   }

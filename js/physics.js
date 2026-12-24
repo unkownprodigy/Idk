@@ -1,9 +1,9 @@
-// The riding model and the scoring. No graphics in here, so tests/ can run it.
+// The riding model. No graphics in here, so tests/ can run it.
 //
 // Side view of the bike as one rigid body on two sprung wheels. Every force acts at a
 // real place (tyre contact patches, centre of mass, tail of the fender) and wheelies,
 // squat, brake dive, stoppies, wheelspin and landings all come out of the sums.
-import { PHYSICS as P, FENDER as F, WHEELIE as W, UNITS } from './config.js';
+import { PHYSICS as P, STEER as S, FENDER as F, WHEELIE as W, UNITS } from './config.js';
 
 const rad = d => d * Math.PI / 180;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -14,7 +14,7 @@ const SAG_REAR = LOAD_REAR / P.spring, SAG_FRONT = LOAD_FRONT / P.spring;
 export const BALANCE = Math.atan(P.cgAhead / P.cgAbove);
 
 export const newRide = () => ({
-  speed: 0, pitch: 0, pitchVel: 0, lean: 0, height: REST, rise: 0, body: 0, dist: 0,
+  speed: 0, pitch: 0, pitchVel: 0, lean: 0, leanVel: 0, height: REST, rise: 0, body: 0, dist: 0,
   squat: 0, dive: 0, slip: 0, skid: 0, thrust: 0, airborne: 0, front: true,
   scraping: false, scrape: 0, looped: false, endo: false, landing: 0,
   // In the air: time since either wheel touched, time left, and how far it has turned over and round.
@@ -83,7 +83,7 @@ function substep(s, input, map, fender, help, dt, land, moved) {
   const tall = Math.max(0.3, -(rcx * back.nx + rcy * back.ny)); // centre of mass above the contact
 
   // Grip is shared between cornering and driving or braking.
-  const side = Math.abs(v * turnRate(s)) / P.gravity / P.grip;
+  const side = Math.min(S.slide, Math.abs(Math.tan(s.lean)) / P.grip);
   const share = Math.sqrt(Math.max(0.15, 1 - side * side));
   const rearGrip = P.grip * rearLoad * share, frontGrip = P.grip * frontLoad * share;
 
@@ -150,7 +150,7 @@ function substep(s, input, map, fender, help, dt, land, moved) {
     } else {
       // A trained rider's reflexes: resists pitching, hardest near the balance point.
       // 1 around the balance point, fading out either side.
-      let near = help ? clamp((rad(h.range) - Math.abs(rel - BALANCE)) / rad(12), 0, 1) : 0;
+      let near = help ? clamp((rad(h.range) - Math.abs(rel - BALANCE)) / rad(12), 0, 1) * (1 - h.trick * (input.trick || 0)) : 0;
       // It never stops you setting the front down: off the gas or leaning forward, let it fall.
       const down = Math.max(0, -s.body);
       if (w < 0) near *= input.throttle * (1 - down * h.release);
@@ -244,8 +244,13 @@ export function stepRide(s, input, map, fender, dt, help = true, land = FLAT) {
   const steps = Math.max(1, Math.round(dt * 480)), from = s.dist;
   for (let i = 0; i < steps; i++) substep(s, input, map, fender, help, dt / steps, land, s.dist - from);
   const flying = s.air > 0;
-  const target = flying ? input.steer * 0.5 * Math.min(1, s.air * 2) : input.steer * rad(P.maxLean) * (s.front ? 1 : 0.6) * Math.min(1, s.speed / 20);
-  s.lean += (target - s.lean) * (1 - Math.exp(-5 * dt));
+  // The lean is a stiff spring with a little less damping than it needs: quick in, quick out, no snap.
+  const target = flying ? input.steer * 0.35 * Math.min(1, s.air * 2) : input.steer * rad(P.maxLean) * (s.front ? 1 : S.wheelie) * Math.min(1, s.speed / 20);
+  const w = flying ? S.roll * 0.4 : S.roll;
+  for (let i = 0; i < 2; i++) {
+    s.leanVel += (w * w * (target - s.lean) - 2 * S.damping * w * s.leanVel) * dt / 2;
+    s.lean += s.leanVel * dt / 2;
+  }
 
   // Turning round in the air, about the vertical.
   if (flying) {
@@ -262,34 +267,10 @@ export function stepRide(s, input, map, fender, dt, help = true, land = FLAT) {
   return s;
 }
 
-// A leaning bike turns at g tan(lean) / v. In radians/second, positive to the right.
-export const turnRate = s => P.gravity * UNITS * Math.tan(s.lean) / Math.max(s.speed, 14);
-
-export const newScore = () => ({ active: false, time: 0, cash: 0, down: 0 });
-export const multiplier = t => Math.min(W.maxMultiplier, 1 + Math.floor(t / W.multiplierEvery));
-
-// Returns { time, cash } when a wheelie is landed, otherwise null.
-export function stepScore(s, ride, dt) {
-  if (ride.air > 0.1 ? s.active : ride.rel >= rad(W.minAngle) && ride.speed >= W.minSpeed) { // a jump keeps a wheelie going
-    s.active = true;
-    s.down = 0;
-    s.time += dt;
-    s.cash += W.cashPerSecond * multiplier(s.time) * clamp(ride.speed / 50, 0.4, 2) * (ride.scraping ? W.scrapeBonus : 1) * dt;
-    return null;
-  }
-  if (!s.active || (s.down += dt) < W.grace) return null;
-  const result = { time: s.time, cash: Math.floor(s.cash) };
-  Object.assign(s, newScore());
-  return result.time >= W.minDuration ? result : null;
-}
-// What a landed jump is worth, and what to call it.
-export function judge(t) {
-  const n = Math.abs(t.flips), each = t.flips < 0 ? W.frontflip : W.backflip;
-  const times = k => ['', '', 'Double ', 'Triple ', 'Quad '][k] ?? `${k}x `;
-  const names = [n && `${times(n)}${t.flips < 0 ? 'frontflip' : 'backflip'}`, t.spins && `${t.spins * 360}`].filter(Boolean);
-  const cash = Math.round((Math.max(0, t.air - 0.5) * W.airtime + each * n * (n + 1) / 2 + W.spin * t.spins * (t.spins + 1) / 2) * (t.clean ? 2 : 1));
-  return { cash, name: (names.join(' + ') || (t.air > 1.4 ? 'big air' : '')).replace(/^./, c => c.toUpperCase()) };
-}
+// Which way it points across the road, radians, positive to the right. A bike at this speed would
+// need seconds to change lanes; this one goes where the stick says, by way of the lean.
+export const aim = s => clamp(S.across / Math.max(s.speed, 1), S.least, S.most) * clamp(s.lean / rad(P.maxLean), -1.1, 1.1);
+export const turn = (s, heading, dt) => heading + (aim(s) - heading) * (1 - Math.exp(-S.quick * dt));
 
 // Wears with speed and with how hard the tail is pressed into the road.
 export const fenderWear = (ride, dt) => F.damagePerSecond * clamp(ride.speed / 50, 0.25, 2) * clamp(ride.scrape / 500, 0.3, 3) * dt;

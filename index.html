@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Wheelie highway</title>
-<meta name="claude:search" content="Wheelie highway is a 3D motorbike wheelie game for phones and computers. The player balances an electric dirt bike on its back wheel along a sunny palm-lined highway, hits ramps for backflips, frontflips and 360s, lands back in the wheelie, dodges traffic and spends the cash in a garage. The rider is a Black man in streetwear: curly hair, black zip hoodie, stacked black jeans and black-and-white trainers. Also a stunt bike, dirt bike or wheelie simulator game.">
+<meta name="claude:search" content="Wheelie highway is a 3D motorbike wheelie game for phones and computers. The player balances an electric dirt bike on its back wheel along a sunny palm-lined highway, does knee knocks, one-leg stands and fast swerves, hits ramps for backflips, frontflips and 360s, chains it all into combos, dodges traffic and spends the cash in a garage. The rider is a Black man in streetwear: curly hair, black zip hoodie, stacked black jeans and black-and-white trainers. Also a stunt bike, dirt bike or wheelie simulator game.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#16181c">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:ital,wght@0,600;0,800;1,800;1,900&display=swap">
@@ -27,54 +27,58 @@ dt{font-weight:800}dd{margin:0;color:var(--soft)}
 .riding #title{display:none}
 .hud{visibility:hidden}.riding .hud{visibility:visible}
 
-#wallet{position:fixed;left:calc(16px + var(--l));top:calc(12px + var(--t));line-height:1.05;text-shadow:0 1px 6px #16181ccc}
-#cash{font-size:36px;font-weight:800}#best{font-size:18px}
-#tools{position:fixed;z-index:1;right:calc(12px + var(--r));top:calc(12px + var(--t));display:flex;gap:6px}
-#tools button{background:#16181ca6;padding:0 14px;min-height:44px}
-#tools button:hover{background:var(--dark)}
-#run{position:fixed;left:50%;top:calc(64px + var(--t));translate:-50% 0;text-align:center;opacity:0;transition:opacity .15s;text-shadow:0 2px 10px #16181cd9;pointer-events:none}
+#wallet{position:fixed;left:calc(16px + var(--l));top:calc(12px + var(--t));line-height:1.1;text-shadow:0 1px 6px #16181ccc;font-variant-numeric:tabular-nums}
+#cash{font-size:32px;font-weight:800}#speed{font-size:20px}#fender{color:#ffb09f}
+#shop{position:fixed;z-index:1;right:calc(12px + var(--r));top:calc(12px + var(--t));width:48px;height:48px;border-radius:50%;background:#16181c8c;display:grid;place-items:center}
+#shop:hover{background:var(--dark)}#shop svg{width:18px;height:18px;fill:var(--ink)}
+#top{position:fixed;left:50%;top:calc(14px + var(--t));translate:-50% 0;width:min(300px,56vw);display:grid;justify-items:center;gap:5px;text-align:center;pointer-events:none;text-shadow:0 2px 10px #16181cd9}
+#run{opacity:0;transition:opacity .2s;display:grid;justify-items:center;gap:2px}
 #run.show{opacity:1}
-#time{font-size:clamp(60px,12vw,96px);line-height:.9;font-weight:900;font-style:italic;font-variant-numeric:tabular-nums}
-#run p{margin:4px 0 0;font-size:26px;font-weight:800;display:flex;gap:14px;justify-content:center}
+#run p{margin:0;display:flex;gap:12px;align-items:baseline;font-weight:900;font-style:italic;line-height:.95;font-variant-numeric:tabular-nums}
+#times{font-size:clamp(46px,9vw,72px);color:var(--good)}#earn{font-size:clamp(30px,6vw,46px)}
+#move{font-size:22px;font-weight:800;min-height:1.3em;white-space:nowrap}
+#run::after{content:"";height:3px;width:120px;background:var(--ink);transform:scaleX(var(--left,1));opacity:calc((1 - var(--left,1))*9)}
+#bar{position:relative;width:100%;height:12px;border-radius:6px;background:#16181c99;opacity:0;transition:opacity .2s;order:-1}
+#bar.show{opacity:1}
+#sweet,#danger{position:absolute;top:0;bottom:0}#sweet{background:var(--good);opacity:.65}#bar.good #sweet{opacity:1}
+#danger{right:0;background:var(--hot);border-radius:0 6px 6px 0}
+#needle{position:absolute;top:-5px;bottom:-5px;width:6px;margin-left:-3px;border-radius:3px;background:var(--ink);box-shadow:0 0 0 2px #16181c}
+#time{font-size:18px;font-variant-numeric:tabular-nums;font-style:normal;font-weight:600}
+.pop{animation:pop .28s cubic-bezier(.2,1.4,.4,1)}@keyframes pop{from{transform:scale(1.45)}}
 #trick{position:fixed;left:50%;bottom:calc(26px + var(--b));translate:-50% 0;font-size:clamp(26px,5vw,40px);font-weight:900;font-style:italic;white-space:nowrap;text-shadow:0 2px 10px #16181c;pointer-events:none;font-variant-numeric:tabular-nums}
-@media(max-width:480px){#trick{bottom:calc(240px + var(--b))}}
-#toast{position:fixed;left:50%;top:max(33%,205px);translate:-50% 0;font-size:clamp(24px,5vw,36px);font-weight:800;font-style:italic;text-align:center;width:max-content;max-width:calc(100vw - 32px);line-height:1.1;text-wrap:balance;opacity:0;transition:opacity .3s;text-shadow:0 2px 10px #16181c;pointer-events:none}
-#toast.show{opacity:1;transition:none}#toast.good{color:var(--good)}#toast.hot{color:#ffb09f}
-
-#dial{position:fixed;right:20px;bottom:16px;width:176px;pointer-events:none}
-#dial svg{display:block;width:100%;overflow:visible}
-#dial path{fill:none;stroke-width:13}
-#track{stroke:#16181cb3}#sweet{stroke:var(--good)}#danger{stroke:var(--hot)}
-#dial div{position:absolute;left:18%;bottom:42px;font-weight:800;line-height:.85;text-shadow:0 1px 6px #16181c}
-#speed{font-size:44px;font-variant-numeric:tabular-nums}
-#fender{display:block;text-align:center;text-shadow:0 1px 6px #16181c}#fender.low{color:#ffb09f}
+@media(max-width:480px){#trick{bottom:calc(236px + var(--b))}}
+#toast{position:fixed;left:50%;bottom:calc(76px + var(--b));translate:-50% 0;font-size:clamp(23px,4.6vw,34px);font-weight:800;font-style:italic;text-align:center;width:max-content;max-width:min(26em,100vw - 32px);line-height:1.1;text-wrap:balance;opacity:0;transition:opacity .3s;text-shadow:0 2px 10px #16181c;pointer-events:none}
+#toast.show{opacity:1;transition:none}#toast.good{color:var(--good)}#toast.hot{color:#ffb09f}#toast.plain{font-style:normal;font-size:clamp(20px,3.4vw,26px)}
 
 #pads{display:none}
 .touch.riding #pads{display:block}
-.zone{position:fixed;bottom:0;height:64%;width:50%;touch-action:none}
+.zone{position:fixed;bottom:0;height:72%;width:50%;touch-action:none}
 #steer{left:0}#gas{right:0}
-.pad{position:absolute;bottom:calc(20px + var(--b));background:#16181c80;border:2px solid #fff7ef59;border-radius:46px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;font-size:15px}
-.pad.on{background:#16181cb3;border-color:#fff7efb3}
-#steer .pad{left:calc(14px + var(--l));width:172px;height:92px;padding:0 12px}
-#gas .pad{right:calc(14px + var(--r));width:92px;height:204px;padding:12px 0;flex-direction:column}
-.knob{position:absolute;inset:0;margin:auto;width:70px;height:70px;border-radius:50%;background:var(--ink);color:var(--dark);display:grid;place-items:center;font-size:20px;font-weight:800}
-#gas .knob{background:var(--hot);color:#1c0a08}
-.pad svg{width:20px;height:20px;fill:var(--ink)}
-.touch #dial{left:calc(50% + 86px);right:auto;top:calc(4px + var(--t));bottom:auto;width:96px}.touch #toast{top:35%}
-.touch #speed{font-size:28px}.touch #dial div{bottom:28px;font-size:14px}.touch #fender{font-size:15px}
+.stick{position:absolute;left:calc(22px + var(--l));bottom:calc(22px + var(--b));width:136px;height:136px;border-radius:50%;background:#16181c66;border:2px solid #fff7ef66;pointer-events:none}
+.stick.on{left:0;top:0;bottom:auto;background:#16181c80;border-color:#fff7efb3}
+#knob{position:absolute;inset:0;margin:auto;width:64px;height:64px;border-radius:50%;background:var(--ink);box-shadow:0 2px 10px #16181c80}
+#gas span{position:absolute;display:grid;place-items:center;border-radius:50%;text-align:center;line-height:1;font-weight:800;pointer-events:none}
+#go{right:calc(18px + var(--r));bottom:calc(18px + var(--b));width:104px;height:104px;background:#ff4b2bd9;color:#1c0a08;font-size:26px}
+#go.on{background:#ff694c;transform:scale(.95)}
+#gas .trick{width:68px;height:68px;font-size:16px;padding:4px;background:#16181c8c;border:2px solid #fff7ef66}
+#gas .trick.on{background:var(--good);color:#132004;border-color:var(--good);transform:scale(1.08)}
+#t0{right:calc(20px + var(--r));bottom:calc(136px + var(--b))}
+#t1{right:calc(104px + var(--r));bottom:calc(112px + var(--b))}
+#t2{right:calc(138px + var(--r));bottom:calc(30px + var(--b))}
 .touch .keys{display:none}body:not(.touch) .thumbs{display:none}
 .touch #start{font-size:32px;min-height:68px;padding:12px 60px}
 #toast.coach{color:var(--ink);font-style:normal;font-size:clamp(20px,3.4vw,26px)}
-@media(max-width:480px){.touch #dial{left:auto;right:calc(12px + var(--r));top:calc(68px + var(--t));width:104px}.touch #toast{top:29%}#run{top:calc(84px + var(--t))}}
+@media(max-width:480px){#top{top:calc(74px + var(--t));width:min(300px,76vw)}#toast{bottom:calc(290px + var(--b))}}
 @media(max-aspect-ratio:1){#title{justify-content:flex-start;padding-top:calc(9vh + var(--t));background:linear-gradient(#16181ce6,#16181cbf 50%,#16181c00 74%)}}
-@media(max-height:480px){h1{font-size:52px}#title{gap:10px}#time{font-size:52px}#run{top:calc(10px + var(--t))}#run p{font-size:20px;margin:0}#title p{font-size:17px}}
+@media(max-height:480px){h1{font-size:52px}#title{gap:10px}#title p{font-size:17px}#times{font-size:42px}#earn{font-size:30px}#move{font-size:19px}.touch #toast{bottom:64px;max-width:calc(100vw - 480px)}#trick{bottom:18px}}
 
 #garage{position:fixed;inset:0 0 0 auto;width:min(420px,100%);background:var(--dark);padding:calc(16px + var(--t)) calc(20px + var(--r)) calc(24px + var(--b)) 20px;z-index:2;overscroll-behavior:contain;overflow-y:auto;touch-action:pan-y}
 #garage header{display:flex;align-items:center;justify-content:space-between;gap:12px}
 h2{margin:0;font-size:36px;font-weight:900;font-style:italic}
 #money{font-size:28px;font-weight:800;margin-left:auto}
 h3{margin:18px 0 6px;font-size:18px;font-weight:600;color:var(--soft)}
-#garage section{display:grid;gap:4px}
+#garage section,#goals{display:grid;gap:4px}
+#goals{list-style:none;margin:0;padding:0}#goals li{display:flex;gap:12px;font-size:19px;padding:5px 0}#goals span{color:var(--good);font-weight:800}
 #garage section button{display:flex;align-items:center;gap:12px;min-height:46px;padding:0 14px;background:#26292f;text-align:left;font-size:19px}
 #garage section button:hover:enabled{background:#363a42}
 #garage section button[aria-pressed=true]{background:var(--ink);color:var(--dark)}
@@ -83,7 +87,7 @@ h3{margin:18px 0 6px;font-size:18px;font-weight:600;color:var(--soft)}
 #garage i{width:24px;height:24px;border-radius:50%;box-shadow:0 0 0 2px #0003}
 #close{background:var(--hot);color:#1c0a08;font-weight:800;padding:0 20px;min-height:44px}
 #fail{position:fixed;inset:auto 20px 20px;background:var(--dark);padding:14px 18px;font-size:18px}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
@@ -91,42 +95,41 @@ h3{margin:18px 0 6px;font-size:18px;font-weight:600;color:var(--soft)}
 
 <main id="title">
   <h1>Wheelie<br>highway</h1>
-  <p>Ride the Stark VARG on one wheel for as long as you can. Hit the ramps, throw flips, and land still in the wheelie. Watch for traffic.</p>
+  <p>Get the Stark VARG up on one wheel, then swerve, knock your knees, ride on one leg and flip off ramps. Mix it up to build the combo.</p>
   <button id="start" disabled>Loading</button>
   <dl class="keys">
-    <dt>W / S</dt><dd>Gas / rear brake, which drops the front</dd>
-    <dt>Space</dt><dd>Lean back: lifts the front, backflips in the air</dd>
-    <dt>Shift</dt><dd>Lean forward: frontflips in the air</dd>
-    <dt>A / D</dt><dd>Steer, or spin in the air</dd>
+    <dt>W / S</dt><dd>Gas / brake</dd>
+    <dt>Space / Shift</dt><dd>Lean back to lift or backflip / forward to drop or frontflip</dd>
+    <dt>A / D</dt><dd>Swerve, or spin in the air</dd>
+    <dt>J, K, L</dt><dd>Hold for a trick: knees, one leg, one hand</dd>
     <dt>C, G, M</dt><dd>Camera, garage, sound</dd>
   </dl>
   <dl class="thumbs">
-    <dt>Right thumb</dt><dd>Hold for gas, down to lift or backflip, up to brake or frontflip</dd>
-    <dt>Left thumb</dt><dd>Slide to steer, or spin in the air</dd>
+    <dt>Stick</dt><dd>Swerve. Back lifts the front, forward drops it</dd>
+    <dt>Gas</dt><dd>Hold, and slide on to a trick</dd>
   </dl>
 </main>
 
-<div class="hud" id="wallet"><div id="cash"></div><div id="best"></div></div>
-<nav class="hud" id="tools"><button id="cam">Camera</button><button id="shop">Pause</button></nav>
-<div class="hud" id="run"><div id="time"></div><p><span id="earn"></span><span id="times"></span></p></div>
+<div class="hud" id="wallet"><div id="cash"></div><div id="speed"></div><div id="fender"></div></div>
+<button class="hud" id="shop" aria-label="Pause and garage"><svg viewBox="0 0 18 18"><path d="M2 1h5v16H2zM11 1h5v16h-5z"/></svg></button>
+<div class="hud" id="top">
+  <div id="bar" aria-hidden="true"><i id="sweet"></i><i id="danger"></i><i id="needle"></i></div>
+  <div id="run"><p><span id="times"></span><span id="earn"></span><span id="time"></span></p><div id="move"></div></div>
+</div>
 <div class="hud" id="trick"></div>
 <div id="toast" role="status"></div>
-<div class="hud" id="dial">
-  <svg viewBox="0 0 130 134" aria-hidden="true"><path id="track"/><path id="sweet"/><path id="danger"/><line id="needle" x1="70" y1="128" x2="124" y2="128" stroke="#fff7ef" stroke-width="5"/></svg>
-  <div><span id="speed">0</span> mph</div>
-  <span id="fender"></span>
-</div>
 <div id="pads">
-  <div class="zone" id="steer"><div class="pad"><svg viewBox="0 0 20 20"><path d="M14 2 4 10l10 8z"/></svg><svg viewBox="0 0 20 20"><path d="m6 2 10 8-10 8z"/></svg><span class="knob">Steer</span></div></div>
-  <div class="zone" id="gas"><div class="pad"><span>Brake</span><span>Lift</span><span class="knob">Gas</span></div></div>
+  <div class="zone" id="steer"><div class="stick"><i id="knob"></i></div></div>
+  <div class="zone" id="gas"><span id="go">Gas</span><span class="trick" id="t0"></span><span class="trick" id="t1"></span><span class="trick" id="t2"></span></div>
 </div>
 
 <aside id="garage" hidden aria-label="Garage">
   <header><h2>Garage</h2><span id="money"></span><button id="close">Ride</button></header>
+  <h3>Goals</h3><ul id="goals"></ul><div id="record"></div>
   <h3>Power map</h3><section id="maps"></section>
   <h3>Plastics</h3><section id="colors"></section>
   <h3>Bike and road</h3>
-  <section><button id="repair"><b>New rear fender</b><span></span></button><button id="traffic"><b>Traffic</b><span></span></button><button id="help"><b>Riding help</b><span></span></button><button id="mute"><b>Sound</b><span></span></button></section>
+  <section><button id="repair"><b>New rear fender</b><span></span></button><button id="traffic"><b>Traffic</b><span></span></button><button id="help"><b>Riding help</b><span></span></button><button id="cam"><b>Camera</b><span></span></button><button id="mute"><b>Sound</b><span></span></button></section>
 </aside>
 
 <script>
