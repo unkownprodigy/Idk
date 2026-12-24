@@ -21,9 +21,9 @@ final class Game: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigati
         view = WKWebView(frame: .zero, configuration: setup)
         super.init()
         view.navigationDelegate = self
-        view.isOpaque = false
-        view.backgroundColor = UIColor(named: "LaunchColor")
-        view.scrollView.backgroundColor = UIColor(named: "LaunchColor")
+        view.isOpaque = false // the launch picture shows through until the page is up
+        view.backgroundColor = .clear
+        view.scrollView.backgroundColor = .clear
         view.scrollView.isScrollEnabled = false
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.allowsLinkPreview = false
@@ -54,11 +54,17 @@ final class Game: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigati
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any] else { return }
         if let save = body["save"] as? String { UserDefaults.standard.set(save, forKey: Game.saveKey) }
-        if let awake = body["awake"] as? Bool { UIApplication.shared.isIdleTimerDisabled = awake }
+        if let awake = body["awake"] as? Bool { // the menu is up, or a ride has started or stopped
+            UIApplication.shared.isIdleTimerDisabled = awake
+            view.isOpaque = true
+        }
         if body["reload"] != nil { load() }
         if let pattern = body["buzz"] as? [NSNumber] { buzz(pattern.map(\.doubleValue)) }
         #if DEBUG
         if let line = body["log"] as? String { print("GAME", line); fflush(stdout) }
+        if body["sideways"] != nil {
+            view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { print("GAME ERROR", $0) }
+        }
         #endif
     }
 

@@ -5,14 +5,17 @@ set -uo pipefail
 app="$1"; id=com.unkownprodigy.wheeliehighway; bad=0
 cd "$(dirname "$0")"; mkdir -p shots
 
-info='const s = getComputedStyle(document.documentElement);
-log("READY", { size: [innerWidth, innerHeight], safe: ["--t", "--r", "--b", "--l"].map(k => s.getPropertyValue(k)), waited: Math.round(performance.now()), saved: game.state.save.cash, native: !!window.savedGame, audio: navigator.audioSession && navigator.audioSession.type, font: document.fonts.check("900 20px Saira") });'
-ride="$info"' const press = (c, on) => dispatchEvent(new KeyboardEvent(on ? "keydown" : "keyup", { code: c }));
-Object.assign(game.state.save, { learned: true, flipped: true, tricked: true }); document.getElementById("start").click(); game.set({ x: 21 });
-let frames = 0, best = 0, from = performance.now(), told = false;
+report='const report = (name, more) => { const s = getComputedStyle(document.documentElement); log(name, { size: [innerWidth, innerHeight], safe: ["--t", "--r", "--b", "--l"].map(k => parseFloat(s.getPropertyValue(k))), waited: Math.round(performance.now()), cash: game.state.save.cash, native: !!window.savedGame, ...more }); };'
+menu="$report"' report("READY", { audio: navigator.audioSession && navigator.audioSession.type, font: document.fonts.check("900 20px Saira") });'
+start="$report"' const press = (c, on) => dispatchEvent(new KeyboardEvent(on ? "keydown" : "keyup", { code: c })), tap = q => document.querySelector(q).click();
+Object.assign(game.state.save, { learned: true, flipped: true, tricked: true }); report("READY");
+const ride = then => { tap("#start"); game.set({ x: 21 }); let frames = 0, best = 0, from = performance.now(), told = false;
 (function hold() { frames++; const r = game.state.ride, e = r.pitch * 57.3 + r.pitchVel * 17.2 - 47; press("KeyW", e < 4); press("Space", e < -4); press("ShiftLeft", e > 4); press("KeyS", e > 12); best = Math.max(best, game.state.score.time);
-if (!told && performance.now() - from > 15000) { told = true; game.state.save.cash = 777; document.getElementById("shop").click(); document.getElementById("resume").click(); document.querySelector("#mute").click(); document.querySelector("#mute").click(); log("RODE", { mode: game.state.mode, wheelie: best, fps: Math.round(frames / 15), quality: game.state.ratio, calls: game.info.render.calls }); }
-requestAnimationFrame(hold); })();'
+if (!told && performance.now() - from > 15000) { told = true; then({ mode: game.state.mode, wheelie: +best.toFixed(1), fps: Math.round(frames / 15), quality: +game.state.ratio.toFixed(2) }); }
+requestAnimationFrame(hold); })(); };'
+# Rides, then saves some cash by way of the settings page.
+upright="$start"' ride(more => { game.state.save.cash = 777; tap("#shop"); tap("#pause [data-go=settings]"); tap("#mute"); tap("#mute"); tap("#settings .back"); tap("#resume"); report("RODE", more); });'
+sideways="$start"' webkit.messageHandlers.game.postMessage({ sideways: true }); (function turn() { innerWidth > innerHeight ? ride(more => report("RODE", more)) : setTimeout(turn, 200); })();'
 
 say() { echo "$(date +%T) $*"; }
 limit() { perl -e 'alarm shift; exec @ARGV or exit 1' "$@"; } # macOS has no timeout command
@@ -38,10 +41,18 @@ say "starting $name $device"
 limit 600 xcrun simctl bootstatus "$device" -b || { echo "::error::the simulator did not start"; exit 1; }
 say "installing"
 limit 240 xcrun simctl install "$device" "$app" || { echo "::error::could not install"; exit 1; }
-play $name-menu READY 180 "$info"
-play $name-ride RODE 240 "$ride"
-play $name-again READY 180 "$info"
-grep -q '"saved":777' lines && grep -q '"native":true' lines || { echo "::error title=$name::the save did not survive a restart"; bad=1; }
+play $name-menu READY 180 "$menu"
+play $name-ride RODE 240 "$upright"
+play $name-again READY 180 "$menu"
+# At least what was saved: a goal met on the way pays extra.
+kept=$(grep 'GAME READY' lines | grep -oE '"cash":[0-9]+' | cut -d: -f2)
+[ "${kept:-0}" -ge 777 ] && grep -q '"native":true' lines || { echo "::error title=$name::the save did not survive a restart"; bad=1; }
+play $name-sideways RODE 240 "$sideways"
+# The home screen, to see the icon and its name.
+limit 30 xcrun simctl terminate "$device" $id >/dev/null 2>&1
+sleep 4; limit 60 xcrun simctl io "$device" screenshot "shots/$name-home.png" >/dev/null 2>&1
 rm -f lines
+kill $(jobs -p) 2>/dev/null
+limit 90 xcrun simctl shutdown "$device"
 say "done"
 exit $bad

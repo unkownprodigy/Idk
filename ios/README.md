@@ -32,7 +32,8 @@ GitHub's Macs do the building (`.github/workflows/ios.yml`). You do these steps 
    Within the hour it shows up in App Store Connect under TestFlight.
 7. **Play it on your own phone** with Apple's TestFlight app before anyone else does.
 8. **Switch on the privacy and support pages.** In this repository: Settings, Pages, Deploy from a branch,
-   pick the main branch and `/ (root)`.
+   pick the branch `claude/upbeat-lamport-hh87hg` (the only one, so also the main one) and `/ (root)`. The pages are then at
+   `https://unkownprodigy.github.io/Idk/privacy.html` and `.../support.html`.
 9. **Fill in the listing** from `store/listing.md`, add the pictures from `store/`, choose the build,
    and press Add for Review.
 

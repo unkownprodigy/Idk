@@ -37,7 +37,7 @@ jobs:
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
       - name: Play it in the simulator
         run: ./check.sh build/Build/Products/Debug-iphonesimulator/WheelieHighway.app ${{ matrix.device }}
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: ${{ matrix.device }}

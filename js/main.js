@@ -49,8 +49,13 @@ underBike.matrixAutoUpdate = underWheel.matrixAutoUpdate = false;
 scene.add(underBike, underWheel);
 
 let ratio = Math.min(devicePixelRatio, PHONE ? 1.6 : 2);
+let notch = 0; // how much of the top the phone's camera cut-out takes
+let tall = false; // the menu sits below him on a tall screen, and next to him on a wide one; same rule as in index.html
+const TALL = matchMedia('(max-aspect-ratio:5/6),(max-aspect-ratio:1/1) and (max-width:600px)');
 function resize() {
   const w = innerWidth, h = innerHeight;
+  notch = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--t')) || 0;
+  tall = TALL.matches;
   renderer.setPixelRatio(ratio);
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -370,7 +375,7 @@ function buttons() {
     touch.throttle = thumbs.size ? 1 : 0;
     const on = [0, 0, 0];
     for (const p of thumbs.values()) {
-      let best = -1, near = 46;
+      let best = -1, near = circles[0].offsetWidth * 0.66;
       circles.forEach((c, i) => { const r = c.getBoundingClientRect(), away = Math.hypot(p.x - r.left - r.width / 2, p.y - r.top - r.height / 2); if (away < near) { near = away; best = i; } });
       if (best >= 0) on[best] = 1;
     }
@@ -771,10 +776,11 @@ function placeCamera(dt) {
   seated = false;
   camera.near = 0.3;
   if (mode === 'menu' || showroom) {
-    const a = calm ? 2.3 : 2.3 + Math.sin(clock * 0.16) * 0.3, r = 10 + narrow * 12.5, up = showroom ? Math.max(0, ride.height - 1) * UNITS : 0; // from the front, to see his face
+    const a = calm ? 2.3 : 2.3 + Math.sin(clock * 0.16) * 0.3, top = tall ? notch / innerHeight : 0, low = tall ? narrow : 0,
+      r = 10 + (tall ? narrow * 12.5 + top * 18 : Math.max(0, 1.75 - camera.aspect) * 5.5), up = showroom ? Math.max(0, ride.height - 1) * UNITS : 0; // from the front, to see his face
     frame(d, x, 0, 0, tmp);
     eye.set(Math.sin(a) * r, 2.1 + up, -2 + Math.cos(a) * r).applyMatrix4(tmp);
-    aim.set(0, 2.6 - narrow * 6.4 + (showroom ? Math.max(0, ride.pitch) * 1.3 : 0) + up, -2).applyMatrix4(tmp);
+    aim.set(0, 2.6 - low * 6.4 + top * 5 + (showroom ? Math.max(0, ride.pitch) * 1.3 : 0) + up, -2).applyMatrix4(tmp);
     camera.fov = 48;
   } else {
     camHeading += (heading * 0.4 - camHeading) * Math.min(1, dt * 4);
@@ -818,7 +824,7 @@ function placeCamera(dt) {
   if (shake > 0.01 && !calm) camera.position.add(V(Math.sin(clock * 71), Math.sin(clock * 93), Math.sin(clock * 57)).multiplyScalar(shake * 0.35));
   shake *= Math.exp(-6 * dt);
   camera.lookAt(aim);
-  if (mode === 'menu' || showroom) { if (!narrow) camera.translateX(-2.9); } // leave room for the panel
+  if (mode === 'menu' || showroom) { if (!tall) camera.translateX(-2.9 - narrow * 1.6); } // leave room for the panel
   else camera.rotateZ(roll);
   camera.updateProjectionMatrix();
 }
@@ -908,7 +914,7 @@ function show(name) {
 // While a panel is open the frozen ride moves over into the space beside it.
 function aside() {
   const w = innerWidth, h = innerHeight;
-  if (paused && page && !showroom) w < h ? camera.setViewOffset(w, h, 0, h * 0.24, w, h) : camera.setViewOffset(w, h, w * -0.19, 0, w, h);
+  if (paused && page && !showroom) tall ? camera.setViewOffset(w, h, 0, h * 0.24, w, h) : camera.setViewOffset(w, h, w * -0.19, 0, w, h);
   else camera.clearViewOffset();
   if (paused) { placeCamera(0); renderer.render(scene, camera); }
 }

@@ -55,9 +55,9 @@ Copy each block into the field with the same name in App Store Connect.
 
 **Copyright**: the year and your legal name or company, such as `2026 Your Name`.
 
-**Support URL**: `https://unkownprodigy.github.io/idk/support.html`
+**Support URL**: `https://unkownprodigy.github.io/Idk/support.html`
 
-**Privacy policy URL**: `https://unkownprodigy.github.io/idk/privacy.html`
+**Privacy policy URL**: `https://unkownprodigy.github.io/Idk/privacy.html`
 
 (Both work once GitHub Pages is switched on; see ios/README.md.)
 
