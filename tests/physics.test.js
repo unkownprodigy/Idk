@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { MAPS, PHYSICS, mph } from '../js/config.js';
 import { KINDS, RAMPS, RAMP_HALF, wrap, profile } from '../js/ramps.js';
 import { newRide, stepRide, fenderWear, turn, aim, BALANCE } from '../js/physics.js';
-import { judge, newScore, stepScore, addMove, multiplier, newSwerve, stepSwerve, GOALS, current, meet } from '../js/score.js';
+import { judge, newScore, stepScore, addMove, multiplier, newSwerve, stepSwerve } from '../js/score.js';
 
 const DT = 1 / 120, deg = r => r * 180 / Math.PI;
 function simulate(map, seconds, react, brain, fender = 100) {
@@ -166,8 +166,5 @@ function flip2() { return jump('big', 70, true, flipFor(1)).trick; }
   assert(n >= 3 && w.row === n, 'counts swerves');
   for (let t = 0; t < 2; t += DT) stepSwerve(w, { air: 0, speed: 50, lean: 0 }, DT);
   assert(w.row === 0, 'until you stop');
-  const done = [];
-  assert(current(done).length === 3 && meet(done, 'wheelie', 25).length === 1 && meet(done, 'wheelie', 1).length === 0, 'goals');
-  while (current(done).length) { const g = GOALS[current(done)[0]]; assert(meet(done, g.on, g.need).length, g.text); }
 }
 console.log('ok');

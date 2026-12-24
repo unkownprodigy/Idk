@@ -28,7 +28,6 @@ On one wheel: knee knocker, one leg, one hand (one leg and one hand go together)
 same buttons do a heel clicker, can-can and Superman, on top of flips and spins. Swerves, close
 passes and jumping cars count too. Each different move raises the multiplier; repeating one of the
 last few pays less. The combo is paid 1.3 seconds after both wheels come down, and lost in a crash.
-Goals (pause screen) pay extra.
 
 Every ramp is a booster: it pushes him up the deck, throws him off the lip and brings him down faster than he came.
 The next one in the same line is always further off than the fastest bike can fly.
@@ -64,7 +63,7 @@ The figures in `js/config.js` are estimates, not the manufacturer's data.
 - `js/config.js`: power, the ramps' boost, payouts, prices, colours, balance help
 - `js/ramps.js`: ramp shapes and where they stand round the loop
 - `js/land.js`: the open world: hills, trail, ramps, trees, rocks and lights
-- `js/physics.js`: riding model; `js/score.js`: tricks, combos and goals (`npm test` checks all of these)
+- `js/physics.js`: riding model; `js/score.js`: tricks and combos (`npm test` checks all of these)
 - `js/rider.js`: how his body moves on the bike, and the shape of each trick
 - `js/bodies.js`: crash physics: rigid-body bike and fender, ragdoll rider (he is one while riding too, holding on by his hands and feet)
 - `tools/make-rider.py`: sculpts the rider (skin, hair, clothes) from the character sheet in

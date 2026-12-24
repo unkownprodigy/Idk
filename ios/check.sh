@@ -67,7 +67,7 @@ play $name-menu READY 300 "$menu"
 play $name-garage SHOWN 180 "$garage"
 play $name-ride RODE 240 "$upright"
 play $name-again READY 180 "$menu"
-# At least what was saved: a goal met on the way pays extra.
+# At least what was saved: the ride before may have paid something on top.
 start=$(grep 'GAME READY' lines | tail -1); kept=$(echo "$start" | grep -oE '"cash":[0-9]+' | cut -d: -f2)
 [ "${kept:-0}" -ge 777 ] && echo "$start" | grep -q '"native":true' || { echo "::error title=$name::the save did not survive a restart"; bad=1; }
 # An iPad app may not turn its own window, so only the iPhone is tried sideways.

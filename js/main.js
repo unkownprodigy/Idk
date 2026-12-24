@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MAPS, COLORS, FENDER, WHEELIE, COMBO, PHYSICS, WHEELBASE, WHEEL_RADIUS, UNITS, mph } from './config.js';
 import { newRide, stepRide, turn, roam, wrapAngle, fenderWear, BALANCE } from './physics.js';
-import { TRICKS, HOLD, GOALS, newScore, stepScore, addMove, multiplier, judge, up, newSwerve, stepSwerve, current, meet } from './score.js';
+import { TRICKS, HOLD, newScore, stepScore, addMove, multiplier, judge, up, newSwerve, stepSwerve } from './score.js';
 import { Body, KNOCK } from './rider.js';
 import { TOTAL, RADIUS, EDGE, wrap, gap, rampNear, locate } from './track.js';
 import * as road from './track.js';
@@ -25,7 +25,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway'; // the game's first name; changing it would lose everyone's progress
-const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, dark: false, muted: false, help: true, learned: false, flipped: false, tricked: false, goals: [], view: 0, stats: {} };
+const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, dark: false, muted: false, help: true, learned: false, flipped: false, tricked: false, view: 0, stats: {} };
 // Inside the iPhone and iPad app (ios/) this hands saves, vibration and the screen lock to iOS.
 const native = window.webkit?.messageHandlers?.game;
 try { Object.assign(save, JSON.parse(window.savedGame || localStorage.getItem(KEY)) || {}); } catch {}
@@ -505,7 +505,6 @@ function readInput(dt) {
 
 // ---------------------------------------------------------------- tricks
 const tricks = TRICKS.map((_, i) => ({ i, on: false, held: false, air: false, t: 0, side: 1, paid: false, knocks: 0 }));
-let landedTricks = new Set();
 function doTricks(dt) {
   const lifted = up(ride, score) && !ride.air;
   // In the air a trick needs time to get back on the pegs; with riding help he sees to that himself.
@@ -531,19 +530,15 @@ function doTricks(dt) {
     if (!k.paid && k.t > HOLD) {
       k.paid = true;
       move(name, k.air ? 45 : 18);
-      if (k.air) landedTricks.add(name);
       if (!save.tricked) { save.tricked = true; store(); }
     }
     if (k.air) continue;
     if (k.paid) paying++;
-    if (k.i === 0) {
-      if (Math.floor(k.t * KNOCK) > Math.floor(before * KNOCK)) { // the moment they meet
-        knock(++k.knocks); buzz(9);
-        score.cash += COMBO.knock * multiplier(score);
-        if (k.knocks > 1) label(`${name} x${k.knocks}`);
-        goal('knocks', k.knocks);
-      }
-    } else if (k.paid) goal(name, k.t);
+    if (k.i === 0 && Math.floor(k.t * KNOCK) > Math.floor(before * KNOCK)) { // the moment they meet
+      knock(++k.knocks); buzz(9);
+      score.cash += COMBO.knock * multiplier(score);
+      if (k.knocks > 1) label(`${name} x${k.knocks}`);
+    }
   }
   input.trick = Math.min(1, paying);
   return paying;
@@ -554,19 +549,8 @@ function move(name, cash, times = '') {
   label(name + times, worth);
   const scale = [0, 2, 4, 7, 9], n = Math.min(m - 1, 14), f = 392 * 2 ** ((scale[n % 5] + 12 * Math.floor(n / 5)) / 12);
   chime([f, f * 1.5]);
-  goal('mult', m);
   return worth;
 }
-function goal(on, value) {
-  if (!save.learned) return;
-  for (const g of meet(save.goals, on, value)) {
-    save.cash += g.pay;
-    store();
-    setTimeout(() => { toast(`${g.text}: done  +$${g.pay}`, 'good', 2600); chime([523, 659, 784, 1047, 1319]); }, 500);
-    setTimeout(nextGoal, 4200);
-  }
-}
-const nextGoal = () => { const i = current(save.goals)[0]; if (i !== undefined && mode === 'ride' && save.learned && !toastUp) toast(`Goal: ${GOALS[i].text}`, 'plain', 2600); };
 
 // ---------------------------------------------------------------- one fixed step of riding
 const STEP = 1 / 120;
@@ -696,12 +680,8 @@ function step() {
       if (name) move(name, cash, clean ? ' to wheelie' : ''); else if (score.active) { score.cash += cash; score.down = 0; }
       if (clean && name && !calm) kick = 1;
     }
-    goal('flips', flips);
-    goal('front', -flips);
-    goal('spins', spins);
-    for (const n of landedTricks) goal(n, 1);
   }
-  if (!ride.air && wasAir) { top('air', wasAir); landedTricks.clear(); }
+  if (!ride.air && wasAir) top('air', wasAir);
   if (ride.air > 0.35) top('high', feet());
   wasAir = ride.air;
   count('far', ride.speed * STEP);
@@ -711,20 +691,18 @@ function step() {
   const paying = doTricks(STEP);
   if (stepSwerve(swerve, ride, STEP)) {
     whoosh(0.5, 520 + Math.min(swerve.row, 8) * 60);
-    if (up(ride, score)) { move('Swerve', COMBO.swerve + swerve.row * 2, swerve.row > 1 ? ` x${swerve.row}` : ''); goal('swerves', swerve.row); }
+    if (up(ride, score)) move('Swerve', COMBO.swerve + swerve.row * 2, swerve.row > 1 ? ` x${swerve.row}` : '');
   }
   if (!up(ride, score)) swerve.row = 0;
-  if (score.time) goal('wheelie', score.time);
-  goal('mult', multiplier(score));
   const done = stepScore(score, ride, STEP, paying);
   if (done) {
     const record = done.longest > save.best;
     save.cash += done.cash;
     top('paid', done.cash);
+    top('mult', done.mult);
     if (record) save.best = done.longest;
     toast(`${record ? `New best ${done.longest.toFixed(1)}s` : done.count > 1 ? `x${done.mult} combo` : 'Landed'}  +$${done.cash.toLocaleString('en-US')}`, 'good');
     chime(record ? [523, 659, 784, 1047] : [523, 784]);
-    goal('bank', done.cash);
     store();
   }
 }
@@ -760,7 +738,7 @@ function drive(dt) {
     if (beside && !clear) { car.hit = 4; crash('Hit a car'); return; }
     if (car.passed) continue;
     const rush = Math.abs(at.v - car.dir * car.v), space = dx - car.wide;
-    if (beside) { car.passed = true; move('Over a car', COMBO.jumpCar); goal('over', 1); }
+    if (beside) { car.passed = true; move('Over a car', COMBO.jumpCar); }
     else if (along < car.len + 1) {
       car.passed = true;
       if (space < 24 && rush > 8) whoosh(clamp(rush / 110, 0.15, 0.9) * clamp(1.25 - space / 22, 0.12, 1) * (car.heavy ? 1.3 : 1), (car.dir < 0 ? 900 : 600) * (car.heavy ? 0.6 : 1));
@@ -770,7 +748,6 @@ function drive(dt) {
       const near = space < 2.4;
       if (near && Math.random() < 0.6) horn(car.dir < 0, 1, car.heavy);
       move(near ? 'Inches away' : 'Close pass', near ? COMBO.inches : COMBO.close);
-      goal('close', (score.tally['Close pass'] || 0) + (score.tally['Inches away'] || 0));
     }
   }
 }
@@ -1007,7 +984,7 @@ function teach() {
     return;
   }
   if (LESSONS[lesson].done()) {
-    if (++lesson === LESSONS.length) { save.learned = true; store(); fillTraffic(); setTimeout(() => toast('Mix tricks, swerves and ramps for bigger combos. Watch for traffic', 'good', 3200), 1800); setTimeout(nextGoal, 9000); return; }
+    if (++lesson === LESSONS.length) { save.learned = true; store(); fillTraffic(); setTimeout(() => toast('Mix tricks, swerves and ramps for bigger combos. Watch for traffic', 'good', 3200), 1800); return; }
   }
   if (toastUp) return;
   const t = $('toast'), text = LESSONS[lesson][touching ? 'touch' : 'keys'];
@@ -1097,16 +1074,11 @@ function aside() {
   else if (paused) { placeCamera(0); paint(); }
 }
 function drawPage() {
-  const left = current(save.goals);
+  const n = save.stats;
   $('menucash').textContent = $('money').textContent = $('money2').textContent = dollars(save.cash);
-  const tally = $('tally').textContent = `${save.goals.length}/${GOALS.length}`, n = save.stats;
-  const line = (i, look = '') => `<li class="${look}"><i>${look === 'done' ? '<svg><use href="#i-done"/></svg>' : ''}</i>${GOALS[i].text}<span>${dollars(GOALS[i].pay)}</span></li>`;
-  $('goals').innerHTML = left.map(i => line(i)).join('') || '<li>All done. Respect</li>';
-  $('allgoals').innerHTML = GOALS.map((g, i) => line(i, save.goals.includes(i) ? 'done' : left.includes(i) ? 'next' : '')).join('');
-  $('progress').firstChild.style.width = `${save.goals.length / GOALS.length * 100}%`;
-  $('numbers').innerHTML = [['Best wheelie', `${save.best.toFixed(1)}s`], ['Best payout', dollars(n.paid || 0)], ['Cash', dollars(save.cash)], ['Achievements', tally],
+  $('numbers').innerHTML = [['Best wheelie', `${save.best.toFixed(1)}s`], ['Best payout', dollars(n.paid || 0)], ['Best combo', `x${n.mult || 1}`], ['Cash', dollars(save.cash)],
     ['Ridden', `${((n.far || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['On one wheel', `${((n.up || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['Top speed', `${mph(n.fast || 0)} mph`], ['Longest air', `${(n.air || 0).toFixed(1)}s`], ['Highest jump', `${n.high || 0} ft`], ['Flips landed', n.flips || 0], ['Lights found', n.lights || 0], ['Crashes', n.crashes || 0]].map(([k, v]) => `<li><b>${v}</b>${k}</li>`).join('');
-  $('prices').innerHTML = [['Wheelie', `$${COMBO.cashPerSecond} a second`], ['Holding a trick', `+$${COMBO.trickPerSecond} a second`], ['Swerve', `from $${COMBO.swerve + 2}`], ['Close pass', `$${COMBO.close}`], ['Inches away', `$${COMBO.inches}`], ['Over a car', `$${COMBO.jumpCar}`], ['360 spin', `$${COMBO.spin}`], ['Backflip', `$${COMBO.backflip}`], ['Frontflip', `$${COMBO.frontflip}`], ['Landing on one wheel', 'pays double'], ['Lights in Open World', '$50 to $150'], ['Achievements', `up to ${dollars(Math.max(...GOALS.map(g => g.pay)))}`]].map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('');
+  $('prices').innerHTML = [['Wheelie', `$${COMBO.cashPerSecond} a second`], ['Holding a trick', `+$${COMBO.trickPerSecond} a second`], ['Swerve', `from $${COMBO.swerve + 2}`], ['Close pass', `$${COMBO.close}`], ['Inches away', `$${COMBO.inches}`], ['Over a car', `$${COMBO.jumpCar}`], ['360 spin', `$${COMBO.spin}`], ['Backflip', `$${COMBO.backflip}`], ['Frontflip', `$${COMBO.frontflip}`], ['Landing on one wheel', 'pays double'], ['Lights in Open World', '$50 to $150']].map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('');
   $('stake').textContent = score.cash >= 1 ? `Loses ${dollars(Math.floor(score.cash))}` : '';
   const price = (item, owned, on) => on ? 'Fitted' : owned ? 'Fit' : save.cash >= item.cost ? `<span class="buy">${dollars(item.cost)}</span>` : dollars(item.cost);
   const button = (kind, i, item, owned, look, inside) => `<button class="${look}" id="${kind}-${i}" data-kind="${kind}" data-i="${i}" aria-pressed="${save[kind] === i}" ${!owned && save.cash < item.cost ? 'disabled' : ''}>${inside}</button>`;
@@ -1226,7 +1198,6 @@ function begin(open = false) {
   show(null);
   camX = x;
   document.activeElement?.blur();
-  setTimeout(nextGoal, 2500);
 }
 
 // ---------------------------------------------------------------- main loop
