@@ -22,7 +22,7 @@ Three.js and the font load from public CDNs.
 
 ## Tricks and combos
 
-On one wheel: knee knocks, one leg, one hand (one leg and one hand go together). In the air the
+On one wheel: knee knocker, one leg, one hand (one leg and one hand go together). In the air the
 same buttons do a heel clicker, can-can and Superman, on top of flips and spins. Swerves, close
 passes and jumping cars count too. Each different move raises the multiplier; repeating one of the
 last few pays less. The combo is paid 1.3 seconds after both wheels come down, and lost in a crash.

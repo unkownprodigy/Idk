@@ -19,14 +19,16 @@ class Spring {
 // w: how far into the trick he is, 0..1. t: seconds into it. side: 1 right, -1 left, the limb that does the work.
 // Each returns any of: hip, bend, tip, twist, feet, hands, knees, loose (feet that dangle).
 const swap = (side, moving, other) => side > 0 ? [moving, other] : [other, moving];
-export const KNOCK = 2.5; // knee knocks a second
+export const KNOCK = 2.1; // knee knocks a second
 export const POSES = [
-  { // Knee knocks: up off the seat, knees swinging wide and clapping together over the tank
-    ground(t) {
-      const apart = Math.abs(Math.sin(t * KNOCK * Math.PI)) ** 0.8;
+  { // Knee knocker: off the seat to one side, that foot planted. The other leg comes over the back
+    // to the same side and swings, its knee knocking into the back of the planted one.
+    ground(t, side) {
+      const apart = Math.abs(Math.sin(t * KNOCK * Math.PI)) ** 0.75, knocked = 1 - apart;
       return {
-        hip: V(0, 2.72 + apart * 0.1, -1.2), bend: 0.5, feet: [1, -1].map(s => V(s * (0.6 + apart * 0.35), 1.3 + apart * 0.2, -2.15)),
-        knees: [1, -1].map(s => V(s * (-0.12 + apart * 1.5), 1, -0.6)), free: [0, 0],
+        hip: V(side * 0.66, 2.38 + apart * 0.07, -0.78), bend: 0.78, tip: -side * 0.16, twist: side * 0.1, rock: -side * (0.17 + knocked * 0.05),
+        feet: swap(side, V(side * 0.6, 0.16, -1.55), V(side * (0.74 + apart * 0.85), 0.45 + apart * 0.7, -0.95 + apart * 1.65)),
+        knees: swap(side, V(side * 0.35, 0.3, -1), V(side * (0.1 + apart * 1.1), 0.1, -1 + apart * 0.45)), free: swap(side, 1, 0.45), over: swap(side, 0, 1),
       };
     },
     // Heel clicker: legs up round the outside of his arms, heels meeting over the bars
@@ -74,8 +76,9 @@ export class Body {
     this.bob = new Spring(13, 0.38); // legs and spine giving over bumps and landings
     this.nod = new Spring(10, 0.35);
     this.pushed = 0;
+    this.rock = 0; // extra lean of the bike, to balance him hanging off it
     this.speed = 0;
-    this.weights = POSES.map(() => ({ ground: new Spring(13, 0.82), air: new Spring(13, 0.9) }));
+    this.weights = POSES.map((_, i) => ({ ground: new Spring(i ? 13 : 9.5, 0.85), air: new Spring(13, 0.9) }));
   }
   land(hard) { this.bob.v -= Math.min(hard, 9) * 0.62; this.nod.v += Math.min(hard, 9) * 0.55; }
   // o: { ride, weight, crouch, slide, sink, tricks: [{ on, air, t, side }], grips, clock }
@@ -97,12 +100,14 @@ export class Body {
       free: [1, 1], head: 0,
     };
     let most = 0;
+    this.rock = 0;
     tricks.forEach((k, i) => {
       for (const kind of ['ground', 'air']) {
         const spring = this.weights[i][kind], w = clamp(spring.step(k.on && k.air === (kind === 'air') ? 1 : 0, dt), 0, 1.06);
         if (w < 0.004) continue;
         const g = POSES[i][kind](k.t, k.side);
         most = Math.max(most, w);
+        this.rock += (g.rock || 0) * w;
         p.hip.lerp(g.hip.clone().add(V(hips * 0.6, bob - o.sink * 0.5, 0)), w);
         p.bend += (g.bend + surge * 0.7 - p.bend) * w;
         p.tip += (tip * 0.7 + (g.tip || 0) - p.tip) * w;
@@ -112,7 +117,9 @@ export class Body {
           if (g.feet) {
             // Feet lift clear on the way out and back rather than cutting through the bike.
             p.feet[j].lerp(g.feet[j], w);
-            if (!g.free[j]) p.feet[j].x += (j ? -1 : 1) * Math.sin(Math.min(1, w) * Math.PI) * 0.45;
+            const swing = Math.sin(Math.min(1, w) * Math.PI);
+            if (g.over?.[j]) p.feet[j].add(V(0, 2.2 * swing, 1.3 * swing)); // round behind the seat
+            else if (!g.free[j]) p.feet[j].x += (j ? -1 : 1) * swing * 0.45;
             p.knees[j].lerp(g.knees[j], w);
             p.free[j] += (g.free[j] - p.free[j]) * Math.min(1, w * 1.6);
           }

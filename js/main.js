@@ -640,7 +640,7 @@ function drawBike(dt) {
     pivot += ((ride.air ? 0.5 : ride.height - floor) - pivot) * Math.min(1, dt * 10);
     const low = (ride.height - pivot) * UNITS;
     frame(d, x, 0, -heading, bike.root.matrix);
-    bike.root.matrix.multiply(tmp2.makeTranslation(0, low, -PHYSICS.cgAhead * UNITS)).multiply(tmp.makeRotationZ(-lean - tilt)).multiply(tmp2.makeTranslation(0, pivot * UNITS, 0))
+    bike.root.matrix.multiply(tmp2.makeTranslation(0, low, -PHYSICS.cgAhead * UNITS)).multiply(tmp.makeRotationZ(-lean - tilt - body.rock)).multiply(tmp2.makeTranslation(0, pivot * UNITS, 0))
       .multiply(tmp.makeRotationY(-ride.turn - tilt * 0.5)).multiply(tmp.makeRotationX(ride.pitch)).multiply(tmp2.makeTranslation(0, -PHYSICS.cgAbove * UNITS, ahead * UNITS));
   }
   bike.root.updateMatrixWorld(true);
@@ -974,7 +974,7 @@ function loop(now) {
 requestAnimationFrame(loop);
 
 // Used by tests/browser.js
-window.game = { get state() { return { mode, d, x, heading, ride, score, save, cars, ratio }; }, input, tick, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: () => renderer.render(scene, camera), get body() { return body; }, tricks, pause(p) { paused = p; }, info: renderer.info };
+window.game = { get state() { return { mode, d, x, heading, ride, score, save, cars, ratio }; }, input, tick, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: () => renderer.render(scene, camera), get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === top && 'serviceWorker' in navigator && location.protocol === 'https:') {

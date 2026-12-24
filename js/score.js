@@ -5,7 +5,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // The three trick buttons. Each does one thing on the back wheel and another in the air.
 export const TRICKS = [
-  { key: 'J', ground: { name: 'Knee knocks', short: 'Knees' }, air: { name: 'Heel clicker', short: 'Heels' } },
+  { key: 'J', ground: { name: 'Knee knocker', short: 'Knees' }, air: { name: 'Heel clicker', short: 'Heels' } },
   { key: 'K', ground: { name: 'One leg', short: 'One leg' }, air: { name: 'Can-can', short: 'Can-can' } },
   { key: 'L', ground: { name: 'One hand', short: 'One hand' }, air: { name: 'Superman', short: 'Superman' } },
 ];
