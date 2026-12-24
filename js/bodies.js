@@ -104,6 +104,9 @@ const LIMITS = [...pair('shoulder', 'hand').map(p => [...p, 0.7]), ...pair('hip'
 
 // How strongly each joint is pulled to the riding pose: [holding firm, hanging loose], radians/second.
 const both = (k, v) => ({ [k + 'R']: v, [k + 'L']: v });
+const ARMS = ['R', 'L'].map(s => ['shoulder', 'elbow', 'hand'].map(k => k + s)), ARM_OF = { elbowR: 0, handR: 0, elbowL: 1, handL: 1 };
+// A loose arm: how hard moving air pushes on it, per unit; how soon it stops swinging by itself, 1/s; and seconds to take hold of the bars again.
+const AIR = { elbow: 0.0027, hand: 0.004 }, SWING = 1.1, GRAB = 0.24;
 const MUSCLE = { pelvis: [34, 3], neck: [22, 2.5], head: [20, 2], ...both('shoulder', [22, 2.5]), ...both('elbow', [18, 2]), ...both('hand', [60, 60]), ...both('hip', [34, 3]), ...both('knee', [30, 3]), ...both('ankle', [40, 3]) };
 
 export class Ragdoll {
@@ -114,6 +117,9 @@ export class Ragdoll {
     for (const k of JOINTS) { this.old[k] = joints[k].clone(); this.goal[k] = joints[k].clone(); }
     this.sub = STEP;
     this.feet = [1, 1]; // right and left. 1: held where the pose puts it, 0: kicked loose
+    this.grab = [1, 1]; // the same for his hands. From 0 to 1 he is reaching for the bars again
+    this.from = [V(), V()]; // where from
+    this.time = 0;
     this.rods = RODS.map(([a, b]) => [joints[a], joints[b], joints[a].distanceTo(joints[b])]);
     this.limits = LIMITS.map(([a, b, d]) => [joints[a], joints[b], d]);
     this.spare = 0;
@@ -121,8 +127,8 @@ export class Ragdoll {
   }
   // Riding: the same ragdoll, hanging on. Hands stay on the grips and muscles pull every other
   // joint towards the pose; the looser he is (0..1), the more he is just thrown about.
-  // feet: how firmly each foot is planted, right then left.
-  ride(dt, pose, loose, feet) {
+  // feet: how firmly each foot is planted, right then left. arms: 1 holding on, 0 let go, to hang from the shoulder.
+  ride(dt, pose, loose, feet, arms = [1, 1]) {
     if (dt <= 0) return;
     const { now, old, goal } = this, n = Math.max(1, Math.round(dt / STEP)), sub = dt / n, jump = now.pelvis.distanceTo(pose.pelvis) > 9;
     for (const k of JOINTS) {
@@ -133,29 +139,59 @@ export class Ragdoll {
     }
     this.sub = sub;
     const held = this.feet = this.feet.map((f, i) => f + clamp(feet[i] - f, -dt * 9, dt * 5));
-    const slack = 1 - loose, ease = 0.65 - loose * 0.5;
+    const slack = 1 - loose, ease = 0.65 - loose * 0.5, grab = this.grab = this.grab.map((g, i) => arms[i] ? Math.min(1, g + dt / GRAB) : 0);
     for (let i = 0; i < n; i++) {
+      this.time += sub;
       for (const k of JOINTS) {
         const p = now[k], o = old[k], [firm, limp] = MUSCLE[k], w = limp + (firm - limp) * slack * slack, a = w * w * sub * sub, b = Math.min(1, 2 * ease * w * sub);
         goal[k].add(this.move[k]);
         t.copy(p);
         v.subVectors(p, o);
-        v.lerp(this.move[k], b).addScaledVector(c.subVectors(goal[k], p), a);
-        v.y -= G * loose * sub * sub;
+        if (grab[ARM_OF[k]] === 0) this.blow(k, sub);
+        else {
+          v.lerp(this.move[k], b).addScaledVector(c.subVectors(goal[k], p), a);
+          v.y -= G * loose * sub * sub;
+        }
         const far = v.length();
         if (far > 260 * sub) v.multiplyScalar(260 * sub / far);
         p.add(v);
         o.copy(t);
       }
-      for (let j = 0; j < 7; j++) {
-        now.handR.copy(goal.handR); now.handL.copy(goal.handL);
-        now.ankleR.lerp(goal.ankleR, held[0] * held[0]);
-        now.ankleL.lerp(goal.ankleL, held[1] * held[1]);
-        this.joint();
+      for (let j = 0; j < 8; j++) {
+        if (j < 7) {
+          now.ankleR.lerp(goal.ankleR, held[0] * held[0]);
+          now.ankleL.lerp(goal.ankleL, held[1] * held[1]);
+        }
+        ARMS.forEach(([, , hand], m) => {
+          if (grab[m]) now[hand].copy(goal[hand]).addScaledVector(this.from[m], 1 - grab[m] * grab[m] * (3 - 2 * grab[m]));
+          else this.dangle(m);
+        });
+        if (j < 7) this.joint();
       }
-      now.handR.copy(goal.handR); now.handL.copy(goal.handL);
     }
     for (const k of JOINTS) goal[k].copy(pose[k]);
+    ARMS.forEach(([, , hand], m) => { if (!grab[m]) this.from[m].subVectors(now[hand], pose[hand]); });
+  }
+  // One step of an arm nothing holds but its shoulder, in `v`: its own weight, and the air he rides into, which is never still.
+  blow(k, sub) {
+    const m = ARM_OF[k], s = this.time, turn = m * 2.6 + 0.4, speed = v.length() / sub || 1e-6;
+    const gust = 1 + (11 * Math.sin(s * 4.7 + turn) + 7 * Math.sin(s * 10.9 + turn * 2.1) + 4 * Math.sin(s * 23 + turn)) / speed, across = (9 * Math.sin(s * 3.7 + turn * 1.7) + 7 * Math.sin(s * 8.9 + turn)) / speed;
+    c.copy(v);
+    v.lerp(this.move[ARMS[m][0]], Math.min(1, SWING * sub));
+    const push = -AIR[k.slice(0, -1)] * speed * Math.hypot(gust, across) * sub; // for each unit he moves
+    v.x += (c.x * gust - c.z * across) * push;
+    v.y += c.y * gust * push - G * sub * sub;
+    v.z += (c.z * gust + c.x * across) * push;
+  }
+  // Keeps a loose arm to what an arm can do: beside his body and not through it, and an elbow that only bends one way.
+  dangle(m) {
+    const { now } = this, s = m ? -1 : 1, [shoulder, elbow, hand] = ARMS[m].map(k => now[k]), right = n.subVectors(now.shoulderR, now.shoulderL).normalize();
+    for (const [p, least] of [[elbow, 0.6], [hand, 0.68]]) {
+      const out = r.subVectors(p, now.pelvis).dot(right) * s;
+      if (out < least) p.addScaledVector(right, (least - out) * s);
+    }
+    const behind = at.subVectors(hand, shoulder).cross(right).normalize(), short = 0.15 - r.subVectors(elbow, shoulder).dot(behind);
+    if (short > 0) { elbow.addScaledVector(behind, short * 0.65); hand.addScaledVector(behind, short * -0.35); }
   }
   // Shoves a joint without changing its speed.
   shift(k, by) { this.now[k].add(by); this.old[k].add(by); }

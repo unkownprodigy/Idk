@@ -10,6 +10,9 @@ export const PHYSICS = { // SI units: metres, kilograms, newtons, seconds
   cgAbove: 0.6, // and above it
   // The rider: how far he can move his weight, what that does to the whole, how high he is above the bike's own
   // weight, and how quick his arms and knees are, radians/second.
+  // free: how much slacker he holds himself with no hands. hang: how far hanging off the side takes the weight of it all down and
+  // back, and the newtons his hand on the road costs.
+  free: 0.3, hang: { down: 0.1, back: 0.113, rub: 40 },
   riderReach: 0.28, riderShift: 0.11, riderHigh: 0.41, arms: 9, knees: 10,
   // Each end: newtons per metre, how much stiffer it gets as it goes in, damping going in and coming back (N s/m),
   // travel from standing to the bump stop; the wheel's weight, and how much its spin weighs at the tread, kg.
@@ -61,6 +64,7 @@ export const STEER = {
   weave: 9.5, // how fast the bike shakes after a bad landing, radians/second
   turn: 1.35, // how much harder it turns than its lean alone would do
   settle: 0.28, // how firmly he straightens up on a road
+  hands: 0.3, hung: 0.35, // how much of it he loses steering with his hips alone, and hanging off the side
 };
 export const WHEELIE = {
   minAngle: 12, minSpeed: 8, minDuration: 0.6, grace: 0.25,

@@ -247,6 +247,8 @@ export async function buildRider(progress) {
   const group = new THREE.Group(), bones = {}, meshes = [];
   scene.updateMatrixWorld(true);
   scene.traverse(o => { if (o.isBone) bones[o.name] = o; else if (o.isSkinnedMesh) meshes.push(o); });
+  // Each hand comes twice, as a fist and open. A fist shares its name with its bone, so the loader has put a number after it.
+  const palms = Object.fromEntries(['R', 'L'].map(k => [k, ['hand', 'open'].map(shape => meshes.find(m => m.name.startsWith(shape + k)))]));
   const { skeleton } = meshes[0], still = new THREE.Matrix4(), seen = new Set();
   for (const m of meshes) {
     m.bind(skeleton, still); // one shared skeleton
@@ -273,37 +275,56 @@ export async function buildRider(progress) {
     bones[name].position.copy(at);
     bones[name].quaternion.setFromRotationMatrix(basis.makeBasis(x, y, z));
   };
-  // j: a position for every joint. look, yaw, roll: how the head turns on the neck.
-  function draw(j, look = 0, yaw = 0, roll = 0) {
-    const right = j.shoulderR.clone().sub(j.shoulderL), up = j.neck.clone().sub(j.pelvis), across = j.hipR.clone().sub(j.hipL);
+  const gaze = new THREE.Vector3(), turned = new THREE.Quaternion();
+  // j: a position for every joint. look, yaw, roll: how the head turns on the neck. face: { to, w } for a way to look, as far as a neck allows.
+  // hands: for the right and the left, each 0..1: how far it is open, hangs loose, and lies flat, with the ways its wrist and its side then point.
+  function draw(j, look = 0, yaw = 0, roll = 0, hands = null, face = null) {
+    const right = j.shoulderR.clone().sub(j.shoulderL), up = j.neck.clone().sub(j.pelvis), across = j.hipR.clone().sub(j.hipL), back = right.clone().cross(up).normalize();
     set('torso', j.pelvis, up, right);
     set('head', j.head, j.head.clone().sub(j.neck), right);
-    bones.head.rotateY(yaw).rotateX(look + 0.21).rotateZ(roll); // the head sits a little ahead of the neck
+    let nod = look + 0.21; // the head sits a little ahead of the neck
+    if (face?.w) {
+      gaze.copy(face.to).applyQuaternion(turned.copy(bones.head.quaternion).invert());
+      nod += (Math.max(-0.8, Math.min(1.05, Math.asin(Math.max(-1, Math.min(1, gaze.y))))) - nod) * face.w;
+      yaw += (Math.max(-1.1, Math.min(1.1, Math.atan2(-gaze.x, -gaze.z))) - yaw) * face.w;
+    }
+    bones.head.rotateY(yaw).rotateX(nod).rotateZ(roll);
     for (const k of ['R', 'L']) {
-      const [s, e, h, t, n, a] = ['shoulder', 'elbow', 'hand', 'hip', 'knee', 'ankle'].map(p => j[p + k]);
+      const [s, e, h, t, n, a] = ['shoulder', 'elbow', 'hand', 'hip', 'knee', 'ankle'].map(p => j[p + k]), { open = 0, hang = 0, flat = 0, wrist, edge } = hands?.[k === 'R' ? 0 : 1] || {};
       const upper = s.clone().sub(e), fore = e.clone().sub(h), shin = n.clone().sub(a), hinge = upper.clone().cross(fore);
-      if (hinge.length() > 0.08) hinges[k].copy(hinge.normalize()); // a straight arm keeps its last hinge
+      const bent = hinge.length() > 0.08; // a straight arm keeps its last hinge
+      if (hang > 0.5) hinges[k].lerp(right.normalize(), 0.3).normalize(); else if (bent) hinges[k].lerp(hinge.normalize(), hands ? 0.4 : 1).normalize();
       set('upperArm' + k, s, upper, hinges[k]);
       set('foreArm' + k, e, fore, hinges[k]);
-      set('hand' + k, h, fore, right);
+      const side = right.clone().normalize();
+      if (hang) side.lerp(back.clone().multiplyScalar(k === 'R' ? 0.94 : -0.94).addScaledVector(side, 0.34), hang); // palms towards his legs
+      if (flat) { fore.normalize().lerp(wrist, flat); side.lerp(edge, flat); }
+      set('hand' + k, h, fore, side);
+      palms[k][1].visible = !(palms[k][0].visible = hang < 0.5 && open < 0.2);
       set('thigh' + k, t, t.clone().sub(n), across);
       set('shin' + k, n, shin, across);
       set('foot' + k, a, shin.normalize().lerp(up.clone().normalize(), 0.35), across);
     }
   }
   // hip: seat position, bend: torso forward lean, hands/feet: targets, tip: torso leaning sideways,
-  // twist: shoulders turning, knees: which way each knee points (right first).
-  function pose(hip, bend, hands, feet, tip = 0, twist = 0, knees = null) {
+  // twist: shoulders turning, knees: which way each knee points (right first). trunk: { along, across, w } instead of those angles.
+  function pose(hip, bend, hands, feet, tip = 0, twist = 0, knees = null, trunk = null) {
     const along = V(Math.sin(tip), Math.cos(bend) * Math.cos(tip), -Math.sin(bend) * Math.cos(tip)), j = { pelvis: hip.clone() };
     const across = V(Math.cos(tip) * Math.cos(twist), -Math.sin(tip), Math.sin(twist));
+    const seat = V(1, 0, 0), crown = V(0, 0.36, -0.08); // his hips' line, and where his head is from his neck
+    if (trunk) {
+      const to = (v, end) => v.lerp(end, trunk.w).normalize();
+      to(along, trunk.along); to(across, trunk.across); to(seat, trunk.across);
+      crown.lerp(along.clone().multiplyScalar(0.33).addScaledVector(across, -0.1 * Math.sign(along.x)), trunk.w);
+    } else crown.x = along.x * 0.2;
     j.neck = hip.clone().addScaledVector(along, 1.62);
-    j.head = j.neck.clone().add(V(along.x * 0.2, 0.36, -0.08));
+    j.head = j.neck.clone().add(crown);
     ['R', 'L'].forEach((side, i) => {
       const s = i ? -1 : 1;
       j['shoulder' + side] = hip.clone().addScaledVector(along, 1.3).addScaledVector(across, 0.46 * s);
       j['hand' + side] = hands[i].clone();
       j['elbow' + side] = joint(j['shoulder' + side], hands[i], 0.98, 0.95, V(s * 1.2, 0.1, 0.5));
-      j['hip' + side] = hip.clone().add(V(0.22 * s, 0, 0));
+      j['hip' + side] = hip.clone().addScaledVector(seat, 0.22 * s);
       j['ankle' + side] = feet[i].clone().add(V(0, 0.3, 0.12));
       j['knee' + side] = joint(j['hip' + side], j['ankle' + side], 1.3, 1.25, knees ? knees[i] : V(s * 0.45, 0.35, -1));
     });

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { MAPS, TUNING, COLORS, FENDER, WHEELIE, COMBO, PHYSICS, WHEELBASE, WHEEL_RADIUS, UNITS, mph } from './config.js';
 import { newRide, stepRide, room, tune, TUNE, wrapAngle, fenderWear } from './physics.js';
-import { TRICKS, HOLD, newScore, stepScore, addMove, multiplier, judge, up, newSwerve, stepSwerve } from './score.js';
-import { Body, KNOCK } from './rider.js';
+import { TRICKS, HOLD, HANDS, DRAG, newScore, stepScore, addMove, multiplier, judge, up, newSwerve, stepSwerve } from './score.js';
+import { Body, KNOCK, GIVE } from './rider.js';
 import { TOTAL, RADIUS, EDGE, wrap, gap, rampNear, locate } from './track.js';
 import * as road from './track.js';
 import * as land from './land.js';
@@ -107,7 +107,7 @@ let paused = false;
 let ride = newRide(), score = newScore(), swerve = newSwerve();
 const START = 700;
 let d = START, x = 7, heading = 0, spin = 0, lean = 0, shake = 0, clock = 0, wear = 0, pace = 1;
-const input = { throttle: 0, brake: 0, steer: 0, weight: 0, trick: 0 };
+const input = { throttle: 0, brake: 0, steer: 0, weight: 0, trick: 0, free: 0, hang: 0, palm: 0 };
 
 // ---------------------------------------------------------------- where he is
 // On the highway: d along it and x across it, with `heading` the angle he crosses it at.
@@ -180,7 +180,7 @@ function moveSparks(dt) {
 }
 
 // Tyre smoke and dust: soft puffs that grow, drift and fade.
-const PUFFS = 70, puffs = Array.from({ length: PUFFS }, () => ({ p: V(0, -99, 0), v: V(0, 0, 0), age: 9, life: 1 }));
+const PUFFS = 70, puffs = Array.from({ length: PUFFS }, () => ({ p: V(0, -99, 0), v: V(0, 0, 0), age: 9, life: 1, size: 1 }));
 const puffGeo = new THREE.BufferGeometry();
 for (const [k, n] of [['position', 3], ['look', 2]]) puffGeo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(PUFFS * n), n));
 const smoke = new THREE.Points(puffGeo, new THREE.ShaderMaterial({
@@ -191,11 +191,12 @@ const smoke = new THREE.Points(puffGeo, new THREE.ShaderMaterial({
 smoke.frustumCulled = false;
 scene.add(smoke);
 let nextPuff = 0, puffDebt = 0;
-function puff(at, velocity, amount) {
+function puff(at, velocity, amount, size = 1) {
   for (puffDebt += amount; puffDebt >= 1; puffDebt--) {
     const o = puffs[nextPuff = (nextPuff + 1) % PUFFS];
-    o.p.copy(at).add(V((Math.random() - 0.5) * 0.6, 0.2, (Math.random() - 0.5) * 0.6));
-    o.v.copy(velocity).add(V((Math.random() - 0.5) * 5, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 5));
+    o.size = size;
+    o.p.copy(at).add(V((Math.random() - 0.5) * 0.6, 0.2, (Math.random() - 0.5) * 0.6).multiplyScalar(size));
+    o.v.copy(velocity).add(V((Math.random() - 0.5) * 5, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 5).multiplyScalar(size));
     o.age = 0;
     o.life = 0.7 + Math.random() * 0.7;
   }
@@ -207,7 +208,7 @@ function movePuffs(dt) {
     o.p.addScaledVector(o.v, dt);
     const t = o.age / o.life;
     puffGeo.attributes.position.setXYZ(i, o.p.x, t < 1 ? o.p.y : -99, o.p.z);
-    puffGeo.attributes.look.setXY(i, 0.9 + t * 4.5, t < 1 ? 0.3 * (1 - t) : 0);
+    puffGeo.attributes.look.setXY(i, (0.9 + t * 4.5) * o.size, t < 1 ? 0.3 * (1 - t) : 0);
   });
   puffGeo.attributes.position.needsUpdate = puffGeo.attributes.look.needsUpdate = true;
 }
@@ -365,8 +366,8 @@ function recover() {
 }
 
 // ---------------------------------------------------------------- input
-const keys = {}, touch = { throttle: 0, brake: 0, steer: 0, weight: 0, tricks: [0, 0, 0] };
-const TRICK_KEYS = ['KeyJ', 'KeyK', 'KeyL'];
+const keys = {}, touch = { throttle: 0, brake: 0, steer: 0, weight: 0, tricks: TRICKS.map(() => 0) };
+const TRICK_KEYS = ['KeyJ', 'KeyK', 'KeyL', 'KeyH'];
 addEventListener('keydown', e => {
   if (e.target.closest?.('button') && (e.code === 'Space' || e.code === 'Enter') && page) return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !paused && e.target.type !== 'range') e.preventDefault();
@@ -448,7 +449,7 @@ function buttons() {
   const zone = $('gas'), thumbs = new Map(), circles = [...zone.querySelectorAll('.trick')];
   const read = () => {
     touch.throttle = thumbs.size ? 1 : 0;
-    const on = [0, 0, 0];
+    const on = circles.map(() => 0);
     for (const p of thumbs.values()) {
       let best = -1, near = circles[0].offsetWidth * 0.66;
       circles.forEach((c, i) => { const r = c.getBoundingClientRect(), away = Math.hypot(p.x - r.left - r.width / 2, p.y - r.top - r.height / 2); if (away < near) { near = away; best = i; } });
@@ -495,7 +496,7 @@ function readInput(dt) {
     stop = Math.max(stop, p.buttons[6].value);
     steer += curve(p.axes[0], 0.14);
     weight += curve(p.axes[1], 0.18);
-    [2, 3, 1].forEach((b, i) => { held[i] ||= p.buttons[b].pressed; });
+    [2, 3, 1, 0].forEach((b, i) => { held[i] ||= p.buttons[b].pressed; });
   }
   const ease = k => 1 - Math.exp(-k * dt);
   input.throttle += (gas * (1 - stop) - input.throttle) * ease(12);
@@ -511,7 +512,7 @@ function doTricks(dt) {
   const lifted = up(ride, score) && !ride.air;
   // In the air a trick needs time to get back on the pegs; with riding help he sees to that himself.
   const flying = ride.air > 0.18, room = ride.left > (save.help ? 0.42 : 0.05);
-  // One leg and one hand go together on the ground. Otherwise the last one pressed wins.
+  // The last one pressed wins.
   for (const k of tricks) {
     const can = flying ? room : !ride.air && ride.speed > 8;
     if (k.on && (!k.held || !can || k.air !== flying)) {
@@ -519,8 +520,10 @@ function doTricks(dt) {
     }
     if (!k.held) k.spent = false;
     if (k.on || k.spent || !k.held || !can) continue;
-    for (const o of tricks) if (o !== k && o.on && (flying || k.i === 0 || o.i === 0)) { o.on = false; o.spent = true; }
-    Object.assign(k, { on: true, air: flying, t: 0, side: -k.side, paid: false, knocks: 0 });
+    for (const o of tricks) if (o !== k && o.on) { o.on = false; o.spent = true; }
+    // He hangs off to the side he is steering for, or else keeps his right hand on the gas. Watched from the side, it is this side.
+    const side = k.i !== DRAG || flying ? -k.side : Math.abs(input.steer) > 0.25 ? Math.sign(input.steer) : view === 2 ? 1 : -1;
+    Object.assign(k, { on: true, air: flying, t: 0, side, paid: false, knocks: 0 });
     whoosh(0.25, 700);
   }
   let paying = 0;
@@ -528,7 +531,7 @@ function doTricks(dt) {
     if (!k.on) continue;
     const before = k.t, { name } = TRICKS[k.i][k.air ? 'air' : 'ground'];
     k.t += dt;
-    if (!k.air && !lifted) continue; // on two wheels it is only practice
+    if (!k.air && (!lifted || k.i === DRAG && !input.palm)) continue; // on two wheels it is only practice, and a drag needs his hand on the road
     if (!k.paid && k.t > HOLD) {
       k.paid = true;
       move(name, k.air ? 45 : 18);
@@ -543,6 +546,9 @@ function doTricks(dt) {
     }
   }
   input.trick = Math.min(1, paying);
+  const { on, air } = tricks[HANDS];
+  input.free = on && !air ? 1 : 0;
+  input.hang = clamp(body.amount(DRAG, false), 0, 1);
   return paying;
 }
 // Scores a move, and shows and sounds it.
@@ -759,7 +765,17 @@ function drive(dt) {
 }
 
 // ---------------------------------------------------------------- drawing the bike and rider
-const tmp = new THREE.Matrix4(), tmp2 = new THREE.Matrix4();
+const REACH = 1.12; // how far round he pulls the bars to hang off the side, radians
+// The road beside the back wheel as the bike sees it, for his hand to reach: the ways out, up and back, and how far down it is.
+const toBike = new THREE.Quaternion(), going = () => place(d).yaw - heading;
+function roadside(side) {
+  const yaw = going(), s = Math.sin(yaw), c = Math.cos(yaw), way = (x, y, z) => V(x, y, z).applyQuaternion(toBike);
+  toBike.setFromRotationMatrix(bike.root.matrixWorld).invert();
+  const at = d + (reach() - 0.7) * Math.cos(heading) - side * 1.3 * Math.sin(heading), across = x + (reach() - 0.7) * Math.sin(heading) + side * 1.3 * Math.cos(heading);
+  return { out: way(c * side, 0, -s * side), up: way(0, 1, 0), back: way(s, 0, c), drop: bike.root.matrixWorld.elements[13] - ground(at, across, under2).h * UNITS };
+}
+const limp = [0, 0], FLUNG = [{ open: 1 }, { open: 1 }]; // how loosely each arm hangs, and his hands in a crash
+const tmp = new THREE.Matrix4(), tmp2 = new THREE.Matrix4(), tmpV = V(0, 0, 0);
 let corner = 0, counter = 0, body = new Body(), crouch = 0.45, slide = 0, frontSpin = 0, sink = 0, pivot = 1.24;
 const toWorld = new THREE.Matrix4();
 const stepOut = () => ride.slide * Math.tanh(ride.lean * 8); // how far a slide has brought the back round, radians
@@ -774,8 +790,11 @@ function drawBike(dt) {
   // wheel and bars, up in the air, turn the other way.
   const lifted = mode === 'ride' && !ride.air ? clamp((ride.rel - 0.22) / 0.3, 0, 1) : 0;
   counter += (lifted - counter) * Math.min(1, dt * 6);
-  bike.turn.rotation.y = (stepOut() * 1.2 - ride.lean * 0.5 / (1 + ride.speed / 40)) * (1 - counter) + clamp(ride.leanVel * 0.035, -0.2, 0.2) * (1 - counter * 0.5) + 0.82 * Math.tanh(ride.lean * 1.9) * counter // and the other way first
-    + clamp(ride.shakeVel * 0.05, -0.35, 0.35); // shaking its head after a bad landing
+  const hung = clamp(body.amount(DRAG, false), 0, 1), side = tricks[DRAG].side, nobody = body.amount(HANDS, false);
+  const bars = (stepOut() * 1.2 - ride.lean * 0.5 / (1 + ride.speed / 40)) * (1 - counter) + clamp(ride.leanVel * 0.035, -0.2, 0.2) * (1 - counter * 0.5) + 0.82 * Math.tanh(ride.lean * 1.9) * counter // and the other way first
+    + clamp(ride.shakeVel * 0.05, -0.35, 0.35) // shaking its head after a bad landing
+    + nobody * (Math.sin(clock * 6.1) + Math.sin(clock * 9.7) * 0.6) * 0.05 * Math.min(1, ride.speed / 60); // nobody holds them, so the air plays with the wheel
+  bike.turn.rotation.y = bars + (side * REACH - bars) * hung; // hanging off, he pulls them round to him
   bike.suspend(ride.squat * UNITS, ride.dive * UNITS);
   const wobble = ride.scraping && mode === 'ride' ? 0.07 + Math.sin(clock * 70) * 0.04 : 0;
   // Bent by past damage, and pushed up further by whatever the road demands right now.
@@ -812,31 +831,42 @@ function drawBike(dt) {
   const tall = view === EYES ? 0.42 * clamp(1 - high, 0, 1) : 0; // sits up so the bars come into view
   crouch += (0.46 - tall - shift * 0.24 - high * 0.18 + ride.speed * 0.0016 - crouch) * Math.min(1, dt * 9);
   if (mode === 'crash') {
-    rider.draw(doll.now);
+    rider.draw(doll.now, 0, 0, 0, FLUNG);
   } else if (dt > 0 || !doll) {
     const grips = bike.grips.map(g => bike.root.worldToLocal(g.getWorldPosition(V(0, 0, 0))));
-    const p = body.step({ ride, crouch, slide, sink, tricks, grips, clock }, dt), want = rider.pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees);
+    const p = body.step({ ride, crouch, slide, sink, tricks, grips, clock, road: roadside }, dt), want = rider.pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees, p.trunk);
     for (const k in want) want[k].applyMatrix4(bike.root.matrixWorld);
     headAim.copy(want.head);
     doll ||= new Ragdoll(want);
     const whirl = Math.abs(ride.pitchVel) + Math.abs(ride.turnVel), big = ride.air > 0.12 && ride.left > 0.35;
-    const slack = big ? clamp(0.45 + whirl * 0.06, 0, 0.95) : 0.1 + 0.08 * Math.min(1, high) + Math.min(0.2, ride.slip * 0.4);
+    const slack = big ? clamp(0.45 + whirl * 0.06, 0, 0.95) : (0.1 + 0.08 * Math.min(1, high) + Math.min(0.2, ride.slip * 0.4)) * (1 - hung * 0.7);
     loosen += (slack - loosen) * Math.min(1, dt * (slack > loosen ? 9 : 3.2));
     // Seen from inside he holds on tighter, or his own chest would fill the view.
-    doll.ride(dt, want, view === EYES ? loosen * 0.25 : loosen, view < EYES && big && whirl > 2.6 && body.most < 0.3 ? [0, 0] : p.free.map(f => 0.55 + f * 0.45));
+    doll.ride(dt, want, view === EYES ? loosen * 0.25 : loosen, view < EYES && big && whirl > 2.6 && body.most < 0.3 ? [0, 0] : p.free.map(f => 0.55 + f * 0.45), p.arms);
     // Keeps him on top of the bike, not in it.
     toWorld.copy(bike.root.matrixWorld).invert();
     for (const [k, least] of [['pelvis', 1.95], ['neck', 2.5], ['head', 2.8], ['kneeR', 0.6], ['kneeL', 0.6]]) {
-      if (k[0] === 'k' && body.most > 0.3) continue; // tricks know where the legs go
+      if (k[0] === 'k' ? body.most > 0.3 : hung > 0.2) continue; // tricks know where the legs go, and how to hang off it
       const p = doll.now[k].clone().applyMatrix4(toWorld), knee = k[0] === 'k', s = k.endsWith('L') ? -1 : 1;
       if (p.z < 1.2 && p.z > -4.6 && p.y > -0.6 && (knee ? p.x * s < 0.42 && p.y < 2.3 : p.y < least)) {
         if (knee) p.x = 0.42 * s; else p.y = least;
         doll.shift(k, p.applyMatrix4(bike.root.matrixWorld).sub(doll.now[k]));
       }
     }
-    const h = body.head, firm = 1 - loosen;
-    rider.draw(doll.now, clamp((-ride.pitch * 0.85 + 0.05) * firm + h.pitch, -0.95, 0.6), h.yaw, h.roll);
+    const h = body.head, firm = 1 - loosen, yaw = going(), s = Math.sin(yaw), c = Math.cos(yaw);
+    // A hand on the road lies flat, palm down, with its fingers trailing behind.
+    const wrist = V(-s * 0.96, 0.28, -c * 0.96), edge = V(-c, 0, s);
+    const hands = p.open.map((open, i) => { limp[i] += ((doll.grab[i] ? 0 : 1) - limp[i]) * Math.min(1, dt * 11); return { open, hang: limp[i], flat: p.trunk ? open * open : 0, wrist, edge }; });
+    rider.draw(doll.now, clamp((-ride.pitch * 0.85 + 0.05) * firm + h.pitch, -0.95, 0.6), h.yaw, h.roll, hands, { to: V(-s, 0.05, -c), w: h.hung });
   }
+  // His hand on the road: dust, and a scuff to hear and feel.
+  const down = mode === 'ride' && !ride.air && tricks[DRAG].on && ride.speed > 4 && body.short < (input.palm ? 0.2 : GIVE);
+  if (down) {
+    const hand = tmpV.copy(doll.now[side > 0 ? 'handR' : 'handL']);
+    if (!input.palm) { buzz(16); thud(0.22, 900, 0.08); puff(hand, velocity().multiplyScalar(0.6), 4, 0.4); }
+    puff(hand.setY(hand.y - 0.12), velocity().multiplyScalar(0.8), ride.speed * 0.4 * dt, 0.38);
+  }
+  input.palm = down ? 1 : 0;
   if (ride.scraping && mode === 'ride' && ride.speed > 3) {
     emit(bike.fender.localToWorld(bike.fenderTip.clone()).setY(0.1), velocity().multiplyScalar(0.55), 3, 10);
   }
@@ -862,6 +892,7 @@ const VIEWS = [
   { from: [13.5, 2.8, -2.6], to: [0, 2.7, -1.8] },
 ];
 const SHOW = { from: [4.1, 3.1, 7.4], to: [-0.6, 3.6, -4.5] }; // drops in closer while he is doing a trick
+const LOW = { from: [2.9, 1.45, 5.7], to: [0.55, 2.35, -1.6] }; // down beside the hand he is dragging, on that side
 const SIDE = { from: [10.5, 1.2, 9.5], to: [0, 4.6, -2.2] }; // swings round to show off a big jump
 const EYES = VIEWS.length, NAMES = ['Behind', 'Low', 'Side', 'First person'];
 let view = clamp(save.view | 0, 0, EYES), outside = view < EYES ? view : 0; // the last view from outside, to go back to
@@ -897,7 +928,7 @@ function placeEyes(dt, narrow) {
   camera.fov = 74 + narrow * 16 + (calm ? 0 : ride.speed * 0.1 + kick * 6 + rush * 9);
   camera.updateProjectionMatrix();
 }
-let camYaw = 0, camHeading = 0, camX = x, camUp = 0, crashRise = 5, camLift = 0, cine = 0, close = 0, roll = 0, push = 0, clear = 1;
+let camYaw = 0, camHeading = 0, camX = x, camUp = 0, crashRise = 5, camLift = 0, cine = 0, close = 0, beside = 0, roll = 0, push = 0, clear = 1;
 const eye = V(0, 0, 0), aim = V(0, 0, 0);
 function placeCamera(dt) {
   const narrow = clamp(1.25 - camera.aspect, 0, 0.75), inside = view === EYES && mode === 'ride'; // a crash is watched from outside
@@ -913,15 +944,18 @@ function placeCamera(dt) {
     push += (input.throttle * (ride.air ? 0 : 1) - push) * Math.min(1, dt * 3);
     kick *= Math.exp(-4 * dt);
     close += ((mode === 'ride' && !(view % EYES) && !ride.air && tricks.some(k => k.on && k.t > 0.15) ? 1 : 0) - close) * Math.min(1, dt * 2.6);
+    const hanging = tricks[DRAG];
+    beside += ((mode === 'ride' && view < 2 && !ride.air && hanging.on && hanging.t > 0.1 ? hanging.side : 0) - beside) * Math.min(1, dt * 3);
     camUp += ((ride.air ? 0 : ride.rel) - camUp) * Math.min(1, dt * 3);
     if (mode === 'ride') {
       camLift += (Math.max(0, ride.height - 1.24 + (ride.air ? ride.rise / 9 : 0)) * UNITS - camLift) * Math.min(1, dt * 9);
       cine += ((ride.air > 0.1 && ride.air + ride.left > 1.3 && ride.left > 0.8 && !calm && view < 2 ? 1 : 0) - cine) * Math.min(1, dt * 3.2);
     } else cine *= Math.exp(-3 * dt);
-    const base = VIEWS[view] || VIEWS[0], mix = (a, b, w) => a.map((n, i) => n + (b[i] - n) * w), v = { from: mix(mix(base.from, SHOW.from, close), SIDE.from, cine), to: mix(mix(base.to, SHOW.to, close), SIDE.to, cine) };
+    const base = VIEWS[view] || VIEWS[0], mix = (a, b, w) => a.map((n, i) => n + (b[i] - n) * w), drag = Math.abs(beside), over = ([x, ...rest]) => [x * Math.sign(beside), ...rest];
+    const v = { from: mix(mix(mix(base.from, SHOW.from, close * (1 - drag)), over(LOW.from), drag), SIDE.from, cine), to: mix(mix(mix(base.to, SHOW.to, close * (1 - drag)), over(LOW.to), drag), SIDE.to, cine) };
     // Tucks in behind him when a ramp he is passing would block the view.
-    const at = camX + v.from[0], beside = !free && ramps.some(r => Math.abs(at - r.x) < 5.5 && Math.abs(x - r.x) > 4 && gap(d - 14, r.d) < 26 && gap(d - 14, r.d) > -r.kind.whole * 3 - 4);
-    clear += ((beside ? 0 : 1) - clear) * Math.min(1, dt * (beside ? 7 : 2));
+    const at = camX + v.from[0], blocked = !free && ramps.some(r => Math.abs(at - r.x) < 5.5 && Math.abs(x - r.x) > 4 && gap(d - 14, r.d) < 26 && gap(d - 14, r.d) > -r.kind.whole * 3 - 4);
+    clear += ((blocked ? 0 : 1) - clear) * Math.min(1, dt * (blocked ? 7 : 2));
     v.from[0] *= clear;
     if (mode === 'ride') crashRise = v.from[1] + camLift;
     frame(d, camX, 0, -camHeading, tmp);
@@ -1254,7 +1288,7 @@ function tick(dt) {
   placeCamera(dt);
   trace(dt);
   follow(dt);
-  updateAudio(ride.speed, input.throttle, ride.scraping && mode === 'ride', mode === 'ride', Math.max(ride.slip, ride.skid, ride.slide * 1.6), (ride.rearSpin || 0) * UNITS);
+  updateAudio(ride.speed, input.throttle, ride.scraping && mode === 'ride', mode === 'ride', Math.max(ride.slip, ride.skid, ride.slide * 1.6), (ride.rearSpin || 0) * UNITS, input.palm);
   draw();
   seek();
   teach();

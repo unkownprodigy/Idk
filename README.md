@@ -18,14 +18,15 @@ Three.js is bundled in `vendor/three/`, so nothing loads from other sites.
 | Gas / brake | W / S | R2 / L2 | Gas button / joystick hard forward |
 | Lean back / forward | Space / Shift | Left stick down / up | Joystick back / forward |
 | Swerve, spin in the air | A / D | Left stick | Joystick sideways |
-| Tricks (hold) | J, K, L | Square, triangle, circle | Slide from Gas on to a trick |
+| Tricks (hold) | J, K, L, H | Square, triangle, circle, cross | Slide from Gas on to a trick |
 | First person | V | | Eye button |
 | Camera, pause, sound | C, G, M | | Pause button |
 
 ## Tricks and combos
 
-On one wheel: knee knocker, one leg, one hand (one leg and one hand go together). In the air the
-same buttons do a heel clicker, can-can and Superman, on top of flips and spins. Swerves, close
+On one wheel: knee knocker, one leg, no hands (his arms hang loose and the wind swings them) and hand drag (he hangs
+off the side he is steering to, holds on with one hand and lays the other on the road). In the air the
+same buttons do a heel clicker, can-can, Superman and no hander, on top of flips and spins. Swerves, close
 passes and jumping cars count too. Each different move raises the multiplier; repeating one of the
 last few pays less. The combo is paid 1.3 seconds after both wheels come down, and lost in a crash.
 

@@ -35,7 +35,7 @@ tune();
 
 export const newRide = () => ({
   speed: 0, pitch: 0, pitchVel: 0, lean: 0, leanVel: 0, height: P.cgAbove + R - 0.008, rise: 0, dist: 0,
-  body: 0, bodyVel: 0, legs: 0, legsVel: 0, // his weight: how far back (1) or forward (-1), and metres up or down
+  body: 0, bodyVel: 0, legs: 0, legsVel: 0, hang: 0, // his weight: how far back (1) or forward (-1), metres up or down, and how far he hangs off the side (0..1)
   ahead: P.cgAhead, above: P.cgAbove, // where that puts the centre of mass, from the rear axle
   squat: 0, squatVel: 0, dive: 0, diveVel: 0, // how far each wheel has moved up into the bike, metres
   rearSpin: null, frontSpin: null, // how fast each tyre's tread is going round, m/s
@@ -149,16 +149,18 @@ function substep(s, input, map, fender, help, dt, land, moved) {
   // The rider: a weight on springy arms and legs. He goes where he wants to be, but the motor throws him back,
   // the brakes forward, and a landing down. As he moves, the bike turns the other way under him.
   const thrown = clamp(s.ax * c + (s.az + G) * n, -14, 14), stood = (s.az + G) * c - s.ax * n; // what he feels, along the bike and down through it
-  const lunge = P.arms * P.arms * (clamp(input.weight + s.used, -1, 1) - s.body) - 1.7 * P.arms * s.bodyVel + thrown / P.riderReach * 0.6;
+  const free = input.free || 0, arms = P.arms * (1 - P.free * free), hung = ((input.hang || 0) - s.hang) * 8; // hung: how fast he is letting himself down the side
+  const lunge = arms * arms * (clamp(input.weight + s.used, -1, 1) - s.body) - 1.7 * arms * s.bodyVel + thrown / P.riderReach * 0.6;
   s.bodyVel += lunge * dt;
   s.body += s.bodyVel * dt;
   if (Math.abs(s.body) > 1.15) { s.body = Math.sign(s.body) * 1.15; s.bodyVel = 0; }
   s.legsVel += (G - stood - P.knees * P.knees * s.legs - 1.1 * P.knees * s.legsVel) / (1 - K.share) * dt;
   s.legs += s.legsVel * dt;
   if (s.legs < -0.3 || s.legs > 0.1) { s.legs = clamp(s.legs, -0.3, 0.1); s.legsVel = 0; }
-  const ahead = s.ahead = P.cgAhead - P.riderShift * s.body, above = s.above = P.cgAbove + K.share * s.legs;
+  s.hang += hung * dt;
+  const ahead = s.ahead = P.cgAhead - P.riderShift * s.body - P.hang.back * s.hang, above = s.above = P.cgAbove + K.share * s.legs - P.hang.down * s.hang;
   // The frame moves under the centre of mass as he shifts it.
-  const fx = P.riderShift * s.bodyVel, fy = -K.share * s.legsVel, bx = v + fx * c - fy * n, by = s.rise + fx * n + fy * c;
+  const fx = P.riderShift * s.bodyVel + P.hang.back * hung, fy = P.hang.down * hung - K.share * s.legsVel, bx = v + fx * c - fy * n, by = s.rise + fx * n + fy * c;
 
   // Both wheels, along the bike and up it, turned by the pitch. The fork slides along its own slope.
   const here = P.cgAhead + moved, wide = P.wheelbase - ahead, tilt = s.pitch + P.front.rake;
@@ -184,7 +186,7 @@ function substep(s, input, map, fender, help, dt, land, moved) {
 
   // The motor: all its force at first, then all its power, and nothing past its top speed. It turns the wheel, not the road.
   const motor = clamp((top - s.rearSpin) * 0.8, 0, 1) * Math.min(map.force, map.power / Math.max(s.rearSpin, 3)) * TUNE.power;
-  let want = input.throttle * motor, drag = P.regen * (1 - input.throttle) + input.brake * P.brakeRear, stop = input.brake * P.brakeFront;
+  let want = input.throttle * motor, drag = P.regen * (1 - input.throttle) + input.brake * P.brakeRear, stop = input.brake * P.brakeFront * (1 - free);
   if (!help) { drag *= 0.5; stop *= 0.5; } // a thumb can't squeeze, so on its own it only gets half
   s.used = 0;
   let ease = 0;
@@ -229,7 +231,7 @@ function substep(s, input, map, fender, help, dt, land, moved) {
   s.slip += ((down ? clamp((back.slip - 0.1) * 1.6, 0, 1) : 0) - s.slip) * soon;
   s.skid += ((down && drag > 200 ? clamp((-back.slip - 0.2) * 1.8, 0, 1) * moving : 0) - s.skid) * soon;
 
-  felt.x = -P.drag * v * v - P.rolling * (down ? moving * back.rough : 0); felt.y = -m * G * heavy; felt.turn = -K.apart * lunge;
+  felt.x = -P.drag * v * v - P.rolling * (down ? moving * back.rough : 0) - P.hang.rub * (input.palm || 0) * moving; felt.y = -m * G * heavy; felt.turn = -K.apart * lunge;
   const tip = feel(back, K.rear, s.squat);
   feel(fore, K.front, s.dive);
   let along = felt.x, upward = felt.y, torque = felt.turn - ease * tall * Math.max(0, back.force);
@@ -366,6 +368,7 @@ function jolt(s, hit, askew, rel) {
 }
 
 // input: throttle 0..1, brake 0..1, steer -1..1, weight -1 (forward)..1 (back)
+// And from a trick, each 0..1: trick, how busy it keeps him; free, with no hands; hang, off the side; palm, a hand on the road.
 // On a road: heading, the angle he crosses it at (radians, positive to the right); pull, how fast he should drift across it
 // of his own accord; room, how fast he may cross it to the left and to the right (m/s). Without a heading, in the open,
 // the stick is the lean itself and pull is a turn, radians a second. ride.yaw says how fast it is turning.
@@ -395,14 +398,14 @@ export function stepRide(s, input, map, fender, dt, help = true, land = FLAT) {
 
   // Lean. He rolls the bike in and out of a turn as fast as its weight and its spinning wheels let him: quick when slow,
   // steady at speed. On a road he leans until it crosses as fast as the stick says, then the other way to straighten up.
-  const quick = (flying ? 0.4 : wheelie ? S.wheelie : 1) * S.roll * Math.sqrt(TUNE.steer) / (1 + v / S.steady) * K.nimble * (1 - 0.35 * s.dazed);
-  const grip = P.grip * TUNE.grip * s.grip, most = Math.min(rad(P.maxLean), Math.atan(grip * 0.94), Math.atan(S.tight * v / G)) * (wheelie ? S.wheelie : 1);
+  const quick = (flying ? 0.4 : wheelie ? S.wheelie : 1) * S.roll * Math.sqrt(TUNE.steer) / (1 + v / S.steady) * K.nimble * (1 - 0.35 * s.dazed) * (1 - S.hands * (input.free || 0)) * (1 - S.hung * s.hang);
+  const steer = input.steer * (1 - S.hands * (input.free || 0)) * (1 - S.hung * s.hang), grip = P.grip * TUNE.grip * s.grip, most = Math.min(rad(P.maxLean), Math.atan(grip * 0.94), Math.atan(S.tight * v / G)) * (wheelie ? S.wheelie : 1);
   let target;
   if (flying) target = input.steer * 0.35 * Math.min(1, s.air * 2);
   else {
-    let turn = Math.tan(input.steer * most) * G * S.turn / v + (input.pull || 0); // radians a second
+    let turn = Math.tan(steer * most) * G * S.turn / v + (input.pull || 0); // radians a second
     if (input.heading !== undefined) {
-      let cross = input.steer * Math.min(S.across * TUNE.steer, v * Math.sin(S.most)) + (input.pull || 0);
+      let cross = steer * Math.min(S.across * TUNE.steer, v * Math.sin(S.most)) + (input.pull || 0);
       if (input.room) cross = clamp(cross, -input.room[0], input.room[1]);
       turn = (cross / v - Math.sin(input.heading)) * quick * S.settle;
     }

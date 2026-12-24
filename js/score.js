@@ -3,12 +3,14 @@ import { COMBO as C, WHEELIE as W } from './config.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-// The three trick buttons. Each does one thing on the back wheel and another in the air.
+// The four trick buttons. Each does one thing on the back wheel and another in the air.
 export const TRICKS = [
-  { key: 'J', ground: { name: 'Knee knocker', short: 'Knees' }, air: { name: 'Heel clicker', short: 'Heels' } },
-  { key: 'K', ground: { name: 'One leg', short: 'One leg' }, air: { name: 'Can-can', short: 'Can-can' } },
-  { key: 'L', ground: { name: 'One hand', short: 'One hand' }, air: { name: 'Superman', short: 'Superman' } },
+  { ground: { name: 'Knee knocker', short: 'Knees' }, air: { name: 'Heel clicker', short: 'Heels' } },
+  { ground: { name: 'One leg', short: 'One leg' }, air: { name: 'Can-can', short: 'Can-can' } },
+  { ground: { name: 'No hands', short: 'No hands' }, air: { name: 'Superman', short: 'Superman' } },
+  { ground: { name: 'Hand drag', short: 'Hand drag' }, air: { name: 'No hander', short: 'No hander' } },
 ];
+export const [KNEES, , HANDS, DRAG] = TRICKS.keys();
 export const HOLD = 0.35; // seconds before a trick counts
 
 export const newScore = () => ({ active: false, time: 0, longest: 0, cash: 0, down: 0, moves: 0, count: 0, recent: [], last: '' });

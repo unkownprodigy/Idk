@@ -16,8 +16,45 @@ class Spring {
   }
 }
 
+// Hand drag: where he has to be for one hand to hold the bars while the other lies on the road. His hips stay on the seat.
+// Rounds of pulling shoulders and hands to arm's length of each other find the rest, whatever the bike's angle.
+// grip: the bar end he holds. road: the ways out to that side, up and back as the bike sees them, and how far down it is.
+const ARM = 1.87, TRUNK = 1.3, HALF = 0.46, PALM = 0.13; // PALM: how high the middle of his hand is over the road
+export const GIVE = 0.1; // how much further a stretched shoulder lets him reach
+const hips = V(0, 0, 0), high = V(0, 0, 0), low = V(0, 0, 0), palm = V(0, 0, 0), way = V(0, 0, 0);
+// Moves two points towards being d apart, or at most d apart. share: how much of that the second one does.
+function tie(a, b, d, share, most = false) {
+  const l = way.subVectors(b, a).length() || 1e-6;
+  if (most && l <= d) return;
+  way.multiplyScalar((l - d) / l);
+  a.addScaledVector(way, 1 - share);
+  b.addScaledVector(way, -share);
+}
+function reachDown(side, grip, road) {
+  const { out, up, back, drop } = road, slope = Math.hypot(TRUNK, HALF);
+  hips.set(side * 0.16, 2.16, -0.95);
+  const flat = () => { palm.addScaledVector(up, PALM - drop - palm.dot(up)); };
+  palm.copy(out).multiplyScalar(1.3).addScaledVector(back, 0.7); flat();
+  high.copy(hips).addScaledVector(out, 1.2).addScaledVector(up, 0.1); low.copy(high).addScaledVector(up, -2 * HALF);
+  for (let i = 0; i < 26; i++) {
+    tie(high, grip, ARM, 0, true);
+    tie(low, palm, ARM, 0.25, true); flat();
+    tie(high, low, 2 * HALF, 0.5);
+    tie(hips, high, slope, 0.8); tie(hips, low, slope, 0.8);
+    // Clear of the bike, and still sat on it.
+    for (const [p, least] of [[high, 0.62], [low, 0.8]]) if (p.y < 2.9 && p.x * side < least) p.x = least * side;
+    if (palm.x * side < 0.95) palm.x = 0.95 * side;
+    hips.set(clamp(hips.x * side, -0.3, 0.5) * side, clamp(hips.y, 2.1, 2.3), clamp(hips.z, -1.3, -0.7));
+  }
+  const along = high.clone().add(low).multiplyScalar(0.5).sub(hips).normalize(), short = low.distanceTo(palm) - ARM;
+  if (short > GIVE) palm.lerp(low, (short - GIVE) / (short + ARM)); // as near as he can get
+  return { hip: hips.clone(), along, across: low.clone().sub(high).multiplyScalar(side).normalize(), palm: palm.clone(), short };
+}
+
 // w: how far into the trick he is, 0..1. t: seconds into it. side: 1 right, -1 left, the limb that does the work.
-// Each returns any of: hip, bend, tip, twist, feet, hands, knees, loose (feet that dangle).
+// o: the ride, and the road for a hand to reach.
+// Each returns any of: hip, bend, tip, twist, feet, hands, knees, free (0: a foot that dangles), arms (0: a hand that has let go),
+// trunk (which way his body points, when bend and tip can't say it).
 const swap = (side, moving, other) => side > 0 ? [moving, other] : [other, moving];
 export const KNOCK = 2.1; // knee knocks a second
 export const POSES = [
@@ -55,15 +92,23 @@ export const POSES = [
       };
     },
   },
-  { // One hand: sat right back, waving to the pavement
-    ground(t, side) {
-      const wave = Math.sin(t * 8.5) * 0.28;
-      return { hip: V(0, 2.2, -1.05), bend: 0.3, tip: side * 0.12, twist: side * 0.4, hand: V(side * (1.45 + wave * 0.5), 4.55 - Math.abs(wave) * 0.4, -0.75) };
-    },
+  { // No hands: sat up over the back wheel, both arms hanging. How they swing is up to the wind: see Ragdoll
+    ground: (t, side, { ride }) => ({ hip: V(0, 2.2, -1.14), bend: 0.12 + clamp(ride.rel, 0, 1.25) * 0.93 + ride.speed * 0.0016, arms: [0, 0] }),
     // Superman: stretched out flat behind the bars
     air(t) {
       const kick = Math.sin(t * 7) * 0.1;
       return { hip: V(0, 3.45, -0.2), bend: 1.36, feet: [V(0.3, 3.3 + kick, 2.1), V(-0.3, 3.3 - kick, 2.1)], knees: [V(0.3, -1, 0.2), V(-0.3, -1, 0.2)], free: [0, 0], head: 0.7 };
+    },
+  },
+  { // Hand drag: hanging off one side at full stretch, one hand on the turned bars and the other flat on the road
+    ground(t, side, { grips, road }) {
+      const at = reachDown(side, grips[side > 0 ? 1 : 0], road(side));
+      return { hip: at.hip, trunk: at, rock: -side * 0.1, hands: swap(side, at.palm, null), knees: swap(side, V(side * 0.9, 0.35, -0.9), V(-side * 0.5, 0.5, -1)), short: at.short };
+    },
+    // No hander: both arms thrown wide
+    air(t) {
+      const beat = Math.sin(t * 9) * 0.07;
+      return { hip: V(0, 2.6, -1.2), bend: -0.04, hands: [1, -1].map(s => V(s * 2.12, 4.55 + beat * s, -0.85)) };
     },
   },
 ];
@@ -81,7 +126,7 @@ export class Body {
     this.weights = POSES.map((_, i) => ({ ground: new Spring(i ? 13 : 9.5, 0.85), air: new Spring(13, 0.9) }));
   }
   land(hard) { this.bob.v -= Math.min(hard, 9) * 0.62; this.nod.v += Math.min(hard, 9) * 0.55; }
-  // o: { ride, crouch, slide, sink, tricks: [{ on, air, t, side }], grips, clock }
+  // o: { ride, crouch, slide, sink, tricks: [{ on, air, t, side }], grips, clock, road }
   step(o, dt) {
     const { ride, tricks } = o, lean = ride.lean, push = clamp((ride.speed - this.speed) / Math.max(dt, 1e-3), -90, 60);
     this.speed = ride.speed;
@@ -97,23 +142,33 @@ export class Body {
       feet: PEGS.map(f => f.clone()), hands: o.grips.map(g => g.clone()),
       // The knee on the inside of a swerve opens, the other grips the bike.
       knees: [1, -1].map(s => V(s * (0.45 + clamp(lean * s, -0.35, 1) * 1.5), 0.35, -1)),
-      free: [1, 1], head: 0,
+      free: [1, 1], arms: [1, 1], open: [0, 0], head: 0, trunk: null,
     };
     let most = 0;
     this.rock = 0;
+    this.short = 9; // how far his hand is from the road
     tricks.forEach((k, i) => {
       for (const kind of ['ground', 'air']) {
         const spring = this.weights[i][kind], w = clamp(spring.step(k.on && k.air === (kind === 'air') ? 1 : 0, dt), 0, 1.06);
         if (w < 0.004) continue;
-        const g = POSES[i][kind](k.t, k.side);
+        const g = POSES[i][kind](k.t, k.side, o);
         most = Math.max(most, w);
         this.rock += (g.rock || 0) * w;
         p.hip.lerp(g.hip.clone().add(V(hips * 0.6, bob - o.sink * 0.5, 0)), w);
-        p.bend += (g.bend + surge * 0.7 - p.bend) * w;
-        p.tip += (tip * 0.7 + (g.tip || 0) - p.tip) * w;
-        p.twist += ((g.twist || 0) - p.twist) * w;
+        if (g.trunk) { p.trunk = { ...g.trunk, w: Math.min(1, w) }; this.short = g.short + Math.max(0, 0.9 - w) * 2; }
+        else {
+          p.bend += (g.bend + surge * 0.7 - p.bend) * w;
+          p.tip += (tip * 0.7 + (g.tip || 0) - p.tip) * w;
+          p.twist += ((g.twist || 0) - p.twist) * w;
+        }
         p.head += ((g.head || 0) - p.head) * w;
         [0, 1].forEach(j => {
+          if (g.arms && k.on && w > 0.2) p.arms[j] = g.arms[j]; // lets go once he has begun to sit up, and takes hold again at once
+          if (g.hands?.[j]) {
+            p.hands[j].lerp(g.hands[j], Math.min(1, w)).x += (j ? -1 : 1) * Math.sin(Math.min(1, w) * Math.PI) * 0.6; // round the bike and not through it
+            p.open[j] = w;
+          }
+          if (g.knees && !g.feet) p.knees[j].lerp(g.knees[j], w);
           if (g.feet) {
             // Feet lift clear on the way out and back rather than cutting through the bike.
             p.feet[j].lerp(g.feet[j], w);
@@ -124,12 +179,12 @@ export class Body {
             p.free[j] += (g.free[j] - p.free[j]) * Math.min(1, w * 1.6);
           }
         });
-        if (g.hand) p.hands[k.side > 0 ? 0 : 1].lerp(g.hand, w);
       }
     });
     this.most = most;
-    this.head = { pitch: p.head + clamp(nod, -0.3, 0.3), yaw: clamp(-lean * 0.45, -0.9, 0.9), // he looks where he is going
-      roll: lean * 0.3 };
+    const hung = p.trunk?.w || 0, side = hung && Math.sign(p.trunk.along.x);
+    // He looks where he is going, and hanging off the side he holds his head up to do it.
+    this.head = { pitch: p.head + clamp(nod, -0.3, 0.3), yaw: clamp(-lean * 0.45, -0.9, 0.9), roll: lean * 0.3 * (1 - hung) + side * 0.62 * hung, hung };
     return p;
   }
   amount(i, air) { return this.weights[i][air ? 'air' : 'ground'].x; }

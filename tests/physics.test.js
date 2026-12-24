@@ -85,6 +85,21 @@ for (const miles of [8, 25, 50]) {
   assert(gas.end === 'looped out' && gas.t > 0.7, 'gas and leaning back take it over');
   assert(ride(up(miles), { throttle: 1, weight: 1 }, 20).t > gas.t + 0.4, 'though the fender buys him a moment');
 }
+// Tricks change what he has to ride with: no hands on the bars, or his weight hanging off the side.
+{
+  const doing = (trick, react) => { const own = thumb(react); return s => ({ ...own(s), ...trick }); }, free = { free: 1, trick: 1 }, drag = { hang: 1, palm: 1, trick: 1 };
+  for (const [name, trick] of [['no hands', free], ['a hand on the road', drag]]) {
+    const kept = [10, 30, 50].map(miles => ride(up(miles), doing(trick, 0.2), 20, { map: MAPS[2], each: (s, t) => t > 1 && s.front && 'down' }).t);
+    console.log(`   with ${name}: held for ${kept.map(t => t.toFixed(0)).join(', ')} s at 10, 30 and 50 mph`);
+    assert(kept.every(t => t > 8), `careful hands can keep it there with ${name}`);
+  }
+  const plain = up(30), hung = up(30);
+  ride(plain, doing({}, 0.1), 1.5); ride(hung, doing(drag, 0.1), 1.5);
+  assert(plain.above - hung.above > 0.05 && plain.ahead - hung.ahead > 0.05, 'hanging off the side takes his weight down and back');
+  const stops = trick => { const s = at(40); ride(s, { brake: 1, ...trick }, 1); return s.speed; }, leans = trick => { const s = at(30); ride(s, { throttle: 0.4, steer: 1, ...trick }, 0.35); return s.lean; };
+  assert(stops(free) > stops({}) * 1.15, 'without his hands there is no front brake');
+  assert(leans(free) < leans({}) * 0.85 && leans(drag) < leans({}) * 0.85, 'and he steers more gently');
+}
 console.log('4. Hard braking');
 {
   const s = ride(at(50), { throttle: 0.4 }, 1).s, from = s.dist, front = s.dive, load = s.load;

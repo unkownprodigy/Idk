@@ -30,10 +30,10 @@ Copy each block into the field with the same name in App Store Connect.
     Weight, grip, suspension and power are worked out as real forces. Lean too far and you loop it. Get greedy with the brake and the front slams down.
 
     STACK YOUR TRICKS
-    Knee knockers, one leg, one hand. Swerve lane to lane without dropping the front. Mix different moves to raise your multiplier, then set both wheels down to get paid.
+    Knee knockers, one leg, no hands. Hang off the side and drag your hand on the road. Swerve lane to lane without dropping the front. Mix different moves to raise your multiplier, then set both wheels down to get paid.
 
     HIT THE RAMPS
-    Every ramp speeds you up and throws you high over the road. Backflips, frontflips, 360s, heel clickers, can-cans and Supermans. Land a flip on the back wheel and it pays double.
+    Every ramp speeds you up and throws you high over the road. Backflips, frontflips, 360s, heel clickers, can-cans, Supermans and no handers. Land a flip on the back wheel and it pays double.
 
     EXPLORE THE OPEN WORLD
     Leave the highway for hills, dirt trails and big ramps. Go wherever you point the bike and chase the lights, which pay more as you go.

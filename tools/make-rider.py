@@ -156,7 +156,7 @@ def skin_color(p, n):
     c = (front * (1 - ws)[:, None] + side * ws[:, None]) * 2.1
     hair = smooth(-.3, .8, hairline(q)) * (x < 7.3); return c * (1 - hair[:, None]) + A(.009, .008, .008) * hair[:, None]
 
-# ------------------------------------------------------------ hands: a fist closed round a grip, in hand-bone space
+# ------------------------------------------------------------ hands: a fist closed round a grip, and an open one, in hand-bone space
 def hand(p, k):
     m = WORLD['hand' + k]; q = (p - m[:3, 3]) @ m[:3, :3]
     if k == 'L': q = q * A(-1, 1, 1)
@@ -169,10 +169,25 @@ def hand(p, k):
         d = smin(d, f, .016)
     d = smin(d, path(q, [(-.1, .13, -.02), (-.15, .01, .07), (-.09, -.085, .135)], [.05, .044, .036], .02), .02)
     return d
-def hand_color(p, n, k):
+def open_hand(p, k):  # fingers out, a little apart and a little bent
     m = WORLD['hand' + k]; q = (p - m[:3, 3]) @ m[:3, :3]
-    palm = smooth(-.02, .06, q[:, 2]) * smooth(-.2, -.02, q[:, 1])
-    knuckle = np.exp(-((q[:, 1] + .05) ** 2 + (q[:, 2] + .16) ** 2) / .0018) + np.exp(-((q[:, 1] + .19) ** 2 + (q[:, 2] + .06) ** 2) / .0016)
+    if k == 'L': q = q * A(-1, 1, 1)
+    d = path(q, [(.0, .34, -.045), (.0, .2, -.055)], [.082, .088], .05)
+    d = smin(d, boxy(q, (0, .065, -.05), (.122, .145, .046), .042), .06)
+    d = smin(d, egg(q, (-.07, .12, .0), (.06, .11, .055)), .05)
+    for i, x in enumerate((-.1, -.034, .032, .094)):
+        s = (.93, 1.03, .96, .78)[i]; r = (.04, .041, .039, .034)[i]; w = (1.42, 1.1, 1.2, 1.5)[i]
+        f = path(q, [(x, -.05, -.055), (x * (1 + w) / 2, -.05 - .15 * s, -.05), (x * w * .97, -.05 - .265 * s, -.02), (x * w, -.05 - .345 * s, .025)], [r * 1.05, r, r * .92, r * .8], .012)
+        d = smin(d, f, .022)
+    d = smin(d, path(q, [(-.085, .15, .0), (-.175, .05, .025), (-.215, -.06, .04)], [.054, .044, .035], .02), .035)
+    return d
+def hand_color(p, n, k, flat=False):
+    m = WORLD['hand' + k]; q = (p - m[:3, 3]) @ m[:3, :3]
+    if flat:  # the palm is the side that faces +z, and it creases over the knuckles
+        palm = smooth(.25, .7, n @ m[:3, 2]) * smooth(.3, .16, q[:, 1]); knuckle = np.exp(-((q[:, 1] + .05) ** 2 + (q[:, 2] + .1) ** 2) / .0014) + .7 * np.exp(-((q[:, 1] + .2) ** 2 + (q[:, 2] + .09) ** 2) / .0009)
+    else:
+        palm = smooth(-.02, .06, q[:, 2]) * smooth(-.2, -.02, q[:, 1])
+        knuckle = np.exp(-((q[:, 1] + .05) ** 2 + (q[:, 2] + .16) ** 2) / .0018) + np.exp(-((q[:, 1] + .19) ** 2 + (q[:, 2] + .06) ** 2) / .0016)
     c = np.tile(A(.180, .074, .038), (len(p), 1)) * (1 + .08 * noise(p, 60, 2))[:, None]
     c *= 1 - .32 * np.clip(knuckle, 0, 1)[:, None]
     return c * (1 - palm[:, None] * .6) + A(.30, .150, .098) * palm[:, None] * .6
@@ -393,10 +408,11 @@ def make_hair():  # thick, springy twists melted into one soft mass, longest on 
     return [('hair', 'hair', (v, t, n, A(.0175, .0160, .0158) * ao[:, None] * (1 + .25 * noise(v, 60, 9))[:, None], none(v), weights(v, 'head')))], {}
 def make_hands():
     out = []
-    for k in 'RL':
-        f = lambda p: hand(p, k); c = J['hand' + k]; v, t, n = surface(f, c - .42, c + .42, .009, 2600)
-        col = hand_color(v, n, k) * shade(f, v, n, .015)[:, None]; v, n = carry(v, n, 'hand' + k)
-        out.append(('hand' + k, 'hands', (v, t, n, col, none(v), weights(v, 'hand' + k))))
+    for kind, shape, room in (('hand', hand, .42), ('open', open_hand, .47)):
+        for k in 'RL':
+            f = lambda p: shape(p, k); c = J['hand' + k]; v, t, n = surface(f, c - room, c + room, .009, 2600)
+            col = hand_color(v, n, k, kind == 'open') * shade(f, v, n, .015)[:, None]; v, n = carry(v, n, 'hand' + k)
+            out.append((kind + k, 'hands', (v, t, n, col, none(v), weights(v, 'hand' + k))))
     return out, {}
 def photo_wrap(name, material, v, t, n, ao, kind):
     """Splits a garment down its sides and lays the front and back photos on it."""
