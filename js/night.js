@@ -60,6 +60,7 @@ export class Mirror {
     this.on = true;
   }
   show(...things) { for (const o of things) o.traverse(m => m.layers.enable(MIRROR)); }
+  shows(o) { return o.layers.isEnabled(MIRROR); }
   // at: where the bike is. Nothing to see once it is well off the ground.
   draw(scene, eye, at, high) {
     this.used = this.on && night.value > 0 && high <= 9;

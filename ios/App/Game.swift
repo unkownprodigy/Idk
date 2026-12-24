@@ -98,8 +98,10 @@ final class Game: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigati
         let script = ProcessInfo.processInfo.environment["GAME_SCRIPT"] ?? ""
         return """
         window.log = (...a) => webkit.messageHandlers.game.postMessage({ log: a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') });
-        addEventListener('error', e => log('ERROR', e.message || (e.target && (e.target.src || e.target.href)) || 'unknown', e.filename || '', e.lineno || 0), true);
-        addEventListener('unhandledrejection', e => log('ERROR', String(e.reason), String(e.reason && e.reason.stack || '').slice(0, 300).replace(/\\n/g, ' < ')));
+        // The phone can take the graphics chip away at any moment. three.js then trips over it, which is no fault of the game.
+        const fault = (...a) => { let gone = false; try { gone = document.getElementById('view').getContext('webgl2').isContextLost(); } catch {} log(gone ? 'DROPPED' : 'ERROR', ...a); };
+        addEventListener('error', e => fault(e.message || (e.target && (e.target.src || e.target.href)) || 'unknown', e.filename || '', e.lineno || 0), true);
+        addEventListener('unhandledrejection', e => fault(String(e.reason), String(e.reason && e.reason.stack || '').slice(0, 300).replace(/\\n/g, ' < ')));
         (function wait() {
           if (!window.game || document.getElementById('load')) return setTimeout(wait, 100);
           \(script)

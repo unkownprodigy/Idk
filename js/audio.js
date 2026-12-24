@@ -1,8 +1,13 @@
 // All sound is synthesised, so there are no audio files.
 let ctx, master, motor, low, tone, motorGain, windGain, scrapeGain, skidGain, noise, muted = false;
 
+let hushed = false; // paused on purpose
+// A phone call or another app can hold on to the sound. It then comes back at the next touch.
+const wake = () => { if (ctx && !hushed && ctx.state !== 'running') ctx.resume().catch(() => {}); };
+for (const e of ['touchend', 'pointerup', 'keydown']) addEventListener(e, wake, { passive: true });
 export function startAudio() {
-  if (ctx) { ctx.resume(); return; }
+  hushed = false;
+  if (ctx) return wake();
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio) return;
   ctx = new Audio();
@@ -108,4 +113,4 @@ export function horn(coming, volume = 1, lorry = false, length = 0.38) {
   if (ctx && volume > 0.03) for (const f of lorry ? [147, 185, 220] : [370, 466]) beep('sawtooth', f * (coming ? 1.08 : 1), 0.05 * volume, 0.04, length * (lorry ? 1.5 : 1), coming ? 0.84 : 0.94);
 }
 export function setMuted(m) { muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.6, ctx.currentTime, 0.02); }
-export function pauseAudio(p) { if (ctx) p ? ctx.suspend() : ctx.resume(); }
+export function pauseAudio(p) { hushed = p; if (ctx) p ? ctx.suspend().catch(() => {}) : wake(); }

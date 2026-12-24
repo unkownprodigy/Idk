@@ -1275,10 +1275,21 @@ function loop(now) {
     else if (ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.8); resize(); } else world.cheaper();
   }
 }
-// Prepare every material and draw one frame behind the loading screen, so the first second is smooth.
+// Prepare every material and draw one frame behind the loading screen, so the first second is smooth. A few at a time:
+// all at once can keep a slow graphics chip busy for so long that the phone takes it away.
 loading.part('build', 500);
 tick(1 / 60);
-await Promise.race([renderer.compileAsync(scene, camera).catch(() => {}), new Promise(done => setTimeout(done, 8000))]);
+const looks = new Map(), batches = [];
+scene.traverse(o => { if (o.material) looks.set([[o.material].flat().map(m => m.uuid), o.isInstancedMesh, !!o.instanceColor, o.isSkinnedMesh, mirror.shows(o)].join(), o); });
+for (const [target, list] of [[null, [...looks.values()]], [mirror.target, [...looks.values()].filter(o => night.value && mirror.shows(o))]]) while (list.length) batches.push([target, list.splice(0, 6)]);
+for (const [i, [target, list]] of batches.entries()) {
+  renderer.setRenderTarget(target); // the reflection on the road needs its own version of a material
+  const done = renderer.compileAsync({ traverse: each => list.forEach(each), traverseVisible() {} }, camera, scene).catch(() => {}); // as much of a scene as it looks at
+  renderer.setRenderTarget(null);
+  await Promise.race([done, new Promise(ok => setTimeout(ok, 8000))]);
+  renderer.getContext().getError(); // waits for the chip to catch up
+  loading.part('warm', 700 * (i + 1) / batches.length);
+}
 paint();
 show('title');
 ready = true;
