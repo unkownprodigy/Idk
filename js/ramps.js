@@ -1,5 +1,6 @@
 // The loop's length, ramp shapes and where they stand. No graphics in here, so tests/ can run it.
 export const HALF = 1500, RADIUS = 300; // of a straight, of a bend
+export const ROAD = 56, EDGE = 31; // width of the lanes, and from the middle to the barrier
 export const TOTAL = 4 * HALF + 2 * Math.PI * RADIUS;
 export const wrap = d => ((d % TOTAL) + TOTAL) % TOTAL;
 // Signed shortest distance from a to b around the loop.

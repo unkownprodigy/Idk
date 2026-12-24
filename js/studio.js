@@ -104,7 +104,7 @@ export function buildStudio(renderer, scene, bike, light) {
       pose.makeTranslation(0, 1, 2).multiply(tilt.makeRotationX(POSE));
       bike.root.matrix.copy(pose);
       bike.turn.rotation.y = 0.12 * Math.sin(s * 1.3);
-      bike.suspend(-0.06, -0.12);
+      bike.suspend(0.06, -0.13);
       bike.fender.rotation.x = -wear * 0.62;
       bike.root.updateMatrixWorld(true);
       // Swings gently round from the side, the way the picture on the main menu faces.

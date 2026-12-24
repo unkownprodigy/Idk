@@ -36,13 +36,13 @@ export function startAudio() {
   scrapeGain = hiss('bandpass', 2600, 1.6);
   skidGain = hiss('bandpass', 950, 5);
 }
-export function updateAudio(speed, throttle, scraping, riding, sliding = 0) {
+export function updateAudio(speed, throttle, scraping, riding, sliding = 0, turning = speed) { // turning: how fast the motor spins the back wheel
   if (!ctx) return;
-  const t = ctx.currentTime, f = 70 + speed * 6.5;
+  const t = ctx.currentTime, f = 70 + turning * 6.5;
   const set = (p, v) => p.setTargetAtTime(v, t, 0.05);
   [1, 2, 5.02].forEach((k, i) => set(motor[i].frequency, f * k));
-  set(low.frequency, 38 + speed * 0.9);
-  set(tone.frequency, 500 + throttle * 1800 + speed * 14);
+  set(low.frequency, 38 + turning * 0.9);
+  set(tone.frequency, 500 + throttle * 1800 + turning * 14);
   set(motorGain.gain, riding ? 0.07 + throttle * 0.2 : 0);
   set(windGain.gain, riding ? Math.min(0.3, (speed / 110) ** 2 * 0.35) : 0);
   set(scrapeGain.gain, scraping ? 0.32 : 0);

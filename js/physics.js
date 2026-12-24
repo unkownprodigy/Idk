@@ -1,289 +1,432 @@
 // The riding model. No graphics in here, so tests/ can run it.
 //
-// Side view of the bike as one rigid body on two sprung wheels. Every force acts at a
-// real place (tyre contact patches, centre of mass, tail of the fender) and wheelies,
-// squat, brake dive, stoppies, wheelspin and landings all come out of the sums.
-import { PHYSICS as P, STEER as S, FENDER as F, WHEELIE as W, UNITS } from './config.js';
+// From the side, the frame is one rigid body. Each wheel rides on its own spring and damper, has its own weight
+// and spin, and pushes on the ground through a tyre that grips and then slides. The rider is a weight of his own
+// that moves on the bike. Wheelies, squat, brake dive, stoppies, wheelspin, lock-ups and landings come out of the sums.
+// From behind, he leans the bike, the lean pulls it round, and only that changes where it is going.
+// Riding help is a good rider, not a hidden hand: it works the throttle, the brakes and his weight, within their limits.
+import { PHYSICS as P, STEER as S, FENDER as F, WHEELIE as W, TUNING, UNITS } from './config.js';
 
 const rad = d => d * Math.PI / 180;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const REST = P.cgAbove + P.wheelRadius;
-const LOAD_REAR = P.mass * P.gravity * (P.wheelbase - P.cgAhead) / P.wheelbase, LOAD_FRONT = P.mass * P.gravity - LOAD_REAR;
-const SAG_REAR = LOAD_REAR / P.spring, SAG_FRONT = LOAD_FRONT / P.spring;
-// Nose-up angle that puts the centre of mass over the rear contact patch.
+const mix = (a, b, t) => a + (b - a) * t;
+const G = P.gravity, R = P.wheelRadius, TAU = Math.PI * 2;
+// Nose-up angle that puts the centre of mass over the rear axle: the balance point, standing still.
 export const BALANCE = Math.atan(P.cgAhead / P.cgAbove);
+const ARM = Math.hypot(P.cgAhead, P.cgAbove);
+
+// The sliders on the Bike physics page, as shares of normal.
+export const TUNE = {};
+const K = {}; // what follows from them
+export function tune(shares = {}) {
+  for (const k in TUNING) TUNE[k] = clamp(+shares[k] || 1, ...TUNING[k]);
+  const bike = P.bike * TUNE.mass;
+  K.mass = bike + P.rider;
+  K.inertia = P.inertia * K.mass / (P.bike + P.rider);
+  K.share = P.rider / K.mass; // of the whole that is him
+  K.apart = bike * P.rider / K.mass * P.riderHigh * P.riderReach; // how hard throwing his weight about turns the bike
+  K.pull = TUNE.power * (P.bike + P.rider) / K.mass; // how hard it pulls away for its weight
+  K.nimble = Math.sqrt((P.bike + P.rider) / K.mass); // and how quickly it leans
+  K.rear = { ...P.rear, load: K.mass * G * (P.wheelbase - P.cgAhead) / P.wheelbase };
+  K.front = { ...P.front, load: K.mass * G * P.cgAhead / P.wheelbase * Math.cos(P.front.rake) };
+  for (const e of [K.rear, K.front]) { e.spring *= TUNE.spring; e.squash *= TUNE.damp; e.rebound *= TUNE.damp; e.droop = Math.min(0.12, e.load / e.spring); }
+}
+tune();
 
 export const newRide = () => ({
-  speed: 0, pitch: 0, pitchVel: 0, lean: 0, leanVel: 0, height: REST, rise: 0, body: 0, dist: 0,
-  squat: 0, dive: 0, slip: 0, skid: 0, thrust: 0, airborne: 0, front: true,
-  scraping: false, scrape: 0, looped: false, endo: false, landing: 0,
+  speed: 0, pitch: 0, pitchVel: 0, lean: 0, leanVel: 0, height: P.cgAbove + R - 0.008, rise: 0, dist: 0,
+  body: 0, bodyVel: 0, legs: 0, legsVel: 0, // his weight: how far back (1) or forward (-1), and metres up or down
+  ahead: P.cgAhead, above: P.cgAbove, // where that puts the centre of mass, from the rear axle
+  squat: 0, squatVel: 0, dive: 0, diveVel: 0, // how far each wheel has moved up into the bike, metres
+  rearSpin: null, frontSpin: null, // how fast each tyre's tread is going round, m/s
+  slip: 0, skid: 0, slide: 0, thrust: 0, load: 0, ax: 0, az: 0, yaw: 0, grip: 1, rough: 1, used: 0, balance: BALANCE,
+  shake: 0, shakeVel: 0, dazed: 0, // the weave a bad landing sets going, radians, and how far he is from having it back in hand
+  airborne: 0, front: true, scraping: false, scrape: 0, prop: 0, // prop: how hard the tail of the fender holds the front down
+  tipping: 0, gas: 0, sway: 0, // how fast a wheelie he isn't working has begun to tip, radians/second; and what he did last
+  looped: false, endo: false, landing: 0,
   // In the air: time since either wheel touched, time left, and how far it has turned over and round.
-  air: 0, left: 0, flip: 0, turn: 0, turnVel: 0, turned: 0, slope: 0, rel: 0, stick: 0,
+  air: 0, left: 0, flip: 0, turn: 0, turnVel: 0, turned: 0, fell: 0, wheelie: false, slope: 0, rel: 0,
+  stick: 0, caught: 0, // and once down again: how long he has to hold it, and how near he landed to the balance point
   trick: null, crashed: '', hill: false,
-  boost: false, lift: 0, owed: 0, // from a ramp: being pushed now, the throw still to come, the speed he is to land with
+  boost: false, lift: 0, owed: 0, extra: 0, // from a ramp: being pushed now, the throw still to come, the speed he is to land with, and the share he keeps above his top speed for a while
 });
-const TAU = Math.PI * 2;
 export const wrapAngle = a => a - TAU * Math.round(a / TAU);
 const FLAT = (u, o) => { o.h = o.k = o.b = o.soft = 0; };
 
-// Small unevenness in the road surface, metres.
-const surface = x => 0.0035 * Math.sin(x * 1.7) + 0.0025 * Math.sin(x * 4.1 + 1) + 0.0015 * Math.sin(x * 9.7 + 2);
-
-function wheelLoad(compression, rate, stiffer) {
-  if (compression <= 0) return 0;
-  const over = Math.max(0, compression - P.travel / stiffer);
-  return Math.max(0, stiffer * P.spring * compression + P.bump * over * (rate > 0 ? 1 : 0.15) + Math.sqrt(stiffer) * P.damper * (rate > 0 ? 1 : 1.7) * rate);
+// Small unevenness in the ground, metres, and its slope. Slabs with a joint every so often, on the road.
+const rough = { h: 0, k: 0 };
+function bumps(x) {
+  const j = (x % 24) - 12, joint = Math.abs(j) < 0.9 ? 0.009 * Math.exp(-j * j * 12) : 0;
+  rough.h = 0.0045 * Math.sin(x * 0.9) + 0.0035 * Math.sin(x * 2.3 + 1) + 0.0018 * Math.sin(x * 6.1 + 2) + joint;
+  rough.k = 0.00405 * Math.cos(x * 0.9) + 0.00805 * Math.cos(x * 2.3 + 1) + 0.01098 * Math.cos(x * 6.1 + 2) - 24 * j * joint;
 }
-
-// Where a wheel meets the ground: depth pressed in along the ground's normal.
-const spot = { h: 0, k: 0, b: 0, soft: 0 }; // soft: a hill, not a ramp
-function meet(land, u, y, bump, o) {
+// Where a wheel meets the ground: how deep the tyre is pressed in, along the ground's normal.
+const spot = { h: 0, k: 0, b: 0, soft: 0, grip: 1, rough: 1 }; // soft: a hill, not a ramp
+function meet(land, u, y, dist, o) {
+  spot.grip = spot.rough = 1;
   land(u, spot);
-  if (spot.k) land(u + P.wheelRadius * spot.k / Math.hypot(1, spot.k), spot); // nearest point is uphill of the hub
-  const at = spot.k ? u + P.wheelRadius * Math.sin(Math.atan(spot.k)) : u;
+  if (spot.k) land(u + R * spot.k / Math.hypot(1, spot.k), spot); // nearest point is uphill of the hub
+  const at = spot.k ? u + R * Math.sin(Math.atan(spot.k)) : u;
+  bumps(dist);
   o.t = Math.atan(spot.k);
   o.nx = -Math.sin(o.t); o.ny = Math.cos(o.t);
   o.b = spot.b;
   o.soft = spot.soft;
-  o.deep = P.wheelRadius + bump - (y - spot.h - spot.k * (u - at)) * o.ny;
+  o.grip = spot.grip;
+  o.rough = spot.rough;
+  o.step = rough.k * spot.rough;
+  o.deep = R + rough.h * spot.rough - (y - spot.h - spot.k * (u - at)) * o.ny;
 }
-// How fast to turn to finish the current rotation at the goal angle before landing.
+// How fast to turn to finish the current rotation at the goal angle before landing, or if there is no time for that, to come back.
 function finish(angle, speed, goal, left) {
-  const turns = (angle - goal) / TAU, n = speed > 1.5 ? Math.ceil(turns - 0.12) : speed < -1.5 ? Math.floor(turns + 0.12) : Math.round(turns);
+  const turns = (angle - goal) / TAU;
+  let n = speed > 1.5 ? Math.ceil(turns - 0.12) : speed < -1.5 ? Math.floor(turns + 0.12) : Math.round(turns);
+  if (Math.abs(goal + n * TAU - angle) > 7.5 * left) n = Math.round(turns);
   return clamp((goal + n * TAU - angle) * Math.max(4, 1 / Math.max(0.1, left * 0.8)), -8.5, 8.5);
 }
-const back = {}, fore = {};
-const HARD = 0.25; // metres of travel before metal meets metal
+// The angle at which a wheelie balances: lower the faster he goes, since the wind pushes him back, and lower uphill.
+function balance(v, slope) {
+  const pull = (P.drag * v * v + P.rolling) / (K.mass * G) + Math.tan(clamp(slope, -0.3, 0.5)), d = Math.atan(pull);
+  return BALANCE - Math.asin(clamp(pull * R * Math.cos(d) / ARM, -1, 1)) - d;
+}
+
+// Each wheel, and what it met on the last step. hx, hy: hub from the centre of mass; cx, cy: where it touches; ex, ey: the way its spring points.
+const back = { hx: 0, hy: 0, cx: 0, cy: 0, ex: 0, ey: 1 }, fore = { ...back };
+// How hard the tyre is pressed on the ground and the frame on the spring. y, vy: how far the wheel has moved up into the bike, and how fast; vx, vz: the hub's speed.
+function press(o, e, y, vy, vx, vz, v) {
+  o.on = o.deep > -0.015;
+  o.load = o.deep > 0 ? Math.max(0, P.tyre.spring * o.deep + P.tyre.damper * (o.step * v - (vx * o.nx + vz * o.ny))) : 0;
+  o.along = vx * o.ny - vz * o.nx;
+  const arm = R - Math.max(0, o.deep), over = Math.max(0, y - e.stop);
+  o.cx = o.hx - o.nx * arm; o.cy = o.hy - o.ny * arm;
+  o.strut = e.load + e.spring * (y + e.rise * Math.max(0, y) * y) + P.bump * over + (vy > 0 ? e.squash * (1 + over * 8) : e.rebound) * vy;
+}
+// Drives or brakes a wheel for one step. push: what the motor asks of the tyre, brake: what the brakes do, newtons. Returns its new tread speed.
+function roll(o, spin, push, brake, grip, inertia, dt) {
+  const T = P.tyre, bite = o.soft && o.grip < 1 ? T.loose : T.bite; // loose ground lets go gently
+  const most = o.load * grip, from = Math.max(Math.abs(o.along), 2.5), k = (spin - o.along) / from, curve = T.shape * Math.atan(bite * k);
+  const f = most * Math.sin(curve), rate = most * Math.max(0, Math.cos(curve)) * T.shape * bite / (1 + (bite * k) ** 2) / from;
+  let change = dt * (push - (spin > 0 ? brake : 0) - f) / (inertia + dt * rate); // the tyre's answer to the change is part of the sum, so it can't chatter
+  if (brake && spin + change < 0) change = -spin; // locked
+  o.force = clamp(f + rate * change, -most, most);
+  o.slip = k;
+  o.twist = R * (o.force + inertia * change / dt); // felt by the frame
+  return spin + change;
+}
+const HARD = 0.24, RIM = 0.055; // metres of travel before metal meets metal, and of tyre before the rim does
+// What the frame feels of a wheel: the spring along its own line, the rest straight through. y: how far the wheel has moved up into the bike. Returns how hard that turns it.
+const felt = { x: 0, y: 0, turn: 0 };
+function feel(o, e, y) {
+  const x = o.load * o.nx + o.force * o.ny, down = o.load * o.ny - o.force * o.nx, across = x * o.ey - down * o.ex, along = x * o.ex + down * o.ey;
+  const strut = y <= -e.droop ? Math.min(o.strut, along) : y >= HARD ? Math.max(o.strut, along) : o.strut; // at either end of its travel nothing is left to the spring
+  const fx = strut * o.ex + across * o.ey, fy = strut * o.ey - across * o.ex;
+  o.net = along - strut; // left over to move the wheel
+  const turn = o.hx * fy - o.hy * fx + o.twist;
+  felt.x += fx; felt.y += fy; felt.turn += turn;
+  return turn;
+}
+// Suspension and tyre flat out: the rest of the blow goes straight into the frame. Returns how fast it came in, m/s.
+function bottom(s, o, travel, help) {
+  if (o.deep < RIM || travel < HARD - 0.03) return 0;
+  const v = s.speed / UNITS, m = K.mass, into = -((v - s.pitchVel * o.cy) * o.nx + (s.rise + s.pitchVel * o.cx) * o.ny), arm = o.cx * o.ny - o.cy * o.nx;
+  s.height += Math.min(o.deep - RIM, 0.6) * o.ny;
+  if (into <= 0) return 0;
+  const j = into / (1 / m + arm * arm / K.inertia);
+  s.speed = Math.max(0, v + j / m * o.nx) * UNITS;
+  s.rise += j / m * o.ny;
+  s.pitchVel += arm * j / K.inertia * (help ? 0.3 - 0.28 * (s.stick > 0 && o === back ? s.caught : 0) : 1); // good legs take most of the kick, and all but a little if he is ready for it
+  return into;
+}
 // Parts that must never touch down: head, bars, seat. [ahead of, above] the rear axle.
 const FRAGILE = [[0.3, 1.45], [0.95, 0.9], [0.05, 0.72]];
+// Seconds until he is down again, if the ground there is at this height.
+const falling = (s, floor) => (s.rise + Math.sqrt(Math.max(0, s.rise * s.rise + 2 * G * Math.max(0, s.height - floor - 1.15)))) / G;
 
 function substep(s, input, map, fender, help, dt, land, moved) {
-  let v = s.speed / UNITS;
-  s.body += (input.weight - s.body) * Math.min(1, dt * 7);
-  const ahead = P.cgAhead - P.riderShift * s.body;
-  const c = Math.cos(s.pitch), n = Math.sin(s.pitch);
-  let w = s.pitchVel;
-  // Offsets from the centre of mass, turned by the pitch. fwd and up are along the bike.
-  const offset = (fwd, up) => [fwd * c - up * n, fwd * n + up * c];
-  const [rx, ry] = offset(-ahead, -P.cgAbove), [fx, fy] = offset(P.wheelbase - ahead, -P.cgAbove);
-  const here = P.cgAhead + moved; // the centre of mass, along the road
+  const m = K.mass, H = P.help, c = Math.cos(s.pitch), n = Math.sin(s.pitch), geared = map.top * TUNE.top / UNITS, top = geared * (1 + s.extra);
+  let v = s.speed / UNITS, w = s.pitchVel;
 
-  meet(land, here + rx, s.height + ry, surface(s.dist), back);
-  meet(land, here + fx, s.height + fy, surface(s.dist + P.wheelbase), fore);
-  if (back.deep > 0 || s.air < 0.05) s.slope = back.t; else s.slope = 0;
+  // The rider: a weight on springy arms and legs. He goes where he wants to be, but the motor throws him back,
+  // the brakes forward, and a landing down. As he moves, the bike turns the other way under him.
+  const thrown = clamp(s.ax * c + (s.az + G) * n, -14, 14), stood = (s.az + G) * c - s.ax * n; // what he feels, along the bike and down through it
+  const lunge = P.arms * P.arms * (clamp(input.weight + s.used, -1, 1) - s.body) - 1.7 * P.arms * s.bodyVel + thrown / P.riderReach * 0.6;
+  s.bodyVel += lunge * dt;
+  s.body += s.bodyVel * dt;
+  if (Math.abs(s.body) > 1.15) { s.body = Math.sign(s.body) * 1.15; s.bodyVel = 0; }
+  s.legsVel += (G - stood - P.knees * P.knees * s.legs - 1.1 * P.knees * s.legsVel) / (1 - K.share) * dt;
+  s.legs += s.legsVel * dt;
+  if (s.legs < -0.3 || s.legs > 0.1) { s.legs = clamp(s.legs, -0.3, 0.1); s.legsVel = 0; }
+  const ahead = s.ahead = P.cgAhead - P.riderShift * s.body, above = s.above = P.cgAbove + K.share * s.legs;
+  // The frame moves under the centre of mass as he shifts it.
+  const fx = P.riderShift * s.bodyVel, fy = -K.share * s.legsVel, bx = v + fx * c - fy * n, by = s.rise + fx * n + fy * c;
+
+  // Both wheels, along the bike and up it, turned by the pitch. The fork slides along its own slope.
+  const here = P.cgAhead + moved, wide = P.wheelbase - ahead, tilt = s.pitch + P.front.rake;
+  back.ex = -n; back.ey = c;
+  back.hx = -ahead * c - (s.squat - above) * n; back.hy = -ahead * n + (s.squat - above) * c;
+  fore.ex = -Math.sin(tilt); fore.ey = Math.cos(tilt);
+  fore.hx = wide * c + above * n + fore.ex * s.dive; fore.hy = wide * n - above * c + fore.ey * s.dive;
+  meet(land, here + back.hx, s.height + back.hy, s.dist, back);
+  meet(land, here + fore.hx, s.height + fore.hy, s.dist + P.wheelbase, fore);
+  press(back, K.rear, s.squat, s.squatVel, bx - w * back.hy + back.ex * s.squatVel, by + w * back.hx + back.ey * s.squatVel, v);
+  press(fore, K.front, s.dive, s.diveVel, bx - w * fore.hy + fore.ex * s.diveVel, by + w * fore.hx + fore.ey * s.diveVel, v);
+
+  if (back.on || s.air < 0.05) s.slope = back.t; else s.slope = 0;
   const rel = s.rel = wrapAngle(s.pitch - s.slope), cr = Math.cos(rel);
-  const over = back.soft && back.deep > 0 ? w - v * back.b : w; // on a hill, how fast it pitches compared with the ground
-  // Lever arms to the two contact patches, and how fast each patch moves into the ground.
-  const rcx = rx - back.nx * (P.wheelRadius - Math.max(0, back.deep)), rcy = ry - back.ny * (P.wheelRadius - Math.max(0, back.deep));
-  const fcx = fx - fore.nx * (P.wheelRadius - Math.max(0, fore.deep)), fcy = fy - fore.ny * (P.wheelRadius - Math.max(0, fore.deep));
-  const sink = (o, x, y) => -((v - w * y) * o.nx + (s.rise + w * x) * o.ny);
+  if (cr < 0.2) { fore.load = 0; fore.on = false; }
+  const up = !fore.on, down = back.load > 0, ramp = Math.abs(s.slope) > 0.02 && !back.soft, moving = clamp(v * 4, 0, 1);
+  const over = back.soft && back.on ? w - v * back.b : w; // on a hill, how fast it pitches compared with the ground
+  const lever = back.cx * back.ny - back.cy * back.nx, tall = Math.max(0.3, -(back.cx * back.nx + back.cy * back.ny)); // of the load, and of the drive
 
-  // The swingarm can't fold as the bike nears vertical, so the rear stiffens.
-  const stiffer = 1 / Math.max(0.3, cr) ** 2;
-  const rearComp = back.deep + SAG_REAR / stiffer, frontComp = fore.deep + SAG_FRONT;
-  const rearLoad = wheelLoad(rearComp, sink(back, rcx, rcy), stiffer);
-  const frontLoad = cr > 0.2 ? wheelLoad(frontComp, sink(fore, fcx, fcy), 1) : 0;
-  const tall = Math.max(0.3, -(rcx * back.nx + rcy * back.ny)); // centre of mass above the contact
+  // Leaning into a turn presses the bike down, and what holds it in the turn is not there for driving or braking.
+  const lean = Math.min(0.9, Math.abs(s.lean)), heavy = s.air ? 1 : 1 / Math.cos(lean), base = P.grip * TUNE.grip;
+  const share = s.air ? 1 : Math.sqrt(1 - Math.min(S.slide, Math.tan(lean) / (base * back.grip)) ** 2) / heavy, rearGrip = base * back.grip * share, frontGrip = base * fore.grip * share;
 
-  // Grip is shared between cornering and driving or braking.
-  const side = Math.min(S.slide, Math.abs(Math.tan(s.lean)) / P.grip);
-  const share = Math.sqrt(Math.max(0.15, 1 - side * side));
-  const rearGrip = P.grip * rearLoad * share, frontGrip = P.grip * frontLoad * share;
-
-  const cut = clamp((map.top / UNITS - v) * 0.8, 0, 1);
-  let want = input.throttle * cut * Math.min(map.force, map.power / Math.max(v, 3));
-  if (help) {
-    const h = P.help;
-    // Front down: stay just under the force that lifts it, unless the rider leans back.
-    // Front up: ease off as it climbs quickly.
-    const lifts = P.mass * Math.max(0, back.soft ? P.gravity * back.ny + v * v * Math.min(0, back.b) : P.gravity) * ahead / tall; // sooner over the top of a hill
-    // Near top speed the motor has little left, so leaning back spends a short burst on the lift.
-    const burst = s.body > 0.3 ? input.throttle * h.burst * P.mass * P.gravity * Math.max(0, -rx) / tall : 0;
-    want = Math.max(want, burst);
-    if (s.front) want = Math.min(want, lifts * (0.93 + h.lift * Math.max(0, s.body)));
-    else if (s.body < -0.3) want = Math.min(want, lifts * 0.6) * (1 + s.body); // leaning forward rolls off the gas
-    else want = Math.min(want, Math.max(h.limit + map.force * 0.12, burst)) * clamp((h.climb - over) / 0.7, 0, 1) * (s.body > 0.3 ? 1 : h.cruise)
-      + (back.soft ? input.throttle * 0.5 * P.mass * P.gravity * clamp(-back.nx, 0, 0.4) : 0); // enough to get up a hill
+  // The motor: all its force at first, then all its power, and nothing past its top speed. It turns the wheel, not the road.
+  const motor = clamp((top - s.rearSpin) * 0.8, 0, 1) * Math.min(map.force, map.power / Math.max(s.rearSpin, 3)) * TUNE.power;
+  let want = input.throttle * motor, drag = P.regen * (1 - input.throttle) + input.brake * P.brakeRear, stop = input.brake * P.brakeFront;
+  if (!help) { drag *= 0.5; stop *= 0.5; } // a thumb can't squeeze, so on its own it only gets half
+  s.used = 0;
+  let ease = 0;
+  if (help && s.air) want *= clamp((v * 1.1 - s.rearSpin) * 0.8, 0, 1); // keeps the wheel turning as fast as the ground will come at it
+  if (help && !s.air && !ramp) {
+    // His right hand. Gas asks for the front to rise, no gas for it to fall, and he gives the bike what that takes,
+    // as far as motor, brake and tyre can. Nothing holds it still for him: left alone it starts to tip, one way or the other.
+    const heft = m * heavy * Math.max(0, G * back.ny + (back.soft ? v * v * Math.min(0, back.b) : 0)); // what presses him down; less over the top of a hill
+    const pulling = Math.max(0, input.weight), pushing = Math.max(0, -input.weight), off = s.balance - rel, live = TUNE.wheelie, away = clamp(off / s.balance * 1.35, 0, 1); // off: how far it is to the balance point
+    const pull = H.pull * pulling * mix(0.2, 1, away), push = H.push * pushing * mix(0.35, 1, off > 0 ? away : clamp(-off / rad(12), 0, 1));
+    const caught = clamp((rel - Math.max(s.balance * 0.4, rad(9))) / (s.balance * 0.2), 0, 1), raise = Math.max(caught, clamp((input.weight - 0.12) / 0.2, 0, 1));
+    // What a bike can put down on two wheels is set by where its weight sits, not by its motor. So the sliders change that too: the more it has for its weight, the harder it pulls before the front comes up.
+    ease = (1 - 1 / K.pull) * (1 - raise);
+    const arm = tall * (1 - ease), hold = (heft * -lever + s.prop) / arm; // the thrust that keeps the front where it is
+    // Pulling away hard, the front comes off the ground by itself, and settles as the bike gathers speed. It takes a pull on the bars to bring it right up.
+    const skim = Math.min(rad(H.skim) * Math.min(live, 1.25), rad(22) * Math.max(0, want / Math.max(hold, 200) - 1) * live) * (1 - Math.min(1, pushing * 3)) * clamp(1.15 - v / 20, 0.25, 1);
+    const low = clamp(3.5 * (skim - rel), up ? -1 : 0, 0.8) - (up ? pushing * 0.6 : 0);
+    const high = ((s.scraping ? 0.2 : H.climb + (off > 0 ? H.steep * off : -H.tip * off)) + pull - push) * live; // gently, once the tail is on the road
+    const fall = -(H.drop + (off > 0 ? H.sink * off : -0.5 * off) - pull * 0.6 + push) * live;
+    const turn = mix(fall, mix(low, high, raise), input.throttle) + s.tipping * raise - input.brake * H.brake * caught;
+    const about = K.inertia + m * lever * lever, give = hold + about * H.quick * (1 - H.trick * (input.trick || 0)) * (1 - 0.5 * s.dazed) * (turn - over) / arm;
+    // At its top speed the motor has little left for the front, so he hangs off the back and spends a short burst on it.
+    const burst = input.throttle * Math.max(caught, pulling) * (Math.max(0, hold) + H.gas + H.burst * pulling) * clamp((1.3 - v / top) * 4, 0, 1) * clamp((1.35 - s.rearSpin / top) * 6, 0, 1);
+    const climb = back.soft ? input.throttle * 0.5 * m * G * clamp(-back.nx, 0, 0.4) : 0; // enough to get up a hill
+    want = clamp(give, 0, Math.max(Math.max(want, burst) + climb, (1 - input.throttle) * H.rest * Math.max(0, hold) * caught));
+    // Up there he feathers the back brake too, and covers it with the gas shut.
+    drag = mix(drag, P.regen * (1 - input.throttle) + clamp(-give, 0, H.cover * (1 - 0.5 * input.throttle * pulling) + input.brake * P.brakeRear), caught);
+    // And his weight goes with it. Under power on two wheels he gets well forward, to keep the front down.
+    s.used = mix(-0.55 * input.throttle * (1 - raise), clamp((turn - over) * H.sway, -0.4, 0.4), caught) * (1 - Math.abs(input.weight));
   }
-  const moving = clamp(v * 4, 0, 1);
-  const drag = (P.regen * (1 - input.throttle) + input.brake * P.brakeRear) * moving;
-  let rear = want - drag;
-  const spinning = want > rearGrip * 1.02 && rearLoad > 0, locked = drag > rearGrip && rearLoad > 0;
-  rear = clamp(rear, -rearGrip, spinning ? rearGrip * 0.93 : rearGrip);
-  // Feathers the front brake as the rear goes light, so it doesn't go over the bars.
-  const feather = help ? clamp(1 + (rel + w * 0.12) / rad(7), 0, 1) : 1;
-  const front = -Math.min(input.brake * P.brakeFront * moving * feather, frontGrip);
-  s.slip += ((spinning ? clamp(want / Math.max(rearGrip, 1) - 1, 0.15, 1) : 0) - s.slip) * Math.min(1, dt * 10);
-  s.skid += ((locked ? 1 : 0) - s.skid) * Math.min(1, dt * 14);
+  // Good hands don't spin or lock a wheel for long, ease off when the back steps out, and let go of the front brake as the back goes light.
+  if (help) {
+    if (down) {
+      drag = Math.min(drag, back.load * rearGrip * 0.9);
+      want = Math.min(want, back.load * rearGrip * clamp(1.5 - (s.rearSpin - v) / Math.max(v, 2.5) * 1.2, 0.4, 1.2)) * (1 - clamp((s.slide - 0.15) * 3, 0, 0.7));
+    }
+    stop = Math.min(stop, fore.load * frontGrip * 0.9) * clamp(1 + back.deep * 9 + Math.min(0, w) * (0.2 - Math.min(0, back.deep) * 3), 0, 1);
+  }
+  s.rearSpin = roll(back, s.rearSpin, want, drag * moving, rearGrip, P.rear.spin, dt);
+  s.frontSpin = roll(fore, s.frontSpin, fore.load ? 0 : -1.5 * Math.sign(s.frontSpin), stop * moving, frontGrip, P.front.spin, dt);
+  const soon = Math.min(1, dt * 14);
+  s.slip += ((down ? clamp((back.slip - 0.1) * 1.6, 0, 1) : 0) - s.slip) * soon;
+  s.skid += ((down && drag > 200 ? clamp((-back.slip - 0.2) * 1.8, 0, 1) * moving : 0) - s.skid) * soon;
 
-  // Forces at the two patches: load along the normal, drive along the ground.
-  const Rx = rearLoad * back.nx + rear * back.ny, Ry = rearLoad * back.ny - rear * back.nx;
-  const Fx = frontLoad * fore.nx + front * fore.ny, Fy = frontLoad * fore.ny - front * fore.nx;
-  let along = Rx + Fx - (P.drag * v * v + P.rolling * (rearLoad ? moving : 0));
-  if (back.soft && help) along -= 0.55 * Math.min(0, rearLoad * back.nx + frontLoad * fore.nx); // hills cost him less than they should
-  let upward = Ry + Fy - P.mass * P.gravity;
-  const tip = rcx * Ry - rcy * Rx;
-  let torque = tip + fcx * Fy - fcy * Fx;
+  felt.x = -P.drag * v * v - P.rolling * (down ? moving * back.rough : 0); felt.y = -m * G * heavy; felt.turn = -K.apart * lunge;
+  const tip = feel(back, K.rear, s.squat);
+  feel(fore, K.front, s.dive);
+  let along = felt.x, upward = felt.y, torque = felt.turn - ease * tall * Math.max(0, back.force);
+  if (back.soft && help) along -= 0.55 * Math.min(0, back.load * back.nx + fore.load * fore.nx); // hills cost him less than they should
 
-  // The tail of the fender: a springy strut that drags along the road until it snaps.
+  // The tail of the fender: a springy strut that skates along the road until it snaps. Standing still it digs in, and folds.
   s.scraping = false;
-  s.scrape = 0;
-  if (fender > 0 && cr > -0.5) {
-    const [tx, ty] = offset(F.tail[0] - ahead, F.tail[1] - P.cgAbove);
+  s.scrape = s.prop = 0;
+  if (fender > 0 && cr > -0.5 && rel > 0.6) {
+    const fwd = F.tail[0] - ahead, high = F.tail[1] - above, tx = fwd * c - high * n, ty = fwd * n + high * c;
     land(here + tx, spot);
     const depth = spot.h - (s.height + ty) - (1 - fender / 100) * 0.03;
     if (depth > 0 && depth < 0.5) {
-      const push = Math.min(9000, Math.max(0, F.stiffness * depth - F.damper * (s.rise + w * tx))), rub = push * F.friction * moving;
+      const push = Math.min(mix(F.folds, 9000, clamp(v / 4, 0, 1)), Math.max(0, F.stiffness * depth - F.damper * (s.rise + w * tx))), rub = push * F.friction * moving;
       s.scraping = true;
       s.scrape = push;
+      s.prop = push * (back.cx - tx);
       upward += push;
       along -= rub;
       torque += tx * push + ty * rub;
     }
   }
 
-  const up = frontLoad === 0, flying = up && rearLoad === 0 && !s.scraping, about = P.inertia + P.mass * tall * tall * 0.8;
-  const ramp = Math.abs(s.slope) > 0.02 && !back.soft, h = P.help;
-  if (up && rearLoad > 0) {
+  const flying = up && !back.on && !s.scraping;
+  if (up && down) {
+    const about = K.inertia + m * tall * tall * 0.8;
     if (help && ramp) {
       // Carries the wheelie up the ramp: turns with its curve, plus whatever the rider throws in.
-      torque += clamp(about * 22 * (v * back.b + s.body * 1.1 - w), -9000, 9000) - tip;
-    } else if (help && s.stick > 0 && s.body > -0.4) {
-      // Soaks up a landing on the back wheel and settles at the balance point.
-      const grab = Math.min(1, s.stick / 0.25);
-      torque += (clamp(about * ((BALANCE - rad(2) - rel) * 16 - w * 9), -7000, 7000) - tip) * grab;
-    } else {
-      // A trained rider's reflexes: resists pitching, hardest near the balance point.
-      // 1 around the balance point, fading out either side.
-      let near = help ? clamp((rad(h.range) - Math.abs(rel - BALANCE)) / rad(12), 0, 1) * (1 - h.trick * (input.trick || 0)) : 0;
-      // It never stops you setting the front down: off the gas or leaning forward, let it fall.
-      const down = Math.max(0, -s.body);
-      if (over < 0) near *= input.throttle * (1 - down * h.release);
-      else near *= 1 - 0.85 * Math.max(0, s.body) * clamp((BALANCE - rel - rad(5)) / rad(10), 0, 1); // nor from lifting it
-      if (help) torque -= about * h.tuck * down;
-      torque -= clamp((h.base + (h.damping - h.base) * near) * about * over, -h.torque, h.torque);
-      if (over < 0) torque -= h.hold * near * rcx * rearLoad; // slows the fall, like a longer bike
-    }
+      torque += clamp(about * 22 * (v * back.b + input.weight * 1.1 - w), -9000, 9000) - tip;
+    } else if (help && s.stick > 0 && input.weight > -0.4) {
+      // Landed on the back wheel near the balance point: legs and arms take the blow, and he has it.
+      torque += (clamp(about * ((s.balance - rad(2) - rel) * 16 - w * 9), -7000, 7000) - tip) * Math.min(1, s.stick / 0.25) * s.caught;
+    } else if (!help) torque -= clamp(H.base * about * over, -400, 400); // arms and legs give a little, whoever rides
   }
   s.stick = Math.max(0, s.stick - dt);
+  s.extra = Math.max(0, s.extra - dt * (up ? 0.006 : 0.04));
 
   // A ramp's boost: along the deck on the way up, then straight up as he leaves the lip. It acts on
   // the bike as a whole, so it never tips him. The speed it owes him comes on the way down.
   const deck = !back.soft && back.t > 0.02, nose = !fore.soft && fore.t > 0.02;
-  s.boost = deck && rearLoad > 0 || nose && !up;
+  s.boost = deck && down || nose && !up;
   if (s.boost) {
-    const B = P.boost, t = Math.max(deck ? back.t : 0, nose ? fore.t : 0), push = P.mass * B.push * clamp((B.limit - v / Math.cos(t)) / 4, 0, 1) * (1 - input.brake);
+    const B = P.boost, t = Math.max(deck ? back.t : 0, nose ? fore.t : 0), push = m * B.push * clamp((B.limit - v / Math.cos(t)) / 4, 0, 1) * (1 - input.brake);
     along += push * Math.cos(t);
     upward += push * Math.sin(t);
-    if (!s.owed || s.air > 0.3) s.owed = Math.max(v, Math.min(v + B.gain, map.top / UNITS * B.over)); // a bounce on the deck is still the same ramp
+    if (!s.owed || s.air > 0.3) s.owed = Math.max(v, Math.min(v + B.gain, geared * B.over)); // a bounce on the deck is still the same ramp
     s.lift = B.throw;
   } else if (!deck && s.owed) {
     if (flying) {
       const throwing = Math.min(s.lift / dt, P.boost.throw / 0.2);
-      upward += P.mass * throwing;
+      upward += m * throwing;
       s.lift -= throwing * dt;
-      if (s.rise < 0) along += P.mass * clamp((s.owed - v) / Math.max(0.25, s.left), 0, 14);
+      if (s.rise < 0) along += m * clamp((s.owed - v) / Math.max(0.25, s.left), 0, 14);
     } else {
-      along += P.mass * clamp((s.owed - v) * 10, 0, 14) * (1 - input.brake);
-      if ((s.owed -= dt * 10) < v) s.owed = s.lift = 0;
+      along += m * clamp((s.owed - v) * 10, 0, 14) * (1 - input.brake);
+      s.lift = Math.max(0, s.lift - dt * 20); // the wheel may still be on the lip for a moment
+      if ((s.owed -= dt * 10) < v && !s.lift) s.owed = 0;
     }
   }
 
   // In the air the rider throws the bike round with his body. Let go and it keeps its spin,
   // or with help on he finishes the flip he is in and holds the bike ready to land.
   if (flying) {
-    // Time left, allowing for a ramp where he will come down.
-    const fall = floor => (s.rise + Math.sqrt(Math.max(0, s.rise * s.rise + 2 * P.gravity * Math.max(0, s.height - floor - 1.15)))) / P.gravity;
-    land(here + v * fall(0), spot);
-    if (spot.h) land(here + v * fall(spot.h), spot);
-    s.left = fall(spot.h);
-    const tilt = Math.atan(spot.k);
+    land(here + v * falling(s, 0), spot); // allowing for a ramp where he will come down
+    if (spot.h) land(here + v * falling(s, spot.h), spot);
+    s.left = falling(s, spot.h);
+    if (help && !spot.soft && spot.k > 0) { along -= m * 5; s.owed = Math.min(s.owed, v); } // about to fly into the next ramp, so he sits up and lets the wind slow him
     if (s.air > 0.06) {
-      if (Math.abs(s.body) > 0.25 && Math.abs(input.weight) > 0.2) torque += P.inertia * P.air.quick * (s.body * P.air.flip - w);
-      else if (help) torque += P.inertia * 12 * (finish(s.pitch, w, input.throttle > 0.25 || s.wheelie ? rad(P.air.goal) + tilt : rad(3) + tilt, s.left) - w);
+      const floor = Math.atan(spot.k);
+      if (Math.abs(input.weight) > 0.2) torque += K.inertia * P.air.quick * (input.weight * P.air.flip - w);
+      else if (help) torque += K.inertia * 12 * (finish(s.pitch, w, s.wheelie || input.throttle > 0.25 && !s.hill ? Math.max(s.balance - rad(3.6), rad(27)) + floor : rad(6) + floor, s.left) - w);
     }
   }
 
-  v = Math.max((ramp || back.soft) && rearLoad > 0 ? input.throttle * 2 : 0, v + along / P.mass * dt); // never stalls halfway up
-  s.rise += upward / P.mass * dt;
-  w += torque / P.inertia * dt;
+  v = Math.max((ramp || back.soft) && down ? input.throttle * 2 : 0, v + along / m * dt); // never stalls halfway up
+  s.speed = v * UNITS;
+  s.rise += upward / m * dt;
+  s.pitchVel = w + torque / K.inertia * dt;
+  s.ax += (along / m - s.ax) * Math.min(1, dt * 60);
+  s.az += (upward / m - s.az) * Math.min(1, dt * 60);
+  s.squatVel += back.net / P.rear.hub * dt;
+  s.diveVel += fore.net / P.front.hub * dt;
+  s.squat += s.squatVel * dt;
+  s.dive += s.diveVel * dt;
+  if (s.squat > HARD || s.squat < -K.rear.droop) { s.squat = clamp(s.squat, -K.rear.droop, HARD); s.squatVel = 0; }
+  if (s.dive > HARD || s.dive < -K.front.droop) { s.dive = clamp(s.dive, -K.front.droop, HARD); s.diveVel = 0; }
+  const blow = Math.max(bottom(s, back, s.squat, help), cr < 0.2 ? 0 : bottom(s, fore, s.dive, help));
 
-  // Suspension flat out: the rest of the blow goes straight into the frame.
-  let blow = 0;
-  for (const [o, x, y, on] of [[back, rcx, rcy, true], [fore, fcx, fcy, cr > 0.2]]) {
-    if (!on || o.deep < HARD) continue;
-    const into = -((v - w * y) * o.nx + (s.rise + w * x) * o.ny), arm = x * o.ny - y * o.nx;
-    s.height += Math.min(o.deep - HARD, 0.6) * o.ny;
-    if (into <= 0) continue;
-    const j = into / (1 / P.mass + arm * arm / P.inertia);
-    v = Math.max(0, v + j / P.mass * o.nx);
-    s.rise += j / P.mass * o.ny;
-    w += arm * j / P.inertia * (help ? 0.3 : 1);
-    blow = Math.max(blow, into);
-  }
-
-  const turn = w * dt;
-  s.pitchVel = w;
+  const turn = s.pitchVel * dt;
   s.height += s.rise * dt;
   s.pitch = wrapAngle(s.pitch + turn);
-  s.dist += v * dt;
-  s.speed = v * UNITS;
-  s.thrust = rear;
-  s.squat = clamp(rearComp - SAG_REAR / stiffer, -0.12, HARD);
-  s.dive = clamp(Math.max(frontComp, 0) - SAG_FRONT, -0.12, HARD);
+  s.dist += s.speed / UNITS * dt;
+  s.thrust = back.force;
+  s.load = back.load;
+  if (back.on) { s.grip = back.grip; s.rough = back.rough; } else s.grip = s.rough = 1;
   if (flying) {
-    if (!s.air) { s.flip = s.turned = 0; s.wheelie = s.airborne > 0.15; }
+    if (!s.air) { s.flip = s.turned = s.fell = 0; s.wheelie = s.airborne > 0.15; }
     s.air += dt;
     s.flip += turn;
+    s.fell = Math.max(s.fell, -s.rise);
   } else {
     if (s.air > 0.12) {
-      const clean = rearLoad > 0 && up && rel > rad(W.minAngle) && rel < rad(P.loopAngle);
+      const clean = back.on && up && rel > rad(W.minAngle) && rel < rad(P.loopAngle), hit = Math.max(blow, s.fell * 0.5);
+      s.caught = 1 - clamp((Math.abs(rel - s.balance) - rad(H.sure)) / rad(16), 0, 1); // too far out, and it goes where it falls
       if (clean) s.stick = Math.min(0.9, 0.35 + s.air * 0.3);
-      s.landing = Math.max(s.landing, Math.max(sink(back, rcx, rcy), sink(fore, fcx, fcy), blow) * 0.6);
+      s.extra = clamp(v / geared - 1, 0, 0.15);
+      s.landing = Math.max(s.landing, hit * 0.6);
+      jolt(s, hit, s.turn, rel);
       if (s.air > 0.5) s.trick = { air: s.air, flips: Math.round(s.flip / TAU), spins: Math.round(Math.abs(s.turned) / TAU), clean };
     }
     s.air = s.left = 0;
   }
   if (up) s.airborne += dt;
   else {
-    if (s.airborne > 0.12) s.landing = Math.max(s.landing, -w);
+    if (s.airborne > 0.12) { s.landing = Math.max(s.landing, -w); jolt(s, -w * 0.6, s.lean * 0.5, 0); }
     s.airborne = 0;
   }
   s.front = !up;
-  if (rearLoad > 0) s.hill = !!back.soft;
+  if (down) s.hill = !!back.soft;
 
   if (cr < 0.35 || flying) for (const [fwd, high] of FRAGILE) {
-    const [px, py] = offset(fwd - ahead, high - P.cgAbove);
-    land(here + px, spot);
-    const deep = spot.h - (s.height + py);
-    if (deep > 0 && deep < 1) s.crashed = 'Landed on your head';
+    land(here + (fwd - ahead) * c - (high - above) * n, spot);
+    const deep = spot.h - (s.height + (fwd - ahead) * n + (high - above) * c);
+    if (deep <= 0 || deep >= 1) continue;
+    if (s.air > 0.4) s.crashed = 'Landed on your head'; else s[s.pitchVel > 0 ? 'looped' : 'endo'] = true; // he never really left the ground
   }
-  if (!flying && rel > rad(P.loopAngle)) s.looped = true;
-  if (!flying && rel < rad(-65)) s.endo = true;
+  if (!flying && (rel > rad(P.loopAngle) || rel < rad(-65))) s[s.pitchVel > 0 ? 'looped' : 'endo'] = true;
+}
+// Coming down askew, the tyre bites sideways and kicks the bike over the other way: it weaves until he has it back
+// in hand. Harder and further out is worse. hit: m/s. askew: how far it is turned from the way it is going. rel: how far from level.
+function jolt(s, hit, askew, rel) {
+  s.shakeVel -= clamp(hit * Math.sin(askew) * 0.9 + (s.shakeVel < 0 ? -1 : 1) * Math.min(hit, 12) * 0.07, -5, 5);
+  s.dazed = Math.min(1, s.dazed + clamp((hit - 3) / 14, 0, 0.7) + Math.abs(Math.sin(askew)) * 0.4 + (rel < 0 ? -rel * 0.5 : 0));
 }
 
 // input: throttle 0..1, brake 0..1, steer -1..1, weight -1 (forward)..1 (back)
-// land(u, out): sets out.h, k and b (height, slope, bend) u metres past the rear axle's level place.
+// On a road: heading, the angle he crosses it at (radians, positive to the right); pull, how fast he should drift across it
+// of his own accord; room, how fast he may cross it to the left and to the right (m/s). Without a heading, in the open,
+// the stick is the lean itself and pull is a turn, radians a second. ride.yaw says how fast it is turning.
+// land(u, out): sets out.h, k and b (height, slope, bend) u metres past the rear axle's level place, and may set
+// out.grip and out.rough, shares of what the road has.
 export function stepRide(s, input, map, fender, dt, help = true, land = FLAT) {
   s.landing = 0;
   s.trick = null;
   s.looped = s.endo = false;
   s.crashed = '';
-  const steps = Math.max(1, Math.round(dt * 480)), from = s.dist;
+  s.rearSpin ??= s.speed / UNITS;
+  s.frontSpin ??= s.speed / UNITS;
+  s.balance = balance(s.speed / UNITS, s.air || Math.abs(s.slope) > 0.02 && !s.hill ? 0 : s.slope);
+  const steps = Math.max(1, Math.ceil(dt * 480 - 0.01)), from = s.dist;
   for (let i = 0; i < steps; i++) substep(s, input, map, fender, help, dt / steps, land, s.dist - from);
-  const flying = s.air > 0;
-  // The lean is a spring with just enough damping: it rolls in and out of a swerve without a snap or a wobble.
-  const target = flying ? input.steer * 0.35 * Math.min(1, s.air * 2) : input.steer * rad(P.maxLean) * (s.front ? 1 : S.wheelie) * Math.min(1, s.speed / 20);
-  const w = flying ? S.roll * 0.4 : S.roll;
+  const flying = s.air > 0, v = Math.max(3, s.speed / UNITS), wheelie = s.airborne > 0.1 && !flying;
+
+  // The further from its balance and the longer he does nothing about it, the faster a wheelie tips. Working the gas or his weight catches it.
+  const works = Math.abs(input.throttle - s.gas) + Math.abs(input.weight - s.sway);
+  s.tipping = wheelie ? (s.tipping + clamp(s.rel - s.balance, -0.15, 0.15) * P.help.tips * dt) * Math.exp(-3 * works) : 0;
+  s.gas = input.throttle; s.sway = input.weight;
+
+  // A weave dies away by itself, sooner once he has the bike back in hand.
+  s.shakeVel += (-S.weave * S.weave * s.shake - (3.4 - 1.6 * s.dazed) * s.shakeVel) * dt;
+  s.shake += s.shakeVel * dt;
+  s.dazed *= Math.exp(-dt * 2.2);
+
+  // Lean. He rolls the bike in and out of a turn as fast as its weight and its spinning wheels let him: quick when slow,
+  // steady at speed. On a road he leans until it crosses as fast as the stick says, then the other way to straighten up.
+  const quick = (flying ? 0.4 : wheelie ? S.wheelie : 1) * S.roll * Math.sqrt(TUNE.steer) / (1 + v / S.steady) * K.nimble * (1 - 0.35 * s.dazed);
+  const grip = P.grip * TUNE.grip * s.grip, most = Math.min(rad(P.maxLean), Math.atan(grip * 0.94), Math.atan(S.tight * v / G)) * (wheelie ? S.wheelie : 1);
+  let target;
+  if (flying) target = input.steer * 0.35 * Math.min(1, s.air * 2);
+  else {
+    let turn = Math.tan(input.steer * most) * G * S.turn / v + (input.pull || 0); // radians a second
+    if (input.heading !== undefined) {
+      let cross = input.steer * Math.min(S.across * TUNE.steer, v * Math.sin(S.most)) + (input.pull || 0);
+      if (input.room) cross = clamp(cross, -input.room[0], input.room[1]);
+      turn = (cross / v - Math.sin(input.heading)) * quick * S.settle;
+    }
+    target = clamp(Math.atan(turn * v / (G * S.turn)), -most, most);
+  }
   for (let i = 0; i < 2; i++) {
-    s.leanVel += (w * w * (target - s.lean) - 2 * S.damping * w * s.leanVel) * dt / 2;
+    s.leanVel += (quick * quick * (target - s.lean) - 2 * S.damping * quick * s.leanVel) * dt / 2;
     s.lean += s.leanVel * dt / 2;
+  }
+  // The lean pulls it round, as far as the tyres can hold on. What they can't hold slides, the back stepping out first.
+  if (flying) s.yaw = 0;
+  else {
+    const pull = G * S.turn * Math.tan(s.lean + s.shake * 0.5), busy = clamp(Math.abs(s.thrust) / Math.max(1, s.load * grip), 0, 1), holds = grip * G * S.turn;
+    const lost = Math.max(0, Math.abs(pull) - holds * Math.sqrt(1 - busy * busy * 0.8) * (1 - 0.5 * Math.max(s.slip, s.skid)));
+    s.yaw = clamp(pull, -holds, holds) * (1 - 0.3 * s.slide) / v;
+    s.slide = clamp(s.slide + (lost * S.loose - s.slide * S.catch * (help ? 1 : 0.6)) * dt, 0, 1);
+    if (s.speed > 3) s.speed -= (Math.abs(pull) * 0.035 + s.slide * grip * G * 0.6) * UNITS * dt; // turning and sliding cost speed
+    if (s.slide > 0.62 && s.speed > 20) s.crashed = 'Slid out';
   }
 
   // Turning round in the air, about the vertical.
   if (flying) {
     // Only off a ramp: off a hill he is still steering for where he wants to go.
-    if (Math.abs(input.steer) > 0.3 && !s.hill && s.air > 0.15 && s.air + s.left > 0.8)
+    if (Math.abs(input.steer) > 0.4 && !s.hill && s.air > 0.15 && s.air + s.left > 0.8)
       s.turnVel += (input.steer * P.air.turn - s.turnVel) * Math.min(1, dt * P.air.quick);
     else if (help) s.turnVel += (finish(s.turn, s.turnVel, 0, s.left) - s.turnVel) * Math.min(1, dt * 12);
     s.turn += s.turnVel * dt;
@@ -296,15 +439,8 @@ export function stepRide(s, input, map, fender, dt, help = true, land = FLAT) {
   }
   return s;
 }
-
-// Which way it points across the road, radians, positive to the right. A bike at this speed would
-// need seconds to change lanes; this one goes where the stick says, by way of the lean.
-export const aim = s => clamp(S.across / Math.max(s.speed, 1), S.least, S.most) * clamp(s.lean / rad(P.maxLean), -1.1, 1.1);
-export const turn = (s, heading, dt) => heading + (aim(s) - heading) * (1 - Math.exp(-S.quick * dt));
+// How fast he may cross the road and still straighten up within so many metres.
+export const room = metres => Math.sqrt(S.stop * S.stop * 0.16 + 2 * S.stop * Math.max(0, metres)) - S.stop * 0.4;
 
 // Wears with speed and with how hard the tail is pressed into the road.
 export const fenderWear = (ride, dt) => F.damagePerSecond * clamp(ride.speed / 50, 0.25, 2) * clamp(ride.scrape / 500, 0.3, 3) * dt;
-
-// In the open world the lean carries it round instead, radians/second to the right. Tighter than a real bike,
-// and off a hill it can still be steered a little in the air.
-export const roam = s => s.air ? s.hill * 1.3 * s.lean : clamp(S.roam * P.gravity * UNITS * Math.tan(s.lean) / Math.max(s.speed, 16), -1.9, 1.9);

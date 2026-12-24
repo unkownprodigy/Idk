@@ -52,15 +52,29 @@ added to the home screen and played offline (`manifest.webmanifest`, `sw.js`).
 
 ## Physics
 
-`js/physics.js` steps a rigid bike on two sprung, damped wheels 480 times a second in SI
-units. Drive, brakes, tyre grip, drag, suspension and the fender all act as forces where
-they really apply, so wheelies, squat, dive, skids and landings come out of the sums.
-Riding help (settings) adds a trained rider's reflexes on top; switch it off for the bare bike.
-The figures in `js/config.js` are estimates, not the manufacturer's data.
+`js/physics.js` has no animation in it, only forces. From the side, the frame is a rigid body on two wheels, and each wheel has its own
+spring, damper, weight and spin. The motor turns the back wheel, the tyre pushes on the road for as long as it grips, and that push, acting
+below the centre of mass, is what lifts the front. The rider is a separate weight that moves on the bike, and the motor, the brakes and the
+landings throw him about. From behind, he leans the bike and the lean pulls it round: quick when slow, steady at speed. It runs 480 times a
+second and takes about a hundredth of a millisecond a frame.
+
+- **Wheelies**: a wheelie balances at about 46 degrees when slow and 29 flat out, because the wind helps to hold the front up. Nothing
+  holds it there. Gas lifts the front, letting go drops it, and one that is left alone tips over sooner or later, whatever is held down.
+- **Tyres**: grip rises with slip, peaks and falls away, so the back wheel spins, locks and slides. The road, the ramps, worn earth and
+  grass all grip differently (`ground()` in `js/land.js`), and are smooth or rough.
+- **Landings**: a hard one uses up the suspension, and then the rest of the blow goes into the frame. Coming down askew sets the bike
+  weaving. A crash is a touch in the wrong place, sliding too far or turning over, never chance.
+- **Riding help** (settings) works the gas, the brakes and his weight as a good rider would, within what they can do. Off, it is the bare bike.
+- **Settings, Bike physics** has a slider each for weight, acceleration, top speed, suspension stiffness and damping, grip, wheelies and
+  steering. `TUNING` in `js/config.js` says how far each one goes.
+
+`npm test` rides eight situations: normal riding, slow and fast wheelies, hard braking, sharp turns, uneven roads, and front-wheel and
+back-wheel landings. Then it rides every ramp, every slider at both ends, and the open world. The figures in `js/config.js` are estimates, not the
+manufacturer's data.
 
 ## Change it
 
-- `js/config.js`: power, the ramps' boost, payouts, prices, colours, balance help
+- `js/config.js`: power, suspension, tyres, steering, the ramps' boost, payouts, prices, colours, how much riding help does
 - `js/ramps.js`: ramp shapes and where they stand round the loop
 - `js/land.js`: the open world: hills, trail, ramps, trees, rocks and lights
 - `js/physics.js`: riding model; `js/score.js`: tricks and combos (`npm test` checks all of these)

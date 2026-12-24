@@ -2,8 +2,7 @@
 // along the centre line and a sideways offset x (positive = right of travel).
 import * as THREE from 'three';
 import { place } from './ramps.js';
-export { HALF, RADIUS, TOTAL, wrap, gap, place, rampNear, ground, locate } from './ramps.js';
-export const ROAD = 56, EDGE = 31;
+export { HALF, RADIUS, ROAD, EDGE, TOTAL, wrap, gap, place, rampNear, ground, locate } from './ramps.js';
 
 export function frame(d, x = 0, y = 0, turn = 0, out = new THREE.Matrix4()) {
   const p = place(d);

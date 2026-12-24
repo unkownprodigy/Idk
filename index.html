@@ -107,6 +107,13 @@ h3{margin:5px 0 -5px;font-size:15px;font-weight:600;letter-spacing:.16em;text-tr
 .switch em{display:block;position:relative;width:54px;height:30px;border-radius:15px;border:1.5px solid #ffffff80;transition:background .15s}
 .switch em::after{content:"";position:absolute;left:3px;top:3px;width:21px;height:21px;border-radius:50%;background:#ffffffb3;transition:transform .15s}
 .switch[aria-checked=true] em{background:#fff;border-color:#fff;box-shadow:0 0 14px #ffffff80}.switch[aria-checked=true] em::after{transform:translateX(24px);background:#000}
+.slide input{grid-column:1/-1;appearance:none;-webkit-appearance:none;width:100%;height:36px;margin:0;cursor:pointer;touch-action:pan-y;background:linear-gradient(#ffffff8c 0 0) calc(13px + (100% - 26px)*var(--n)) 100%/2px 5px no-repeat;--to:calc(14px + (100% - 28px)*var(--v))}
+.slide input:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:10px}.slide input:focus:not(:focus-visible){outline:0}
+.slide input::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(#fff 0 0) 0/var(--to) 100% no-repeat,#ffffff38}
+.slide input::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-11px;border-radius:50%;border:0;background:radial-gradient(circle at 38% 28%,#fff,#c9ccd0 58%,#8f9398);box-shadow:0 2px 9px #000}
+.slide input::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(#fff 0 0) 0/var(--to) 100% no-repeat,#ffffff38}
+.slide input::-moz-range-thumb{width:28px;height:28px;border-radius:50%;border:0;background:radial-gradient(circle at 38% 28%,#fff,#c9ccd0 58%,#8f9398);box-shadow:0 2px 9px #000}
+.slide{padding-block:10px 7px;row-gap:0} /* the mark under a slider is where normal is */
 .how{display:grid;grid-template-columns:auto minmax(0,1fr);font-size:17px;line-height:1.25}
 .how li{display:contents}.how li>*{padding:9px 0;border-bottom:1px solid #ffffff24}
 .how b{font-weight:700;padding-right:18px}.how span{font-weight:500;color:#d5d8db}
@@ -250,9 +257,15 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
       <button class="row switch" id="help" role="switch"><b>Riding help<small>Catches small mistakes in a wheelie</small></b><em></em></button>
       <button class="row switch" id="dark" role="switch"><b>Night<small>Black and silver, on a wet road</small></b><em></em></button>
       <button class="row" id="cam"><b>Camera<small>Tap to change</small></b><span></span></button>
+      <button class="row" data-go="tune"><b>Bike physics<small>Weight, power, suspension, grip</small></b><svg aria-hidden="true"><use href="#i-next"/></svg></button>
       <button class="row" data-go="howto"><b>Controls</b><svg aria-hidden="true"><use href="#i-next"/></svg></button>
       <button class="row" data-go="about"><b>About and privacy</b><svg aria-hidden="true"><use href="#i-next"/></svg></button>
     </div>
+  </section>
+  <section class="page" id="tune" hidden>
+    <header><button class="back" data-go="back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2>Bike physics</h2></header>
+    <div class="rows" id="sliders"></div>
+    <button class="row" id="normal"><b>Back to normal<small>Sets them all to where they were</small></b></button>
   </section>
   <section class="page" id="achievements" hidden>
     <header><button class="back" data-go="back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2>Achievements</h2></header>
@@ -273,14 +286,14 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
   <section class="page" id="howto" hidden>
     <header><button class="back" data-go="back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2>Controls</h2></header>
     <ul class="how thumbs">
-      <li><b>Gas</b><span>Hold it to go</span></li>
+      <li><b>Gas</b><span>Hold it to go. On one wheel it lifts the front, and letting go drops it</span></li>
       <li><b>Stick back</b><span>Lifts the front. In the air, a backflip</span></li>
       <li><b>Stick forward</b><span>Sets it down. In the air, a frontflip</span></li>
       <li><b>Stick sideways</b><span>Swerve. In the air, a spin</span></li>
       <li><b>Tricks</b><span>Slide your thumb from Gas on to a trick and hold</span></li>
     </ul>
     <ul class="how keys">
-      <li><b>W / S</b><span>Gas / brake</span></li>
+      <li><b>W / S</b><span>Gas / brake. On one wheel, gas lifts the front and letting go drops it</span></li>
       <li><b>Space</b><span>Lifts the front. In the air, a backflip</span></li>
       <li><b>Shift</b><span>Sets it down. In the air, a frontflip</span></li>
       <li><b>A / D</b><span>Swerve. In the air, a spin</span></li>
@@ -288,7 +301,7 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
       <li><b>V, C</b><span>First person / change camera</span></li>
       <li><b>G, M</b><span>Pause / sound</span></li>
     </ul>
-    <p>Keep the marker in the white zone to stay up. Every ramp gives you a boost and throws you high. Mix tricks, swerves and ramps to raise the combo, then set both wheels down to get paid.</p>
+    <p>Work the gas to keep the marker in the white zone. Every ramp gives you a boost and throws you high. Mix tricks, swerves and ramps to raise the combo, then set both wheels down to get paid.</p>
   </section>
 </div>
 <section class="page" id="bye" hidden><h1><img src="assets/logo.svg" width="854" height="150" alt="Rearbound"></h1><p>Your progress is saved. You can close the game now.</p><button class="b lit" id="again2"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Ride again</span><svg aria-hidden="true"><use href="#i-next"/></svg></button></section>
@@ -312,10 +325,10 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
 // The loading screen. Counts real kilobytes as files arrive, then the work of building the scene.
 {const $=id=>document.getElementById(id),root=$('load'),touch=matchMedia('(pointer: coarse)').matches;
 document.body.classList.toggle('touch',touch);
-const size={'three.module':692,'GLTFLoader':110,'BufferGeometryUtils':32,'main.js':75,'studio.js':7,'night.js':8,'land.js':12,'menu.jpg':135,'vehicles.js':36,'world.js':39,'bike.js':20,'physics.js':17,'rider.glb':4174,'sky.jpg':144,'asphalt.jpg':286,'asphalt-n':240,'bark.jpg':84,'bark-n':26,'grass.jpg':377,'grass-n':100,'green.jpg':82,build:500,warm:700},
+const size={'three.module':692,'GLTFLoader':110,'BufferGeometryUtils':32,'main.js':75,'studio.js':7,'night.js':8,'land.js':12,'menu.jpg':135,'vehicles.js':36,'world.js':39,'bike.js':20,'physics.js':30,'rider.glb':4174,'sky.jpg':144,'asphalt.jpg':286,'asphalt-n':240,'bark.jpg':84,'bark-n':26,'grass.jpg':377,'grass-n':100,'green.jpg':82,build:500,warm:700},
 got={},total=Object.values(size).reduce((a,b)=>a+b),born=performance.now();
 let shown=0,ended=false,over=false,waiting=false;
-const tips=[touch?'Pull the stick back to lift the front, and keep the marker in the white zone':'Hold Space to lift the front, and keep the marker in the white zone','Hit the ramps. Every one gives you a boost and throws you high','Different tricks in a row raise the multiplier. Repeats pay less','Land a flip on the back wheel and it pays double','Set both wheels down to bank the cash. Crash and you lose it','Pass cars close for extra cash, and watch for their turn signals','Swerve one way, then the other, without dropping the front'];
+const tips=[touch?'Pull the stick back to lift the front, then work the gas to stay in the white zone':'Hold Space to lift the front, then work the gas to stay in the white zone','Hit the ramps. Every one gives you a boost and throws you high','Different tricks in a row raise the multiplier. Repeats pay less','Land a flip on the back wheel and it pays double','Set both wheels down to bank the cash. Crash and you lose it','Pass cars close for extra cash, and watch for their turn signals','Swerve one way, then the other, without dropping the front'];
 let n=Math.random()*tips.length|0;const tip=()=>{if(!over)$('tip').textContent=tips[n++%tips.length]};tip();const timer=setInterval(tip,3800);
 const arrived=url=>{for(const k in size)if(url.includes(k))got[k]=size[k]};
 try{new PerformanceObserver(l=>l.getEntries().forEach(e=>arrived(e.name))).observe({type:'resource',buffered:true})}catch{}

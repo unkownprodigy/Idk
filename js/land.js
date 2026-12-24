@@ -1,6 +1,6 @@
 // The open country inside the loop: hills, a dirt trail with ramps, palms, rocks, and places for the
 // lights to appear. No graphics in here, so tests/ can run it. World units; slopes are per unit.
-import { KINDS, RAMPS, RAMP_HALF, profile, gap, locate, place } from './ramps.js';
+import { KINDS, RAMPS, RAMP_HALF, EDGE, profile, gap, locate, place } from './ramps.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -132,7 +132,7 @@ export function ahead(x, z, yaw, o, reach = 125) {
   }
   return null;
 }
-// What a wheel rolling along `yaw` meets, in metres, for stepRide.
+// What a wheel rolling along `yaw` meets, in metres, for stepRide. Bare earth is loose and bumpy, grass more so.
 const o3 = {}, E = 1.6;
 export function ground(x, z, yaw, o) {
   const h = height(x, z), fx = -Math.sin(yaw) * E, fz = -Math.cos(yaw) * E, up = height(x + fx, z + fz), down = height(x - fx, z - fz);
@@ -140,7 +140,11 @@ export function ground(x, z, yaw, o) {
   o.k = (up - down) / (2 * E);
   o.b = (up + down - 2 * h) / (E * E) * 3;
   o.soft = 1;
-  if (rampAt(x, z, o3) && o3.h > o.h) { const c = Math.cos(yaw - o3.yaw); o.h = o3.h; o.k = o3.k * c; o.b = o3.b * c * c; o.soft = 0; }
+  if (Math.abs(locate(x, z).x) > EDGE) {
+    const worn = dirt[Math.round((z - Z0) / CELL) * NX + Math.round((x - X0) / CELL)] || 0;
+    o.grip = 0.62 + 0.14 * worn; o.rough = 2.6 - 0.8 * worn;
+  }
+  if (rampAt(x, z, o3) && o3.h > o.h) { const c = Math.cos(yaw - o3.yaw); o.h = o3.h; o.k = o3.k * c; o.b = o3.b * c * c; o.soft = 0; o.grip = 1; o.rough = 0.5; }
   return o;
 }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { MAPS, COLORS, FENDER, WHEELIE, COMBO, PHYSICS, WHEELBASE, WHEEL_RADIUS, UNITS, mph } from './config.js';
-import { newRide, stepRide, turn, roam, wrapAngle, fenderWear, BALANCE } from './physics.js';
+import { MAPS, TUNING, COLORS, FENDER, WHEELIE, COMBO, PHYSICS, WHEELBASE, WHEEL_RADIUS, UNITS, mph } from './config.js';
+import { newRide, stepRide, room, tune, TUNE, wrapAngle, fenderWear } from './physics.js';
 import { TRICKS, HOLD, newScore, stepScore, addMove, multiplier, judge, up, newSwerve, stepSwerve } from './score.js';
 import { Body, KNOCK } from './rider.js';
 import { TOTAL, RADIUS, EDGE, wrap, gap, rampNear, locate } from './track.js';
@@ -25,11 +25,12 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway'; // the game's first name; changing it would lose everyone's progress
-const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, dark: false, muted: false, help: true, learned: false, flipped: false, tricked: false, view: 0, stats: {} };
+const save = { cash: 0, best: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, traffic: true, dark: false, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {} };
 // Inside the iPhone and iPad app (ios/) this hands saves, vibration and the screen lock to iOS.
 const native = window.webkit?.messageHandlers?.game;
 try { Object.assign(save, JSON.parse(window.savedGame || localStorage.getItem(KEY)) || {}); } catch {}
 delete save.night; // from when every ride started at night
+tune(save.tune);
 const loading = window.loading; // the loading screen, in index.html
 const store = () => {
   native?.postMessage({ save: JSON.stringify(save) });
@@ -266,7 +267,7 @@ function mark(on) {
   const run = p.clone().sub(lastMark), l = run.length();
   if (l < 0.8) return;
   if (l < 12) {
-    marks.setMatrixAt(nextMark = (nextMark + 1) % MARKS, new THREE.Matrix4().compose(lastMark.lerp(p, 0.5), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.atan2(run.x, run.z)), V(1, 1, l * 1.03)));
+    marks.setMatrixAt(nextMark = (nextMark + 1) % MARKS, new THREE.Matrix4().compose(lastMark.lerp(p, 0.5), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.asin(run.y / l), Math.atan2(run.x, run.z), 0, 'YXZ')), V(1, 1, l * 1.03))); // along the slope too
     marks.instanceMatrix.needsUpdate = true;
   }
   lastMark = p;
@@ -327,6 +328,7 @@ function crash(message, out) { // out: into the wall, if it was one
   if (car) { bikeV.multiplyScalar(-0.15).y += 6; turning.addScaledVector(side, -5).y += 3; riderV.multiplyScalar(0.8).y += 17; }
   if (out) { bikeV.addScaledVector(out, -1.35 * bikeV.dot(out)); turning.addScaledVector(v.clone().normalize(), (Math.sign(out.dot(side)) || 1) * 5); riderV.y += 8; }
   if (ride.endo) riderV.y += 4;
+  if (ride.slide > 0.5) turning.addScaledVector(v.clone().normalize(), Math.sign(ride.lean) * 5); // down on the side he was leaning to
   // No crash is perfectly straight.
   turning.addScaledVector(v.lengthSq() ? v.clone().normalize() : V(0, 0, -1), (Math.random() < 0.5 ? 1 : -1) * (1.2 + Math.random() * 1.6)).y += (Math.random() - 0.5) * 2;
   bikeHolder.position.copy(centre);
@@ -367,7 +369,7 @@ const keys = {}, touch = { throttle: 0, brake: 0, steer: 0, weight: 0, tricks: [
 const TRICK_KEYS = ['KeyJ', 'KeyK', 'KeyL'];
 addEventListener('keydown', e => {
   if (e.target.closest?.('button') && (e.code === 'Space' || e.code === 'Enter') && page) return;
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !paused) e.preventDefault();
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !paused && e.target.type !== 'range') e.preventDefault();
   if (e.repeat) return;
   keys[e.code] = true;
   if (e.code === 'KeyC') look((view + 1) % (EYES + 1));
@@ -557,14 +559,28 @@ const STEP = 1 / 120;
 const ramps = RAMPS, under = {}, under2 = {};
 // How far he will fly from here, and then ride in `more` seconds. A ramp's boost speeds him up on the way down.
 const reaching = more => { const fast = Math.max(ride.speed, ride.owed * UNITS); return (ride.speed + fast) / 2 * ride.left + fast * more; };
+// Where riding help would have him go: into line with a ramp just ahead, unless he steers away from it, and never into the barrier.
+const gaps = [0, 0], next = {};
+function guide() {
+  const eager = save.help && save.learned && !ride.air && Math.abs(input.steer) < 0.2;
+  input.pull = 0;
+  input.heading = free ? undefined : heading;
+  input.room = null;
+  if (free) {
+    if (eager && ride.speed > 10 && land.ahead(here.x, here.z, here.yaw, next)) input.pull = clamp((clamp(-next.w / 26, -0.4, 0.4) - next.a) * 3.4, -1, 1);
+    return;
+  }
+  if (save.help) {
+    gaps[0] = room((EDGE - 0.6 + x) / UNITS); gaps[1] = room((EDGE - 0.6 - x) / UNITS); // a hard swerve ends beside it and not in it
+    input.room = gaps;
+  }
+  const r = eager && ramps.find(r => { const a = gap(d, r.d); return a > -r.kind.whole * 3 && a < Math.max(130, ride.speed * 2) && Math.abs(x - r.x) < 6.8; });
+  if (r) input.pull = clamp((r.x - x) / UNITS * 1.8, -4, 4);
+}
 // Along the highway. True if that ended in a crash.
 function followRoad() {
-  if (!ride.air) {
-    heading = turn(ride, heading, STEP);
-    // Riding help eases off towards the barrier, so a hard swerve ends beside it and not in it.
-    const out = Math.sign(heading), room = EDGE - 0.6 - x * out;
-    if (save.help && heading) heading = out * Math.min(Math.abs(heading), Math.asin(clamp(Math.max(0, room) * 5.5 / Math.max(ride.speed, 1), 0, 1)));
-  } else if (ride.air > 0.1) {
+  if (!ride.air) heading += ride.yaw * STEP;
+  else if (ride.air > 0.1) {
     // He can't steer up there, so a long flight bends back to come down on the road, and riding help straightens it out.
     const out = Math.sign(heading), most = Math.asin(clamp(Math.max(0, EDGE - 5 - x * out) / Math.max(reaching(0), 1), 0, 1));
     heading -= out * Math.max(0, Math.abs(heading) - most) * STEP * 4;
@@ -574,9 +590,6 @@ function followRoad() {
   d = wrap(d + ride.speed * Math.cos(heading) * STEP * (bend ? RADIUS / (RADIUS + x) : 1));
   const beside = x;
   x += ride.speed * Math.sin(heading) * STEP;
-  // Lines itself up with a ramp just ahead, unless you steer away from it.
-  const next = save.help && save.learned && !ride.air && ramps.find(r => { const a = gap(d, r.d); return a > -r.kind.whole * 3 && a < 130 && Math.abs(x - r.x) < 6.8; });
-  if (next && Math.abs(input.steer) < 0.2) x += clamp(next.x - x, -3, 3) * 2.6 * STEP;
   // Riding into the side of a ramp.
   if (Math.abs(x - beside) > 1e-5) {
     const at = d + PHYSICS.cgAhead * UNITS, foot = ride.height - 1.05;
@@ -593,15 +606,11 @@ function followRoad() {
 }
 const scuff = () => { shake = Math.max(shake, 0.25); thud(0.35, 700, 0.18); emit(axle(1.2 + floor()), velocity().multiplyScalar(0.5), 14, 12); };
 // Across open country, wherever he points it.
-const safe = { x: 0, z: 0, yaw: 0 }, hit = {}, next = {};
+const safe = { x: 0, z: 0, yaw: 0 }, hit = {};
 let sinceSafe = 0;
 function followLand() {
-  if (!ride.air || ride.hill) {
-    let rate = roam(ride);
-    // Riding help lines him up with a ramp just ahead, unless he steers away from it.
-    if (!ride.air && save.help && save.learned && Math.abs(input.steer) < 0.2 && ride.speed > 10 && land.ahead(here.x, here.z, here.yaw, next)) rate += clamp((clamp(-next.w / 26, -0.4, 0.4) - next.a) * 3.4, -1, 1);
-    here.yaw = wrapAngle(here.yaw - rate * STEP);
-  } else {
+  if (!ride.air || ride.hill) here.yaw = wrapAngle(here.yaw - ride.yaw * STEP);
+  else {
     // In the air he can't steer, so if he would come down past the highway's far side, the air slows him in time.
     const far = reaching(1.3), over = part => locate(here.x - Math.sin(here.yaw) * far * part, here.z - Math.cos(here.yaw) * far * part).x > EDGE - 6;
     let part = 1;
@@ -641,13 +650,14 @@ function followLand() {
   }
 }
 function step() {
-  const near = free || rampNear(d, x, 420);
+  const near = free || rampNear(d, x, ride.air ? 900 : 420);
+  guide();
   stepRide(ride, input, MAPS[save.map], save.fender, STEP, save.help, near ? (u, o) => ground(d + u * UNITS, x, o) : undefined);
   if (free ? followLand() : followRoad()) return;
 
   // A ramp's booster cuts in, and then throws him off the lip.
   if (ride.boost && !boosted) { boosted = true; surge(); buzz([10, 45, 12, 40, 16, 35, 20, 30, 30]); }
-  else if (boosted && ride.lift < PHYSICS.boost.throw) {
+  else if (boosted && !ride.boost && (ride.air || !ride.lift)) {
     boosted = false;
     if (ride.air) { thud(0.7, 320, 0.4); whoosh(0.8, 950); buzz(60); puff(bike.rear.getWorldPosition(V(0, 0, 0)), velocity().multiplyScalar(0.2), 14); }
   }
@@ -665,7 +675,6 @@ function step() {
     shake = Math.max(shake, Math.min(0.9, hard * 0.12)); thud(Math.min(0.7, hard * 0.16), 180, 0.22 + hard * 0.02); buzz(25);
     loosen = Math.max(loosen, Math.min(0.8, hard * 0.1)); // the blow goes through him
     body.land(hard);
-    sway += (Math.random() < 0.5 ? -1 : 1) * hard * 0.16;
     if (hard > 2) puff(rearSpot(), velocity().multiplyScalar(0.4), 10);
   }
   if (ride.looped) return crash('Looped out');
@@ -676,7 +685,7 @@ function step() {
     const { cash, name } = judge(ride.trick), { clean, flips, spins } = ride.trick;
     if (flips) { count('flips', Math.abs(flips)); save.flipped = true; store(); }
     if (cash > 5) {
-      if (clean) ride.speed = Math.max(ride.speed, Math.min(MAPS[save.map].top * 0.85, ride.speed + WHEELIE.boost * (1 + Math.abs(flips))));
+      if (clean) ride.speed = Math.max(ride.speed, Math.min(MAPS[save.map].top * TUNE.top * 0.85, ride.speed + WHEELIE.boost * (1 + Math.abs(flips))));
       if (name) move(name, cash, clean ? ' to wheelie' : ''); else if (score.active) { score.cash += cash; score.down = 0; }
       if (clean && name && !calm) kick = 1;
     }
@@ -708,10 +717,7 @@ function step() {
 }
 let wasAir = 0, kick = 0, boosted = false, rush = 0, shown = 0; // rush: how much of a ramp's boost is still in the air
 // Where the rear tyre touches (or would): it swings round the centre of mass as the bike turns over.
-const reach = () => {
-  const ahead = PHYSICS.cgAhead - PHYSICS.riderShift * ride.body;
-  return (PHYSICS.cgAhead - ahead * Math.cos(ride.pitch) + PHYSICS.cgAbove * Math.sin(ride.pitch)) * UNITS;
-};
+const reach = () => (PHYSICS.cgAhead - ride.ahead * Math.cos(ride.pitch) + ride.above * Math.sin(ride.pitch)) * UNITS;
 const rearSpot = (y = 0) => { const at = d + reach() * Math.cos(heading), p = place(at), side = x + reach() * Math.sin(heading); return V(p.x + side * Math.cos(p.yaw), y + ground(at, side, under).h * UNITS, p.z - side * Math.sin(p.yaw)); };
 const axle = (y = 0) => { const p = place(d); return V(p.x + x * Math.cos(p.yaw), y, p.z - x * Math.sin(p.yaw)); };
 
@@ -754,14 +760,13 @@ function drive(dt) {
 
 // ---------------------------------------------------------------- drawing the bike and rider
 const tmp = new THREE.Matrix4(), tmp2 = new THREE.Matrix4();
-let corner = 0, counter = 0, body = new Body(), crouch = 0.45, slide = 0, frontSpin = 0, frontRoll = 0, sink = 0, sway = 0, tilt = 0, pivot = 1.24;
+let corner = 0, counter = 0, body = new Body(), crouch = 0.45, slide = 0, frontSpin = 0, sink = 0, pivot = 1.24;
 const toWorld = new THREE.Matrix4();
+const stepOut = () => ride.slide * Math.tanh(ride.lean * 8); // how far a slide has brought the back round, radians
 function drawBike(dt) {
-  const roll = ride.speed / WHEEL_RADIUS;
-  // The rear overspins when it breaks loose and stops when locked; the front coasts in the air.
-  spin -= roll * (1 + ride.slip * 0.8) * (1 - ride.skid) * dt;
-  frontRoll += (roll - frontRoll) * (ride.front ? 1 : Math.min(1, dt * 0.25));
-  frontSpin -= frontRoll * dt;
+  if (mode === 'crash') { ride.rearSpin *= 1 - Math.min(1, dt); ride.frontSpin *= 1 - Math.min(1, dt); }
+  spin -= (ride.rearSpin || 0) * UNITS / WHEEL_RADIUS * dt;
+  frontSpin -= (ride.frontSpin || 0) * UNITS / WHEEL_RADIUS * dt;
   bike.rear.rotation.x = spin;
   bike.front.rotation.x = frontSpin;
   // Steers into the lean, less the faster it goes.
@@ -769,7 +774,8 @@ function drawBike(dt) {
   // wheel and bars, up in the air, turn the other way.
   const lifted = mode === 'ride' && !ride.air ? clamp((ride.rel - 0.22) / 0.3, 0, 1) : 0;
   counter += (lifted - counter) * Math.min(1, dt * 6);
-  bike.turn.rotation.y = -ride.lean * 0.5 / (1 + ride.speed / 40) * (1 - counter) + clamp(ride.leanVel * 0.035, -0.2, 0.2) * (1 - counter * 0.5) + 0.82 * Math.tanh(ride.lean * 1.9) * counter; // and the other way first
+  bike.turn.rotation.y = (stepOut() * 1.2 - ride.lean * 0.5 / (1 + ride.speed / 40)) * (1 - counter) + clamp(ride.leanVel * 0.035, -0.2, 0.2) * (1 - counter * 0.5) + 0.82 * Math.tanh(ride.lean * 1.9) * counter // and the other way first
+    + clamp(ride.shakeVel * 0.05, -0.35, 0.35); // shaking its head after a bad landing
   bike.suspend(ride.squat * UNITS, ride.dive * UNITS);
   const wobble = ride.scraping && mode === 'ride' ? 0.07 + Math.sin(clock * 70) * 0.04 : 0;
   // Bent by past damage, and pushed up further by whatever the road demands right now.
@@ -787,26 +793,24 @@ function drawBike(dt) {
     corner += (bend - corner) * Math.min(1, dt * 5);
     lean = ride.lean - corner;
     lean = Math.sign(lean) * (Math.abs(lean) < 0.6 ? Math.abs(lean) : 0.6 + 0.3 * Math.tanh((Math.abs(lean) - 0.6) / 0.3)); // never flat on the road
-    // A hard landing sets it weaving, and it shakes itself straight.
-    sway += (-tilt * 90 - sway * 3.4) * dt;
-    tilt += sway * dt;
     // Everything turns about the centre of mass; the lean, on the road, about the tyres.
-    const at = d + PHYSICS.cgAhead * UNITS, floor = ground(at, x, under).h, ahead = PHYSICS.cgAhead - PHYSICS.riderShift * ride.body;
+    const at = d + PHYSICS.cgAhead * UNITS, floor = ground(at, x, under).h, tilt = ride.shake;
     pivot += ((ride.air ? 0.5 : ride.height - floor) - pivot) * Math.min(1, dt * 10);
     const low = (ride.height - pivot) * UNITS;
-    frame(d, x, 0, -heading, bike.root.matrix);
+    frame(d, x, 0, -heading - stepOut(), bike.root.matrix);
     bike.root.matrix.multiply(tmp2.makeTranslation(0, low, -PHYSICS.cgAhead * UNITS)).multiply(tmp.makeRotationZ(-lean - tilt - body.rock)).multiply(tmp2.makeTranslation(0, pivot * UNITS, 0))
-      .multiply(tmp.makeRotationY(-ride.turn - tilt * 0.5)).multiply(tmp.makeRotationX(ride.pitch)).multiply(tmp2.makeTranslation(0, -PHYSICS.cgAbove * UNITS, ahead * UNITS));
+      .multiply(tmp.makeRotationY(-ride.turn - tilt * 0.5)).multiply(tmp.makeRotationX(ride.pitch)).multiply(tmp2.makeTranslation(0, -ride.above * UNITS, ride.ahead * UNITS));
   }
   bike.root.updateMatrixWorld(true);
 
-  // Rider: sits back in a wheelie, tucks forward under power. That is only where he is trying
-  // to be: he is a ragdoll holding on to the bars, so bumps, landings and flips throw him about.
-  const high = clamp(ride.rel / BALANCE, 0, 1.3);
-  sink += (clamp((ride.squat + ride.dive) * 1.1, -0.1, 0.4) - sink) * Math.min(1, dt * 14); // legs soak up bumps
-  slide += (input.weight * 0.22 + high * 0.18 - slide) * Math.min(1, dt * 8);
+  // Rider: back in a wheelie, forward under power, down on his legs in a landing: the weight the physics moves about.
+  // That is only where he is trying to be: he is a ragdoll holding on to the bars, so bumps, landings and flips throw him about.
+  const high = clamp(ride.rel / ride.balance, 0, 1.3);
+  sink += (clamp(-ride.legs * 1.6, -0.12, 0.42) - sink) * Math.min(1, dt * 22);
+  const shift = Math.max(ride.body, view === EYES ? -0.12 : -2); // seen from inside he stays back, or the bars would drop out of sight
+  slide += (shift * 0.5 + high * 0.14 - slide) * Math.min(1, dt * 14);
   const tall = view === EYES ? 0.42 * clamp(1 - high, 0, 1) : 0; // sits up so the bars come into view
-  crouch += (0.5 - tall - input.weight * 0.2 - high * 0.2 + ride.speed * 0.0016 - crouch) * Math.min(1, dt * 8);
+  crouch += (0.46 - tall - shift * 0.24 - high * 0.18 + ride.speed * 0.0016 - crouch) * Math.min(1, dt * 9);
   if (mode === 'crash') {
     rider.draw(doll.now);
   } else if (dt > 0 || !doll) {
@@ -836,10 +840,10 @@ function drawBike(dt) {
   if (ride.scraping && mode === 'ride' && ride.speed > 3) {
     emit(bike.fender.localToWorld(bike.fenderTip.clone()).setY(0.1), velocity().multiplyScalar(0.55), 3, 10);
   }
-  const sliding = mode === 'ride' && ride.speed > 3 ? Math.max(ride.slip, ride.skid * 0.8) : 0;
+  const sliding = mode === 'ride' && ride.speed > 3 ? Math.max(ride.slip, ride.skid * 0.8, ride.slide * 1.5) : 0;
   if (sliding > 0.12) puff(rearSpot(), velocity().multiplyScalar(0.25), sliding * 60 * dt);
   if (free && mode === 'ride' && !ride.air && ride.speed > 14 && locate(here.x, here.z).x < -34) puff(rearSpot(), velocity().multiplyScalar(0.12), ride.speed * 0.11 * dt);
-  mark(sliding > 0.2);
+  mark(sliding > (lastMark ? 0.05 : 0.2) && !ride.air);
   // Soft shadows: under the frame, fading as the front climbs, and under the rear tyre.
   underBike.visible = underWheel.visible = mode !== 'crash';
   if (underBike.visible) {
@@ -878,7 +882,7 @@ function placeEyes(dt, narrow) {
   if (seated) seat.lerp(spot, Math.min(1, dt * 16)); else { seat.copy(spot); level = ride.rel; glance = heading; bank = ride.lean; }
   seated = true;
   const flying = ride.air > 0.1;
-  if (!flying) level += (Math.min(ride.rel * 0.96, 0.95) - level) * Math.min(1, dt * 9); // his neck makes up for the bike's angle
+  if (!flying) level += (Math.min(ride.rel * (ride.rel < 0 ? 0.45 : 0.96), 0.95) - level) * Math.min(1, dt * 9); // his neck makes up for the bike's angle
   else if (calm) level = ride.pitch;
   glance += (heading * 0.75 - glance) * Math.min(1, dt * 7);
   bank += (ride.lean * (calm ? 0 : 0.42) - bank) * Math.min(1, dt * 7);
@@ -971,7 +975,7 @@ let lesson = 0;
 const LESSONS = [
   { touch: 'Hold Gas', keys: 'Hold W for gas', done: () => ride.speed > 22 },
   { touch: 'Pull the stick back to lift the front', keys: 'Hold Space too, to lift the front', done: () => ride.pitch > 0.6 },
-  { touch: 'Marker in the white zone: small nudges on the stick', keys: 'Keep the marker in the white zone. Let go of Space, tap it if it drops, Shift if it tips', done: () => score.time > 3 },
+  { touch: 'Stay in the white zone: Gas lifts it, letting go of Gas drops it', keys: 'Let go of Space and stay in the white zone: W lifts it, letting go of W drops it', done: () => score.time > 3 },
   { touch: 'Slide your thumb from Gas up to Knees', keys: 'Hold J for a trick', done: () => save.tricked },
   { touch: 'Stick forward to set it down and get paid', keys: 'Hold Shift to set it down and get paid', done: () => save.best > 0 },
 ];
@@ -979,12 +983,16 @@ function teach() {
   if (mode !== 'ride') return;
   if (save.learned) { // then, until the first flip, a word before each ramp
     const t = $('toast'), soon = !save.flipped && (ride.air ? ride.left > 0.9 : free ? land.ahead(here.x, here.z, here.yaw, next, 190) : ramps.some(r => { const a = gap(d, r.d); return a > -r.kind.whole * 3 && a < 190 && Math.abs(x - r.x) < 9; }));
+    if (!save.gas && score.time > 3) { save.gas = true; store(); } // whoever learned to ride before the gas worked the wheelie is told that once
     if (toastUp) return;
-    if (soon) { t.textContent = touching ? 'Ramp! Pull the stick back to flip, let go to land it' : 'Ramp! Hold Space to backflip, let go to land it'; t.className = 'show coach'; } else if (t.className) t.className = '';
+    if (soon) t.textContent = touching ? 'Ramp! Pull the stick back to flip, let go to land it' : 'Ramp! Hold Space to backflip, let go to land it';
+    else if (!save.gas && !ride.air && up(ride, score)) t.textContent = LESSONS[2][touching ? 'touch' : 'keys'];
+    else { if (t.className) t.className = ''; return; }
+    t.className = 'show coach';
     return;
   }
   if (LESSONS[lesson].done()) {
-    if (++lesson === LESSONS.length) { save.learned = true; store(); fillTraffic(); setTimeout(() => toast('Mix tricks, swerves and ramps for bigger combos. Watch for traffic', 'good', 3200), 1800); return; }
+    if (++lesson === LESSONS.length) { save.learned = save.gas = true; store(); fillTraffic(); setTimeout(() => toast('Mix tricks, swerves and ramps for bigger combos. Watch for traffic', 'good', 3200), 1800); return; }
   }
   if (toastUp) return;
   const t = $('toast'), text = LESSONS[lesson][touching ? 'touch' : 'keys'];
@@ -992,8 +1000,9 @@ function teach() {
   t.className = 'show coach';
 }
 // The balance bar: front wheel down at the left, on your back at the right.
-const along = a => clamp(a / PHYSICS.loopAngle, 0, 1) * 100, sweet = BALANCE * 180 / Math.PI;
-$('sweet').style.cssText = `left:${along(sweet - 9)}%;width:${along(18)}%`;
+// The white zone is where it balances, and that comes down as he speeds up.
+const along = a => clamp(a / PHYSICS.loopAngle, 0, 1) * 100;
+let sweet = 0, zone = '';
 $('danger').style.left = `${along(FENDER.scrapeAngle)}%`;
 const texts = {};
 const write = (id, text) => { if (texts[id] !== text) $(id).textContent = texts[id] = text; }; // touching the page costs time
@@ -1030,6 +1039,9 @@ function draw() {
   $('run').classList.toggle('show', score.active);
   $('bar').classList.toggle('show', mode === 'ride' && !flying && (angle > 6 || !save.learned));
   $('needle').style.left = `${along(angle).toFixed(1)}%`;
+  if (!ride.air) sweet += (ride.balance * 180 / Math.PI - sweet) * (sweet ? 0.1 : 1);
+  const at = `${along(sweet - 9).toFixed(1)}%`;
+  if (at !== zone) { $('sweet').style.left = zone = at; $('sweet').style.width = `${along(18)}%`; }
   $('bar').classList.toggle('good', Math.abs(angle - sweet) < 9);
   if (score.active) {
     write('earn', `$${Math.floor(score.cash).toLocaleString('en-US')}`);
@@ -1092,8 +1104,27 @@ function drawPage() {
   $('help').setAttribute('aria-checked', save.help);
   $('dark').setAttribute('aria-checked', save.dark);
   $('cam').lastElementChild.textContent = NAMES[view];
+  drawSliders();
   draw();
 }
+// The Bike physics page: a slider for each, and what it says beside it.
+const SLIDERS = {
+  mass: ['Bike weight', n => `${Math.round(PHYSICS.bike * n * 2.2046)} lb`], power: ['Acceleration'], top: ['Top speed', n => `${mph(MAPS[save.map].top * n)} mph`],
+  spring: ['Suspension stiffness'], damp: ['Suspension damping'], grip: ['Tire grip'], wheelie: ['Wheelie sensitivity'], steer: ['Steering sensitivity'],
+};
+$('sliders').innerHTML = Object.entries(TUNING).map(([k, [least, most]]) => `<label class="row slide"><b>${SLIDERS[k][0]}</b><span></span><input type="range" name="${k}" min="${least * 100}" max="${most * 100}" step="5" style="--n:${(1 - least) / (most - least)}"></label>`).join('');
+function drawSliders() {
+  tune(save.tune);
+  for (const i of $('sliders').querySelectorAll('input')) {
+    const k = i.name, [least, most] = TUNING[k], n = TUNE[k], text = SLIDERS[k][1]?.(n) ?? `${Math.round(n * 100)}%`;
+    i.value = Math.round(n * 100);
+    i.style.setProperty('--v', (n - least) / (most - least));
+    i.setAttribute('aria-valuetext', i.previousElementSibling.textContent = text);
+  }
+  $('normal').disabled = Object.keys(TUNING).every(k => TUNE[k] === 1);
+}
+$('sliders').addEventListener('input', e => { save.tune[e.target.name] = e.target.value / 100; drawSliders(); });
+$('sliders').addEventListener('change', store);
 $('menus').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -1108,6 +1139,7 @@ $('menus').addEventListener('click', e => {
   if (b.id === 'legal') return fetch('licenses.txt').then(r => r.text()).then(t => { $('licenses').textContent = t; $('licenses').hidden = !$('licenses').hidden; });
   if (b.id === 'repair') { save.cash -= FENDER.cost; save.fender = 100; bike.fender.visible = true; chime([392, 523]); }
   else if (b.id === 'mute') mute();
+  else if (b.id === 'normal') save.tune = {};
   else if (b.id === 'help') save.help = !save.help;
   else if (b.id === 'dark') { save.dark = !save.dark; dark(save.dark); follow(); fleet.draw(0, onRoad().d, save.traffic && save.learned); aside(); }
   else if (b.id === 'cam') look((view + 1) % (EYES + 1));
@@ -1222,7 +1254,7 @@ function tick(dt) {
   placeCamera(dt);
   trace(dt);
   follow(dt);
-  updateAudio(ride.speed, input.throttle, ride.scraping && mode === 'ride', mode === 'ride', Math.max(ride.slip, ride.skid));
+  updateAudio(ride.speed, input.throttle, ride.scraping && mode === 'ride', mode === 'ride', Math.max(ride.slip, ride.skid, ride.slide * 1.6), (ride.rearSpin || 0) * UNITS);
   draw();
   seek();
   teach();

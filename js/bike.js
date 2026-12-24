@@ -230,11 +230,11 @@ export function buildBike() {
 
   const hold = S(1184, 163);
   const grips = [1, -1].map(k => { const o = new THREE.Object3D(); o.position.set(1.0 * k, hold[1], hold[0]); turn.add(o); return o; });
-  // How far each wheel has moved up from its resting place, in units.
-  const reach = Math.hypot(pz, py);
+  // How far each wheel has moved up from its resting place, in units: the back one with the swingarm, the front one along the fork.
+  const reach = Math.hypot(pz, py), droop = Math.asin(py / reach);
   const suspend = (squat, dive) => {
-    swing.rotation.x = Math.asin(Math.max(-0.35, Math.min(0.35, squat / reach)));
-    slider.position.y = Math.max(-0.3, Math.min(0.62, dive / Math.cos(RAKE)));
+    swing.rotation.x = Math.asin(Math.max(-0.6, Math.min(0.6, (py - squat) / reach))) - droop;
+    slider.position.y = dive;
   };
   return { root, rear, front, turn, suspend, fender, fenderTip, grips, paint: materials.paint };
 }

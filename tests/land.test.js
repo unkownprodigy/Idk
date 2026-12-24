@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as land from '../js/land.js';
 import { MAPS } from '../js/config.js';
 import { locate } from '../js/ramps.js';
-import { newRide, stepRide, roam } from '../js/physics.js';
+import { newRide, stepRide, wrapAngle } from '../js/physics.js';
 
 const DT = 1 / 120;
 const { grid } = land.survey();
@@ -31,7 +31,7 @@ function rider(x, z, yaw, speed) {
   s.height += land.height(x, z) / 3;
   p.go = (input, map) => {
     stepRide(s, { throttle: 0, brake: 0, steer: 0, weight: 0, ...input }, map, 100, DT, true, (u, o) => land.ground(p.x - Math.sin(p.yaw) * u * 3, p.z - Math.cos(p.yaw) * u * 3, p.yaw, o));
-    p.yaw -= s.air && !s.hill ? 0 : roam(s) * DT;
+    p.yaw = wrapAngle(p.yaw - s.yaw * DT);
     p.x -= Math.sin(p.yaw) * s.speed * DT;
     p.z -= Math.cos(p.yaw) * s.speed * DT;
     return s.looped ? 'looped' : s.endo ? 'over the bars' : s.crashed;
@@ -55,25 +55,35 @@ for (const r of land.JUMPS) for (const speed of [45, 60, 75, 90]) {
   assert.equal(far, '', `${r.name} at ${r.x.toFixed(0)}, ${r.z.toFixed(0)}: ${far} at ${speed}`);
   assert(air > 2, `${r.name} at ${r.x.toFixed(0)}, ${r.z.toFixed(0)} throws him up: ${air.toFixed(2)} s at ${speed}`);
 }
-// Riders who go wherever they like.
+// Riders who go wherever they like, on two wheels or on one. The side of a ramp turns them away, and after a fall
+// they set off again from the last place with a clear way on, as in the game.
 let seed = 9;
 const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const clear = p => { for (let f = 6; f < 60; f += 6) { const x = p.x - Math.sin(p.yaw) * f, z = p.z - Math.cos(p.yaw) * f; if (land.bump(x, z, 3) || land.rampAt(x, z, {}) || locate(x, z).x > 27) return false; } return true; };
+let fell = 0, rode = 0;
 for (const map of MAPS) for (const wheelie of [false, true]) {
-  let p = rider(land.START.x, land.START.z, land.START.yaw, 0), falls = 0, up = 0, far = 0, want = 0, top = 0;
+  let p = rider(land.START.x, land.START.z, land.START.yaw, 0), safe = land.START, falls = 0, up = 0, far = 0, want = 0, top = 0;
+  const wall = {};
   for (let t = 0; t < 60; t += DT) {
     if (random() < 0.006) want = (random() - 0.5) * 1.6;
-    const e = p.s.rel * 57.3 + p.s.pitchVel * 57.3 * 0.3 - 46;
-    const input = wheelie && !p.s.air ? { throttle: e < 4 ? 1 : 0, weight: e < -4 ? 1 : e > 4 ? -1 : 0, brake: e > 12 ? 1 : 0, steer: want } : { throttle: 1, steer: want };
-    const fell = p.go(input, map), s = p.s, clear = s.height * 3 - land.height(p.x, p.z);
+    const s = p.s, e = (s.rel - s.balance + s.pitchVel * 0.3) * 57.3, steer = want;
+    let input = { throttle: 1, steer };
+    if (!s.air && !s.front) input = { throttle: e < -3 ? 1 : 0, weight: wheelie ? Math.max(-1, Math.min(1, (-6 - e) / 14)) : 0, brake: e > 12 ? 1 : 0, steer };
+    else if (!s.air && wheelie) input.weight = s.speed < 40 ? -0.3 : 0.4;
+    const end = p.go(input, map);
     assert(Number.isFinite(s.height + s.pitch + s.speed + p.x + p.yaw), 'the sums hold');
-    assert(clear > -1, 'he never sinks into a hill');
+    assert(s.height * 3 - land.height(p.x, p.z) > -1, 'he never sinks into a hill');
     top = Math.max(top, s.air);
     far += s.speed * DT;
     if (!s.front && !s.air) up += DT;
     if (locate(p.x, p.z).x > 20) p.yaw += 2 * DT; // the barrier turns him back
-    if (fell) { falls++; p = rider(p.x, p.z, p.yaw, 0); }
+    if (land.blocked(p.x - Math.sin(p.yaw) * 4, p.z - Math.cos(p.yaw) * 4, p.x - Math.sin(p.yaw) * 5, p.z - Math.cos(p.yaw) * 5, s.height - 1.05, wall)) p.yaw = Math.atan2(-wall.x, -wall.z);
+    if (end) { falls++; p = rider(safe.x, safe.z, safe.yaw, 0); } else if (!s.air && s.speed > 12 && Math.floor(t * 2.5) > Math.floor((t - DT) * 2.5) && clear(p)) safe = { x: p.x, z: p.z, yaw: p.yaw };
   }
   console.log(`${map.name}, ${wheelie ? 'wheelies' : 'just gas'}: ${(far / 3).toFixed(0)} m, ${(up / 0.6).toFixed(0)}% on one wheel, ${top.toFixed(1)} s in the air, ${falls} falls`);
-  assert(falls <= 4, 'it can be ridden');
+  assert(falls <= 3, 'it can be ridden');
+  assert(far / 3 > 800, 'and he gets somewhere');
+  fell += falls; rode += far / 3000;
 }
+console.log(`${fell} falls in ${rode.toFixed(1)} km`);
 console.log('ok');

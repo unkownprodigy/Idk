@@ -8,10 +8,10 @@ cd "$(dirname "$0")"; mkdir -p shots
 report='const report = (name, more) => { const s = getComputedStyle(document.documentElement); log(name, { size: [innerWidth, innerHeight], safe: ["--t", "--r", "--b", "--l"].map(k => parseFloat(s.getPropertyValue(k))), waited: Math.round(performance.now()), cash: game.state.save.cash, native: !!window.savedGame, ...more }); };'
 menu="$report"' report("READY", { audio: navigator.audioSession && navigator.audioSession.type, font: document.fonts.check("700 20px Roboto Condensed") });'
 start="$report"' const press = (c, on) => dispatchEvent(new KeyboardEvent(on ? "keydown" : "keyup", { code: c })), tap = q => document.querySelector(q).click();
-Object.assign(game.state.save, { learned: true, flipped: true, tricked: true }); report("READY");
+Object.assign(game.state.save, { learned: true, gas: true, flipped: true, tricked: true }); report("READY");
 // A ride counts once he has held a wheelie for a second, however slow the machine. A dropped chip pauses the game: ride on.
 const ride = (then, button = "#start") => { tap(button); if (button === "#start") game.set({ x: 21 }); let frames = 0, best = 0, from = performance.now(), told = false;
-(function hold() { frames++; const r = game.state.ride, e = r.pitch * 57.3 + r.pitchVel * 17.2 - 47; press("KeyW", e < 4); press("Space", e < -4); press("ShiftLeft", e > 4); press("KeyS", e > 12); best = Math.max(best, game.state.score.time); if (!told && game.page === "pause") tap("#resume");
+(function hold() { frames++; const r = game.state.ride, e = (r.rel - r.balance + r.pitchVel * 0.3) * 57.3; press("KeyW", e < 4); press("Space", e < -4); press("ShiftLeft", e > 4); press("KeyS", e > 12); best = Math.max(best, game.state.score.time); if (!told && game.page === "pause") tap("#resume");
 if (!told && best >= 1 && performance.now() - from > 15000) { told = true; then({ mode: game.state.mode, open: game.state.free, wheelie: +best.toFixed(1), fps: Math.round(frames / (performance.now() - from) * 1000), quality: +game.state.ratio.toFixed(2) }); }
 requestAnimationFrame(hold); })(); };'
 # Rides, then saves some cash by way of the settings page.
