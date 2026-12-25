@@ -12,7 +12,7 @@ import { loadRider, Figure, pose, FUN } from './figure.js';
 import { Gang, away } from './mates.js';
 import { Friends, plain } from './friends.js';
 import { canPlay, enter, newCode } from './online.js';
-import { drawGarage, outfit, owned, has, give, putOn, list, SHOP } from './garage.js';
+import { drawGarage, outfit, owned, has, give, putOn, list, dressed } from './garage.js';
 import { dressUp, lightUp } from './livery.js';
 import { materials } from './parts.js';
 import { buildSurron } from './surron.js';
@@ -1616,6 +1616,7 @@ function meet(f) {
   if (!f?.past.length) return;
   const open = !!f.past.at(-1).world;
   if (mode === 'menu') return begin(open, f);
+  drop();
   if (open !== free) { if (mode === 'crash') recover(); travel(open); }
   pause(false);
   catchUp(f);
@@ -1676,9 +1677,9 @@ function take_(id) {
   camX = x; camYaw = here.yaw; doll = null; toastUp = false; $('toast').className = '';
   fillTraffic();
   if (j.rival) {
-    const o = outfit({ ...save, own: {}, fit: {} }, { kind: 'who', i: SHOP.who.findIndex(w => w.name === j.rival) }), [paint, bikeIs, wrap, light] = { Rico: ['#2a62a8', 1, 0, '#19d8ff'], Roxy: ['#e8408f', 1, 8, '#ff1a9c'], Ace: ['#b3121f', 0, 1], Kane: ['#17181b', 0, 6, '#8c1aff'] }[j.rival];
+    const [paint, bikeIs, wrap, light] = { Rico: ['#2a62a8', 1, 0, '#19d8ff'], Roxy: ['#e8408f', 1, 8, '#ff1a9c'], Ace: ['#b3121f', 0, 1], Kane: ['#17181b', 0, 6, '#8c1aff'] }[j.rival];
     const pace = j.pace && (ahead => job?.wait > 0 ? 0 : motor().top * TUNE.top * j.pace * (1 - clamp(ahead / 1100, -0.1, 0.16)));
-    job.rival = gang.against({ name: j.rival, bike: bikeIs, paint, wrap, glow: light, look: o.look }, him(), pace, j.keen || 0);
+    job.rival = gang.against({ name: j.rival, bike: bikeIs, paint, wrap, glow: light, look: dressed(j.rival) }, him(), pace, j.keen || 0);
     if (job.rival && !j.pace) job.rival.plan.left = 0.4;
     fit(save.bike, mine());
   } else gather();

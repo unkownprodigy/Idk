@@ -12,6 +12,7 @@ import { dress, glint } from './livery.js';
 import { place, gap, RADIUS } from './track.js';
 import { DRAG, HANDS } from './score.js';
 import { Crew } from './crew.js';
+import { dressed } from './garage.js';
 import { groundShadow } from './world.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -239,9 +240,9 @@ const spot = {}, FLUNG = [{ open: 0 }, { open: 0 }];
 
 // The three who ride with him. bike: which of BIKES. paint: its colour, and in look the colour of what is on his head.
 const THREE_OF_THEM = [
-  { name: 'Ace', wrap: 1, bike: 0, paint: '#b3121f', look: { head: 'helmet', paint: '#e8e6e1', top: '#c9cbd0', legs: '#22262e', shoes: '#c62a30', gloves: '#17181b', build: 'strong' } },
-  { name: 'Rico', glow: '#19d8ff', bike: 1, paint: '#2a62a8', look: { head: 'cross', paint: '#24569c', top: '#23262d', legs: '#5f7596', gloves: '#17181b', skin: '#c1855a' } },
-  { name: 'Jay', wrap: 3, rim: '#c0161e', bike: 0, paint: '#e8e6e1', look: { head: 'mask', top: '#2c5a3c', legs: '#8d8674', shoes: '#2a2c30', skin: '#dfac8b', build: 'slim' } },
+  { name: 'Ace', wrap: 1, bike: 0, paint: '#b3121f', look: dressed('Ace') },
+  { name: 'Rico', glow: '#19d8ff', bike: 1, paint: '#2a62a8', look: dressed('Rico') },
+  { name: 'Jay', wrap: 3, rim: '#c0161e', bike: 0, paint: '#e8e6e1', look: dressed('Jay') },
 ];
 const STEP = 1 / 120;
 export const away = (him, m) => him.free ? Math.hypot(m.px - him.px, m.pz - him.pz) : Math.abs(gap(him.d, m.d));

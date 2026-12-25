@@ -106,3 +106,5 @@ export function drawGarage($, save, tab, trying) {
   const item = list(save, trying.kind)[trying.i], short = item.cost === null ? 1 : item.cost - cash, title = TABS.flatMap(t => t[1]).find(([k]) => k === trying.kind)[1];
   $('offer').innerHTML = `<div><b>${item.name}</b><small>${trying.kind === 'bike' ? item.about : trying.kind === 'map' ? `${item.hp} hp, ${mph(item.top)} mph` : title}</small></div><button id="buy" ${short > 0 ? 'disabled' : ''}>${item.cost === null ? 'From the story' : short > 0 ? `${dollars(short)} short` : `Buy ${dollars(item.cost)}`}</button>`;
 }
+// What one of the ready-made riders wears, for the crew and whoever he races.
+export const dressed = name => outfit({ color: 0, colors: [0], own: {}, fit: {} }, { kind: 'who', i: placeOf('who', name) }).look;
