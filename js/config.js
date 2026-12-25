@@ -1,4 +1,5 @@
 // Everything you are likely to tune. 3 units = 1 metre, speeds are units/second.
+export const ONLINE = ''; // where server/worker.js runs, for a copy of the game that isn't served by it (the app, a single file)
 export const UNITS = 3; // game units per metre
 export const PHYSICS = { // SI units: metres, kilograms, newtons, seconds. These are the big bike's; BIKES says what the other has of its own
   gravity: 9.81,

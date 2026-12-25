@@ -86,6 +86,7 @@ manufacturer's data.
 - `js/figure.js`: the rider on screen, near and far; `js/wardrobe.js`: helmets, masks, hats and clothes in other colours
 - `js/crew.js`: how the riders who come along think and ride (the same physics as his); `js/mates.js`: what they look like
 - `js/garage.js`: everything to buy and the garage page; `js/livery.js`: wraps, rims and wheel lights on the bikes
+- `js/online.js` and `server/worker.js`: playing together by code; `npx wrangler deploy` puts the game and its server on Cloudflare
 - `js/friends.js`: riding with real friends, through the room a page on claude.ai can open; without one it does nothing
 - `tools/make-rider.py`: sculpts the rider (skin, hair, clothes) from the character sheet in
   `tools/rider-ref.png` and `tools/rider-body.png` and writes `tools/rider.glb`, a standard rigged model.

@@ -85,9 +85,16 @@ export class Friends {
     let room = null;
     try { room = await window.claude?.use?.('room'); } catch {}
     if (!room) return false;
+    this.use(room);
+    return true;
+  }
+  // Into a room: that one, or one with a code (online.js).
+  use(room) {
     this.room = room;
-    const gone = () => { this.room = null; this.all.clear(); this.changed(); };
-    room.onPeers(({ peers, joined, left }) => {
+    this.silent = true;
+    const gone = why => { if (this.room !== room) return; this.room = null; this.all.clear(); this.changed(0, typeof why === 'string' ? why : ''); };
+    room.onPeers(({ peers, left }) => {
+      if (this.room !== room) return;
       const now = performance.now();
       let news = false;
       for (const { peer } of left) news = this.all.delete(peer) || news;
@@ -104,8 +111,8 @@ export class Friends {
       if (news) this.changed(left.length);
     }, gone);
     this.tell();
-    return true;
   }
+  leave() { const { room } = this; this.room = null; this.all.clear(); room?.leave?.(); this.changed(); }
   tell(card = this.card) { this.card = card; this.room?.presence({ card }).catch(() => {}); }
   // him: { free, d, x, heading, px, pz, yaw, ride, tricks, down, fell }, or nothing while he is in a menu.
   send(him) {

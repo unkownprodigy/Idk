@@ -1,0 +1,20 @@
+# The game and its online play on Cloudflare: npx wrangler deploy
+name = "rearbound"
+main = "server/worker.js"
+compatibility_date = "2025-01-01"
+
+[build] # only what the game needs
+command = "rm -rf .site && mkdir .site && cp -r index.html sw.js manifest.webmanifest licenses.txt js assets vendor icons .site/"
+
+[assets]
+directory = ".site"
+binding = "ASSETS"
+run_worker_first = ["/play"]
+
+[[durable_objects.bindings]]
+name = "GAMES"
+class_name = "Game"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Game"]

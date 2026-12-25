@@ -11,6 +11,7 @@ import { buildBike } from './bike.js';
 import { loadRider, Figure, pose } from './figure.js';
 import { Gang, away } from './mates.js';
 import { Friends, plain } from './friends.js';
+import { canPlay, enter, newCode } from './online.js';
 import { drawGarage, outfit, owned, putOn, list } from './garage.js';
 import { dressUp, lightUp } from './livery.js';
 import { materials } from './parts.js';
@@ -190,7 +191,21 @@ const him = () => ({ free, d, x, speed: mode === 'ride' ? ride.speed : 0, up: mo
 const riding = () => save.crew && save.learned; // alone until the first wheelie is learned
 const gather = far => { been.length = 0; if (riding()) gang.gather(him(), far); else gang.send(); fit(save.bike, save.tune); };
 // Friends who have the game open now, where it can find them.
-const friends = new Friends(() => { if (page) drawPage(); });
+const friends = new Friends((left, why) => { if (why) said = why; if (page) drawPage(); });
+let said = '', busy = false; // what the code page has to say, and whether it is waiting
+// Start a game with a new code, or join the one somebody else has.
+async function together(how) {
+  if (busy) return;
+  const typed = $('code').value.replace(/\D/g, '');
+  if (how === 'join' && typed.length !== 6) { said = 'The code has 6 numbers'; return drawPage(); }
+  busy = true; said = how === 'join' ? 'Joining...' : 'Starting...';
+  drawPage();
+  try {
+    for (let i = 0; ; i++) try { const room = await enter(how === 'join' ? typed : newCode(), how); said = ''; friends.card = card(); friends.use(room); $('code').value = ''; break; } catch (e) { if (e.message !== 'taken' || i > 4) throw e; }
+  } catch (e) { said = e.message; }
+  busy = false;
+  if (page) drawPage();
+}
 const card = () => ({ name: save.name, bike: save.bike, ...outfit(save) });
 const share = () => friends.send(mode === 'menu' || paused ? null : { ...him(), heading, ride, tricks, down: mode === 'crash', fell: why });
 let joined = 0, bumped = 0, why = '';
@@ -443,7 +458,7 @@ function recover(lane = 7) {
 const keys = {}, touch = { throttle: 0, brake: 0, steer: 0, weight: 0, tricks: TRICKS.map(() => 0) };
 const TRICK_KEYS = ['KeyJ', 'KeyK', 'KeyL', 'KeyH'];
 addEventListener('keydown', e => {
-  if (e.target.id === 'nick') { if (e.code === 'Enter') e.target.blur(); return; }
+  if (e.target.id === 'nick' || e.target.id === 'code') { if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.target.blur(); if (e.target.id === 'code') together('join'); } return; }
   if (e.target.closest?.('button') && (e.code === 'Space' || e.code === 'Enter') && page) return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !paused && e.target.type !== 'range') e.preventDefault();
   if (e.repeat) return;
@@ -1201,7 +1216,17 @@ function drawPage() {
 // Who else is here, and where. Their names came from somebody else, so they are only ever set as text.
 function drawFriends() {
   const all = [...friends.all.values()], on = friends.room;
-  $('mates').hidden = !on;
+  const web = canPlay(), code = on?.code;
+  $('mates').hidden = $('party').hidden = !on && !web;
+  $('mates').querySelector('small').textContent = web ? 'Start a game or type a code' : 'Ride with whoever has the game open';
+  $('party').lastElementChild.textContent = code ? `Code ${code.slice(0, 3)} ${code.slice(3)}` : 'Ride together';
+  $('lobby').hidden = !web || !!code;
+  $('room').hidden = !code;
+  $('pin').textContent = code ? `${code.slice(0, 3)} ${code.slice(3)}` : '';
+  $('said').textContent = said;
+  $('host').disabled = $('join').disabled = busy;
+  $('invite').hidden = web;
+  $('present').hidden = web && !code;
   $('shared').hidden = !on;
   $('online').hidden = !all.length;
   $('online').lastElementChild.textContent = all.length;
@@ -1243,6 +1268,9 @@ $('menus').addEventListener('click', e => {
   if (!b) return;
   if (b.dataset.go === 'back') return back();
   if (b.dataset.go) { trail.push(page); return show(b.dataset.go); }
+  if (b.id === 'host') return together('start');
+  if (b.id === 'join') return together('join');
+  if (b.id === 'part') { said = ''; return friends.leave(); }
   if (b.dataset.peer) return meet(friends.all.get(b.dataset.peer));
   if (b.id === 'start') return begin();
   if (b.id === 'roam') return begin(true);
@@ -1432,6 +1460,10 @@ function begin(open = false, to = friends.riding.find(f => !!f.past.at(-1).world
   show(null);
   camX = x;
   if (to) catchUp(to); // a friend is out there already
+  else if (friends.room?.seat) { // or may be just now: not on the same spot
+    const n = friends.room.seat % 8, s = Math.sin(here.yaw), c = Math.cos(here.yaw), side = [0, -7, 7, 0][n % 4], back = n * 7, to = [here.x + s * back + c * side, here.z + c * back - s * side];
+    if (!free) { d = wrap(d - back); camX = x = 7 + (side > 0 ? 7 : side); } else if (land.roomy(...to)) [here.x, here.z] = to;
+  }
   document.activeElement?.blur();
 }
 
