@@ -9,6 +9,7 @@ import { photo, random, canvasTexture, patch, sweep, scatter, thin } from './kit
 import { night, dusk, dash, lit, LAMP, LAMPLIGHT, CAVE, DEEP, Glows } from './night.js';
 import { buildCity, facades, Walls, roof } from './city.js';
 import { buildCoast, WALL } from './coast.js';
+import { rain, gust, POOL, leafy, Field } from './nature.js';
 import { LOOKS, CROSS, PITCH, SOUTH, NORTH } from './town.js';
 
 // The three times of day. bearing: where the sun is, radians right of the first straight, and height: how high, in radians.
@@ -16,11 +17,13 @@ import { LOOKS, CROSS, PITCH, SOUTH, NORTH } from './town.js';
 const colour = (r, g, b) => new THREE.Color().setRGB(r, g, b);
 const TIMES = {
   dusk: { bearing: 0.3, height: 0.118, fog: colour(0.83, 0.43, 0.23), near: 60, far: 2000, sun: '#ff9d5c', power: 7.2, bulb: ['#ffd9a0', 2.4], windows: 1 },
-  day: { bearing: 1.72, height: 0.24, fog: colour(0.5, 0.47, 0.4), near: 90, far: 2300, sun: '#ffc78c', power: 4.6, bulb: ['#ffe2b0', 1], windows: 0 },
+  rain: { bearing: 0.24, height: 0.15, fog: colour(0.72, 0.46, 0.32), near: 40, far: 1700, sun: '#ffab6e', power: 6.4, bulb: ['#ffd9a0', 2.4], windows: 1 },
+  day: { bearing: 0.95, height: 0.836, fog: colour(0.66, 0.73, 0.79), near: 120, far: 3000, sun: '#fff0dc', power: 5.4, bulb: ['#ffe2b0', 1], windows: 0 },
   night: { bearing: 0, height: 0.34, fog: colour(0.03, 0.032, 0.036), near: 60, far: 1900, sun: '#e9f0ff', power: 2.2, bulb: ['#ffffff', 3], windows: 0 },
 };
 let now = TIMES.dusk;
-const SKY_SUN = 0.5999, SKY_PEAK = '8.'; // where the sun is in assets/sky.jpg, and its brightest value
+const SKY_SUN = { day: 0.595, dusk: 0.6047 }, SKY_PEAK = '8.'; // where the sun is in assets/sky.jpg and sunset.jpg, and their brightest value
+const LIFT = 0.052; // the evening's sun was lower than ours: how far up the picture goes, as a share of the way to straight overhead
 const toSun = t => new THREE.Vector3(Math.sin(t.bearing) * Math.cos(t.height), Math.sin(t.height), -Math.cos(t.bearing) * Math.cos(t.height));
 
 // Haze, in the colours the screen shows: one colour all round, but at sunset gold towards the sun and mauve away from it.
@@ -28,7 +31,7 @@ const HAZE = (() => { const v = toSun(TIMES.dusk); return `
   vec3 hazeAt(vec3 way,vec3 base){
     if(base.r<base.b*1.45) return base;
     float s=dot(way,vec3(${v.x.toFixed(4)},${v.y.toFixed(4)},${v.z.toFixed(4)}));
-    vec3 c=mix(vec3(.7,.5,.5),base,smoothstep(-.95,.55,s));
+    vec3 c=mix(vec3(.64,.53,.54),base,smoothstep(-.95,.55,s));
     return mix(c,vec3(1.,.8,.5),pow(max(s,0.),7.)*.75);
   }`; })();
 Object.assign(THREE.ShaderChunk, {
@@ -57,27 +60,23 @@ const SILVER = `
     if(d.y<0.) c=mix(c,.008,smoothstep(0.,-.1,d.y));
     return vec3(.94,.97,1.)*c;
   }`;
-function sky(renderer, scene, map) {
-  map.generateMipmaps = false;
-  map.minFilter = THREE.LinearFilter;
-  map.wrapT = THREE.ClampToEdgeWrapping;
+function sky(renderer, scene, map, evening) {
+  for (const t of [map, evening]) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapT = THREE.ClampToEdgeWrapping; }
+  const picture = { value: map };
   const face = { value: 0 }, box = { value: 0 }, turn = { value: 0 }, haze = { value: new THREE.Color() }, sun = { value: new THREE.Vector3() };
   const material = new THREE.ShaderMaterial({
-    uniforms: { map: { value: map }, turn, haze, sun, night, dusk, face, box },
+    uniforms: { map: picture, turn, haze, sun, night, dusk, face, box },
     vertexShader: 'varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `
       varying vec3 dir; uniform sampler2D map; uniform float turn, night, dusk, face, box; uniform vec3 haze, sun;${SILVER}${HAZE}
       vec3 day(vec3 d){
         float up=asin(clamp(d.y,-1.,1.))/1.5707963;
-        vec2 uv=vec2(fract(atan(d.x,-d.z)/6.2831853+turn),clamp(up,.001,.999));
+        vec2 uv=vec2(fract(atan(d.x,-d.z)/6.2831853+turn),clamp(up-dusk*${LIFT},.001,.999));
         vec3 c=pow(texture2D(map,uv).rgb,vec3(2.4))*${SKY_PEAK};
-        if(dusk>.5){ // the same clouds, lit from below by a sun that is nearly down
-          float cloud=dot(c,vec3(.333)), s=max(dot(d,sun),0.), away=smoothstep(.75,-.8,dot(normalize(d.xz+1e-5),normalize(sun.xz)));
-          vec3 low=mix(vec3(1.3,.55,.17),vec3(.86,.4,.32),away), mid=mix(vec3(.82,.32,.24),vec3(.56,.3,.36),away);
-          c=mix(mix(low,mid,smoothstep(0.,.2,up)),vec3(.16,.19,.38),smoothstep(.1,.68,up));
-          c*=.66+.5*smoothstep(.15,1.5,cloud);
-          c+=mix(vec3(1.05,.42,.2),vec3(.5,.2,.26),away)*smoothstep(.5,1.7,cloud)*.42*(.35+pow(s,3.))*(1.-smoothstep(.3,.8,up)*.5);
-          c+=vec3(1.,.5,.18)*pow(s,9.)*.7+vec3(1.,.72,.36)*pow(s,110.)*2.6+vec3(1.,.86,.62)*smoothstep(.99872,.9992,s)*(1.-box)*24.;
+        if(dusk>.5){ // warmer than the evening it was taken on, most of all low down and towards the sun
+          float s=max(dot(d,sun),0.);
+          c*=mix(mix(vec3(1.2,.84,.62),vec3(1.5,.9,.5),pow(s,3.)),vec3(1.02,.95,1.),smoothstep(0.,.55,up));
+          c+=vec3(1.,.5,.18)*pow(s,14.)*.35+vec3(1.,.72,.36)*pow(s,140.)*1.6+vec3(1.,.86,.62)*smoothstep(.99872,.9992,s)*(1.-box)*24.;
         }
         return c;
       }
@@ -104,7 +103,8 @@ function sky(renderer, scene, map) {
   return {
     hang() {
       const k = night.value ? 2 : dusk.value;
-      turn.value = SKY_SUN - now.bearing / (Math.PI * 2);
+      picture.value = dusk.value ? evening : map;
+      turn.value = SKY_SUN[dusk.value ? 'dusk' : 'day'] - now.bearing / (Math.PI * 2);
       now.fog.getRGB(haze.value, THREE.SRGBColorSpace);
       sun.value.copy(toSun(now));
       if (!air[k]) {
@@ -115,22 +115,23 @@ function sky(renderer, scene, map) {
         pmrem.dispose();
       }
       scene.environment = air[k];
-      scene.environmentIntensity = dusk.value ? 1.35 : 1;
+      scene.environmentIntensity = dusk.value ? 1.2 : 1;
     },
     // Turns the light at night to a compass bearing.
     turn(bearing) { face.value = bearing; scene.environmentRotation.y = night.value ? -bearing : 0; },
   };
 }
 export async function buildWorld(renderer, scene, phone, mirror) {
-  const [skyMap, asphalt, asphaltN, straw, strawN, green, bark, barkN, fronts, panes, slabs, pavers, planks, sandMap, sandN, rockMap] = await Promise.all(
-    [['sky'], ['asphalt', 1], ['asphalt-n'], ['grass', 1], ['grass-n'], ['green', 1], ['bark', 1], ['bark-n'], ['facades', 1], ['panes', 0, 'png'], ['slabs', 1], ['pavers', 1], ['planks', 1], ['sand', 1], ['sand-n'], ['rock', 1]].map(([n, c, kind]) => photo(n, c, phone, kind)));
-  const air = sky(renderer, scene, skyMap);
+  const [skyMap, asphalt, asphaltN, straw, strawN, green, bark, barkN, fronts, panes, slabs, pavers, planks, sandMap, sandN, rockMap, eveningMap] = await Promise.all(
+    [['sky'], ['asphalt', 1], ['asphalt-n'], ['grass', 1], ['grass-n'], ['green', 1], ['bark', 1], ['bark-n'], ['facades', 1], ['panes', 0, 'png'], ['slabs', 1], ['pavers', 1], ['planks', 1], ['sand', 1], ['sand-n'], ['rock', 1], ['sunset']].map(([n, c, kind]) => photo(n, c, phone, kind)));
+  const air = sky(renderer, scene, skyMap, eveningMap);
   scene.fog = new THREE.Fog(0, 90, 2100);
 
   const light = new THREE.DirectionalLight('#ffc78c', 4.6);
   light.castShadow = true;
-  light.shadow.mapSize.setScalar(phone ? 1024 : 2048);
-  Object.assign(light.shadow.camera, { ...(phone ? { left: -46, right: 46, top: 40, bottom: -40 } : { left: -70, right: 70, top: 60, bottom: -60 }), near: 1, far: 420 });
+  light.shadow.mapSize.setScalar(phone ? 2048 : 4096);
+  light.shadow.radius = phone ? 0.085 : 0.06;
+  Object.assign(light.shadow.camera, { ...(phone ? { left: -62, right: 62, top: 54, bottom: -54 } : { left: -100, right: 100, top: 84, bottom: -84 }), near: 1, far: 420 });
   light.shadow.bias = -0.0006;
   light.shadow.normalBias = 0.04;
   scene.add(light, light.target);
@@ -138,16 +139,16 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   // Road: photographed asphalt, with paint, wheel tracks and patches mixed in the shader.
   const wide = ROAD + 10;
   for (const t of [asphalt, asphaltN]) t.repeat.set(wide / 11, 1 / 11);
-  const road = patch(new THREE.MeshStandardMaterial({ map: asphalt, normalMap: asphaltN, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.86 }), { night, mirror: { value: mirror.target.texture }, lay: { value: mirror.lay }, mirrored: { value: mirror.at } }, `${LAMPLIGHT}
+  const road = patch(new THREE.MeshStandardMaterial({ map: asphalt, normalMap: asphaltN, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.86 }), { night, mirror: { value: mirror.target.texture }, lay: { value: mirror.lay }, mirrored: { value: mirror.at }, rain, dusk }, `${LAMPLIGHT}${POOL}uniform float rain, dusk;
     uniform sampler2D mirror; uniform mat4 lay; uniform vec3 mirrored;${CAVE}
     float band(float x,float at,float half_,float soft){return 1.-smoothstep(half_-soft,half_+soft,abs(x-at));}
-    float paintAmount=0., wet=0.;`, {
+    float paintAmount=0., wet=0., stand=0.;`, {
     map_fragment: `{
       vec2 m=vec2(vMapUv.x*11.-${(wide / 2).toFixed(1)},vMapUv.y*11.);
       float soft=max(fwidth(m.x),.02);
       vec3 near=diffuseColor.rgb, broad=texture2D(map,m.yx/61.).rgb;
       float grain=near.r*3.2, patchy=smoothstep(.12,.36,broad.r);
-      vec3 c=near*vec3(1.04,1.,.95)*(.56+.42*patchy);
+      vec3 c=near*mix(vec3(1.04,1.,.95),vec3(.9,1.02,1.),dusk)*(.56+.42*patchy);
       float lane=abs(abs(m.x)-14.)-7.;                      // distance from each lane's middle
       c*=1.-.24*band(abs(lane),2.6,.9,.8);                  // wheel tracks, polished dark
       c*=1.-.16*band(lane,0.,.7,.7);                        // oil down the middle
@@ -168,9 +169,13 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       // At night it has been raining: dark and shiny, more so where the water stands.
       wet=night*(.55+.45*smoothstep(.34,.12,broad.r+texture2D(map,m/37.).r*.35-.06))*(1.-.6*paintAmount);
       c=mix(c,vec3(mix(dot(c,vec3(.3,.59,.11)),.055,.45*(1.-paintAmount)))*mix(.42,1.,paintAmount),night);
+      // Up close the stones show, each its own shade, and the tar that cracks are filled with.
+      float close_=1.-smoothstep(.02,.16,soft); if(close_>0.){ vec3 fine=texture2D(map,vMapUv*3.7).rgb; c*=mix(1.,.55+fine.r*3.4,close_*.55); }
+      float snake=dew(m*vec2(.35,.05)+3.)+dew(m*vec2(1.3,.22))*.18; c*=1.-.3*smoothstep(.012+soft*.2,.0,abs(snake-.62))*(1.-paintAmount);
+      if(rain>0.){ stand=pool(vSpot.xz); wet=max(wet,rain*(.62+.38*stand)*(1.-.35*paintAmount)); c*=mix(1.,mix(.6,.38,stand),rain); }
       diffuseColor.rgb=c;
     }`,
-    roughnessmap_fragment: 'roughnessFactor=mix(mix(roughnessFactor-.16*(1.-smoothstep(.02,.12,diffuseColor.r)),.6,paintAmount),.17,wet);',
+    roughnessmap_fragment: 'roughnessFactor=mix(mix(roughnessFactor-.16*(1.-smoothstep(.02,.12,diffuseColor.r)),.6,paintAmount),.17,wet); roughnessFactor=mix(roughnessFactor,mix(.3,.045,stand),rain*(1.-.4*paintAmount));',
     normal_fragment_maps: 'normal=normalize(mix(normal,nonPerturbedNormal,wet*.92));',
     emissivemap_fragment: 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(.94,.97,1.)*5.5*lamplight(vSpot,1.);',
     lights_fragment_end: `${DEEP('vSpot', 'normal')} reflectedLight.directSpecular*=1.-.72*night;
@@ -246,7 +251,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     const m = frame(d, side * off, -0.4, random(0, 6)), k = random(0.6, 1.5);
     tufts.push(m.multiply(new THREE.Matrix4().makeScale(k, k * random(0.7, 1.3), k)));
   }
-  const straws = new THREE.MeshStandardMaterial({ map: blades, alphaTest: 0.25, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 1 });
+  const straws = new THREE.MeshStandardMaterial({ map: blades, color: '#a9b47c', alphaTest: 0.25, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 1 });
   // And the same from behind: three.js would turn the light round on the back of a blade, and make it black.
   straws.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);'); };
   const blade = [tuft.geometry('g'), lit(straws, 1, 0, 0.3)];
@@ -342,7 +347,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   };
   // Each part of a palm: its shape, its material, and the lighter shape for far off.
   const palm = [[trunk(9, 8), lit(new THREE.MeshStandardMaterial({ vertexColors: true, map: bark, normalMap: barkN, roughness: 0.95 }), 0.8), trunk(3, 5)],
-    [fronds(26, 3.6, 7), lit(new THREE.MeshStandardMaterial({ map: leafMap, alphaTest: 0.25, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.8 }), 0.8), fronds(15, 5, 3)]];
+    [fronds(26, 3.6, 7), leafy(lit(new THREE.MeshStandardMaterial({ map: leafMap, alphaTest: 0.25, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62 }), 0.8)), fronds(15, 5, 3)]];
   for (const [g, m, far] of palm) scene.add(scatter(g, m, palms, true, 14, { far }));
 
   // The city, with the seaside on its other side, and more towers in the haze beyond.
@@ -364,7 +369,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   }
 
   // Inside the loop: the hills, which can be seen from the highway too, and what only the open world needs.
-  let wild = null, extras = null;
+  let wild = null, extras = null, field = null;
   const fields = [];
   function build() {
     wild = new THREE.Group(); extras = new THREE.Group();
@@ -398,6 +403,17 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       wild.add(mesh);
       fields.push({ mesh, fine, rough, z: Z0 + (from + rows / 2) * CELL });
     }
+    { // Grass, wherever there is no trail, road, rock or city.
+      const map = new Uint16Array(NX * NZ * 4), half = THREE.DataUtils.toHalfFloat;
+      for (let j = 0, k = 0; j < NZ; j++) for (let i = 0; i < NX; i++, k++) {
+        const x = X0 + i * CELL, z = Z0 + j * CELL, r = Math.hypot(x, Math.max(0, Math.abs(z) - HALF)) - RADIUS, off = Math.max(z - SOUTH, NORTH - z);
+        map[k * 4] = half(grid[k] - DROP); map[k * 4 + 1] = half(r < -36 && off > 12 ? 1 - Math.min(1, dirt[k] * 1.6) : 0); map[k * 4 + 3] = half(1);
+      }
+      const heights = new THREE.DataTexture(map, NX, NZ, THREE.RGBAFormat, THREE.HalfFloatType);
+      heights.minFilter = heights.magFilter = THREE.LinearFilter; heights.needsUpdate = true;
+      field = new Field({ heights, x0: X0 - CELL / 2, z0: Z0 - CELL / 2, wide: NX * CELL, long: NZ * CELL, straw, phone, night });
+      wild.add(field.mesh);
+    }
     extras.add(buildRamps(country.JUMPS, (r, u, x, y, m) => m.makeRotationY(r.yaw).setPosition(r.x + x * r.cos - u * 3 * r.sin, y - DROP, r.z - x * r.sin - u * 3 * r.cos)));
     const ordered = list => [...list].sort((a, b) => a.z - b.z); // so each batch covers one area, and can be left out when it is out of sight
     const stand = (o, y, k) => new THREE.Matrix4().makeRotationY(o.turn).scale(new THREE.Vector3(k, k, k)).setPosition(o.x, country.height(o.x, o.z) + y, o.z);
@@ -426,18 +442,6 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     });
     const stone = scatter(rock, grain, ordered(country.ROCKS).map((o, i) => stand(o, 0, o.size).scale(new THREE.Vector3(1, 0.78 + (i * 7 % 5) * 0.09, 1))), true, 6);
     wild.add(stone);
-    const more = [];
-    for (let i = 0, tries = 0, n = phone ? 2600 : 7000; i < n && tries < n * 3; tries++) {
-      const x = random(-255, 255), z = random(-1750, 1750);
-      if (z < SOUTH + 6 && z > NORTH - 6 || Math.hypot(x, Math.max(0, Math.abs(z) - HALF)) - RADIUS > -44 || dirt[Math.round((z - Z0) / CELL) * NX + Math.round((x - X0) / CELL)] > 0.25) continue;
-      const k = random(0.6, 1.6);
-      more.push(new THREE.Matrix4().makeRotationY(random(0, 6)).scale(new THREE.Vector3(k, k * random(0.7, 1.2), k)).setPosition(x, country.height(x, z) - 0.05, z));
-      i++;
-    }
-    more.sort((a, b) => a.elements[14] - b.elements[14]);
-    const clumps = scatter(...blade, more, false, 24, { until: 420 });
-    clumps.children.forEach(m => { m.receiveShadow = true; });
-    extras.add(clumps);
     scene.add(wild, extras);
   }
   const prepare = () => { if (!wild) { build(); extras.visible = false; } return extras; };
@@ -452,7 +456,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     // Sunset, day or night: the sky, the light, the haze, and everything that glows.
     time(name) {
       now = TIMES[name] || TIMES.dusk;
-      night.value = now === TIMES.night ? 1 : 0; dusk.value = now === TIMES.dusk ? 1 : 0;
+      night.value = now === TIMES.night ? 1 : 0; dusk.value = now === TIMES.dusk || now === TIMES.rain ? 1 : 0; rain.value = now === TIMES.rain ? 1 : 0;
       air.hang();
       scene.fog.color.copy(now.fog); scene.fog.near = now.near; scene.fog.far = now.far;
       light.color.set(now.sun); light.intensity = now.power;
@@ -462,7 +466,9 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       glows.done();
     },
     // Whatever moves by itself: the sea, the big wheel, and which of the parked cars are drawn.
-    tick(dt, camera) {
+    sun: () => night.value ? null : toSun(now),
+    tick(dt, camera, bike) {
+      gust.value += dt; field?.follow(camera, bike);
       coast.update(dt, camera); town.update(dt, camera);
       if ((since += dt) > 0.2) { since = 0; thin(camera.position); }
     },

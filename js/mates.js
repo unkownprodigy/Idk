@@ -311,5 +311,6 @@ export class Gang {
   // How many are up on the back wheel with him, near enough to count.
   together(him) { return this.crew.together(him) + this.friends.filter(f => f.lifted && f.free === him.free && away(him, f) < 75).length; }
   // What the drivers have to look out for.
+  shown() { return [...this.puppets, ...this.others.values()].map(p => p.group); }
   seen() { return [...this.crew.seen(), ...this.friends.filter(f => f.on && !f.free && f.ride.height * UNITS < 6).map(f => ({ d: f.d + 2.2, x: f.x, v: f.down ? 0 : f.ride.speed, len: 2.8, wide: 0.6, wreck: !!f.down }))]; }
 }

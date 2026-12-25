@@ -313,23 +313,28 @@ export function model(kind, near) {
 let material;
 export const carPaint = () => material ||= paintwork(); // one for every car there is
 const paintwork = () => {
-  material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.05 });
+  material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.25 });
   material.onBeforeCompile = s => {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       attribute vec4 surf; attribute vec3 axle; attribute vec3 paint; attribute vec4 lamps; attribute vec4 motion;
-      varying vec4 vSurf; varying vec4 vLamps; varying vec4 vPaint; varying float vHigh;
+      varying vec4 vSurf; varying vec4 vLamps; varying vec4 vPaint; varying float vHigh; varying vec3 vBody;
       vec3 roll(vec3 p){ float c=cos(motion.x), s=sin(motion.x); return vec3(p.x, p.y*c-p.z*s, p.y*s+p.z*c); }`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif(axle.z>.5) objectNormal=roll(objectNormal);')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       if(axle.z>.5) transformed=roll(transformed-vec3(0.,axle.xy))+vec3(0.,axle.xy);
       else transformed.y+=motion.y*transformed.z+motion.z*transformed.x;
-      vSurf=surf; vLamps=lamps; vPaint=vec4(paint,motion.w); vHigh=transformed.y;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vSurf; varying vec4 vLamps; varying vec4 vPaint; varying float vHigh;')
+      vSurf=surf; vLamps=lamps; vPaint=vec4(paint,motion.w); vHigh=transformed.y; vBody=position;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vSurf; varying vec4 vLamps; varying vec4 vPaint; varying float vHigh; varying vec3 vBody;')
       .replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb*=mix(vec3(1.),vPaint.rgb,vSurf.x);
       float grime=vPaint.a*(1.-smoothstep(.5,3.4,vHigh))*step(vSurf.w,.5)*step(vSurf.y,.95);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.135,.105),grime*.5);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(vSurf.y,.8,grime*.7);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { // flakes in the paint, each lying a little differently, until they are too small to tell apart
+        vec3 q=vBody*26.; float far=max(fwidth(q.x),max(fwidth(q.y),fwidth(q.z))), k=vSurf.x*(1.-smoothstep(.4,1.4,far));
+        if(k>0.){ vec3 h=fract(sin(vec3(dot(floor(q),vec3(12.99,78.23,37.72)),dot(floor(q),vec3(39.35,11.14,83.16)),dot(floor(q),vec3(73.16,52.24,9.15))))*43758.5453)-.5; normal=normalize(normal+h*.16*k); }
+      }`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vSurf.z*(1.-grime*.6);')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat*=vSurf.x*(1.-grime*.7); if(vSurf.y>.95){ material.specularColor=vec3(0.); material.specularF90=0.; }')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>

@@ -26,6 +26,8 @@ import { CROWD } from './town.js';
 import { Rigid, Ragdoll, setOpen } from './bodies.js';
 import { startAudio, updateAudio, thud, chime, whoosh, knock, surge, horn, setMuted, pauseAudio, setMusic, nextTrack, around, cheer, crashed, surface, cash as kaching, click, whistle, prime } from './audio.js';
 import { Lens } from './post.js';
+import { rain } from './nature.js';
+import { Tape } from './tape.js';
 import { record, recording, stop as cut, keep, canRecord } from './clip.js';
 import { SOUTH, NORTH, SIDE as EDGE_OF_TOWN } from './town.js';
 import { TUNNEL } from './ramps.js';
@@ -39,7 +41,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway'; // the game's first name; changing it would lose everyone's progress
-const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], bikes: [0, 1], fit: {}, own: {}, fender: 100, fenders: {}, music: true, slowmo: true, traffic: true, crew: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {}, name: '' };
+const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], bikes: [0, 1], fit: {}, own: {}, fender: 100, fenders: {}, music: true, slowmo: true, looks: 'auto', level: 3, traffic: true, crew: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {}, name: '' };
 // Inside the iPhone and iPad app (ios/) this hands saves, vibration and the screen lock to iOS.
 const native = window.webkit?.messageHandlers?.game;
 try { Object.assign(save, JSON.parse(window.savedGame || localStorage.getItem(KEY)) || {}); } catch {}
@@ -97,7 +99,7 @@ scene.add(underBike, underWheel);
 const gang = new Gang(scene, clothes, wheelOut, PHONE); // his crew
 fit(save.bike, save.tune);
 
-const HOURS = [['dusk', 'Sunset'], ['day', 'Day'], ['night', 'Night']];
+const HOURS = [['dusk', 'Sunset'], ['day', 'Day'], ['night', 'Night'], ['rain', 'After rain']];
 const hour = i => { world.time(HOURS[i][0]); document.body.classList.toggle('night', i === 2); };
 hour(save.time = HOURS[save.time] ? save.time : 0);
 const studio = buildStudio(renderer, scene, world.light);
@@ -105,17 +107,23 @@ studio.show(bike);
 studio.light(rider.group);
 let showroom = false, tab = 0, trying = null; // the garage is open, which of its pages, and what he is trying on: { kind, i }
 const wheel = V(0, 0, 0);
+let drawn = 0; // the time of the last picture
 const paint = () => {
-  flash.value = showroom ? 0 : night.value * (0.4 + 0.6 * Math.max(cine, rush)) + dusk.value * 0.4;
+  flash.value = showroom ? 0 : night.value * (0.4 + 0.6 * Math.max(cine, rush)) + (1 - night.value) * 0.4;
   lightUp(materials(), glow, clock, showroom ? 1 : Math.max(night.value, dusk.value * 0.5));
   rider.group.visible = !showroom || tab === 2;
   if (showroom) return studio.draw(clock, tall, 1 - save.fender / 100, calm, tab === 2 ? sit : null);
   camera.updateMatrixWorld();
   mirror.draw(scene, camera, wheel.setFromMatrixPosition(bike.root.matrixWorld), free ? 99 : mode === 'crash' ? 0 : (ride.height - UP + 0.24) * UNITS);
-  const [glow_, floor_] = night.value ? [0.75, 0.62] : dusk.value ? [0.5, 0.8] : [0.32, 0.9];
-  lens.draw(scene, camera, { rush: calm || mode !== 'ride' ? 0 : clamp((ride.speed - 60) / 90, 0, 0.6) + rush * 0.7 + (1 - bullet) * 0.6, clock, glow: glow_, floor: floor_, warm: night.value ? 0.4 : 1 });
+  const [glow_, floor_] = night.value ? [0.75, 0.62] : dusk.value ? [0.36, 0.86] : [0.26, 0.93];
+  lens.draw(scene, camera, { bike: V(0, 2.4, -1.6).applyMatrix4(mode === 'crash' && !tape.on ? new THREE.Matrix4().setPosition(doll.now.pelvis) : bike.root.matrixWorld), sun: free || Math.abs(onRoad().x) > EDGE || d < TUNNEL.from || d > TUNNEL.to ? world.sun() : null, rain: rain.value, night: night.value, dt: paused ? 0 : clock - drawn, focus: orbit ? orbit.away : tape.on ? seenFrom : 0, rush: calm || mode !== 'ride' ? 0 : clamp((ride.speed - 60) / 90, 0, 0.6) + rush * 0.7 + (1 - bullet) * 0.6, clock, glow: glow_, floor: floor_, warm: night.value ? 0.4 : 1 });
+  drawn = clock;
 };
 
+// How real it looks against how smooth it runs. Auto starts high and gives things up when a device can't keep up.
+const LOOKS = { auto: 'Auto', high: 'Best', low: 'Fast' };
+const picture = () => { lens.level = save.looks === 'low' ? 1 : save.looks === 'high' ? 3 : save.level; };
+picture();
 let ratio = Math.min(devicePixelRatio, PHONE ? 1.6 : 2);
 let tall = false; // panels sit below him on a tall screen, and next to him on a wide one; same rule as in index.html
 const TALL = matchMedia('(max-aspect-ratio:5/6),(max-aspect-ratio:1/1) and (max-width:600px)');
@@ -172,7 +180,7 @@ const feet = () => Math.max(0, Math.round((ride.height - floor() / UNITS - UP + 
 const stand = () => { const r = newRide(); r.height += floor() / UNITS; return r; };
 
 // ---------------------------------------------------------------- traffic
-const traffic = new Traffic(PHONE ? 18 : 22), cars = traffic.cars;
+const traffic = new Traffic(PHONE ? 18 : 22), cars = traffic.cars, tape = new Tape(cars);
 const fleet = new Fleet(scene, traffic, PHONE);
 const people = new People(CROWD, { phone: PHONE }); // who stop to watch him
 scene.add(people.group);
@@ -253,6 +261,7 @@ sparks.frustumCulled = false;
 scene.add(sparks);
 let nextSpark = 0;
 function emit(at, velocity, count, spread) {
+  if (!tape.on) { const a = at.clone(), v = velocity.clone(); tape.note(() => emit(a, v, count, spread)); }
   for (let i = 0; i < count; i++) {
     const k = nextSpark = (nextSpark + 1) % SPARKS;
     sparkPos.set([at.x, at.y + 0.1, at.z], k * 3);
@@ -286,6 +295,7 @@ smoke.frustumCulled = false;
 scene.add(smoke);
 let nextPuff = 0, puffDebt = 0;
 function puff(at, velocity, amount, size = 1) {
+  if (!tape.on) { const a = at.clone(), v = velocity.clone(); tape.note(() => puff(a, v, amount, size)); }
   for (puffDebt += amount; puffDebt >= 1; puffDebt--) {
     const o = puffs[nextPuff = (nextPuff + 1) % PUFFS];
     o.size = size;
@@ -1033,10 +1043,12 @@ function lensRound() {
   eye.y = Math.max(eye.y, (free ? land.height(eye.x, eye.z) : 0) + 0.5, p[13] - far);
   rider.showHead(true);
   camera.near = 0.3; camera.fov = 50;
+  orbit.away = eye.distanceTo(mid);
   camera.position.copy(eye); camera.up.set(0, 1, 0); camera.lookAt(mid);
   camera.updateProjectionMatrix();
 }
 function placeCamera(dt) {
+  if (tape.on) return;
   if (orbit) return lensRound();
   const narrow = clamp(1.25 - camera.aspect, 0, 0.75), inside = view === EYES && mode === 'ride'; // a crash is watched from outside
   rider.showHead(!inside);
@@ -1194,7 +1206,10 @@ function show(name) {
   for (const p of document.querySelectorAll('.page')) p.hidden = p.id !== name;
   const list = document.body.classList;
   list.toggle('stopped', !!name && mode !== 'menu');
-  list.toggle('snapping', name === 'photo');
+  list.toggle('snapping', name === 'photo' || name === 'replay');
+  if (name === 'replay' && !tape.on) { tape.play(free); pauseAudio(false); updateAudio(0, 0, false, false, 0, 0, 0, BIKES[save.bike].whine); }
+  else if (name !== 'replay' && tape.on) { tape.stop(); filming = false; if (paused) pauseAudio(true); follow(); }
+  $('watch').hidden = tape.seconds < 2;
   orbit = name === 'photo' ? orbit || { turn: going() + 0.9, tilt: 0.12, far: 13 } : null;
   if (name !== 'clip') $('footage').pause();
   if (name === 'photo') $('snapped').textContent = '';
@@ -1215,7 +1230,7 @@ const follow = dt => world.follow(mode === 'crash' ? doll.now.pelvis : axle(floo
 // While a panel is open the frozen ride moves over into the space beside it.
 function aside() {
   const w = innerWidth, h = innerHeight;
-  if (paused && page && page !== 'photo') tall ? camera.setViewOffset(w, h, 0, h * 0.24, w, h) : camera.setViewOffset(w, h, w * -0.19, 0, w, h);
+  if (paused && page && page !== 'photo' && page !== 'replay') tall ? camera.setViewOffset(w, h, 0, h * 0.24, w, h) : camera.setViewOffset(w, h, w * -0.19, 0, w, h);
   else camera.clearViewOffset();
   if (showroom) paint();
   else if (paused) { placeCamera(0); paint(); }
@@ -1230,6 +1245,7 @@ function drawPage() {
   if (page === 'garage') drawGarage($, save, tab, trying);
   $('mute').setAttribute('aria-checked', !save.muted);
   $('music').setAttribute('aria-checked', save.music);
+  $('looks').lastElementChild.textContent = LOOKS[save.looks] || LOOKS.auto;
   $('slowmo').setAttribute('aria-checked', save.slowmo);
   $('traffic').setAttribute('aria-checked', save.traffic);
   $('crew').setAttribute('aria-checked', save.crew);
@@ -1325,6 +1341,7 @@ $('menus').addEventListener('click', e => {
   } else if (b.id === 'repair') { save.cash -= FENDER.cost; save.fender = 100; bike.fender.visible = true; chime([392, 523]); }
   else if (b.id === 'mute') mute();
   else if (b.id === 'music') { save.music = !save.music; setMusic(save.music); }
+  else if (b.id === 'looks') { const k = Object.keys(LOOKS); save.looks = k[(k.indexOf(save.looks) + 1) % k.length]; save.level = 3; picture(); aside(); }
   else if (b.id === 'slowmo') save.slowmo = !save.slowmo;
   else if (b.id === 'normal') save.tune = {};
   else if (b.id === 'help') save.help = !save.help;
@@ -1456,7 +1473,7 @@ function mute() {
 setMuted(save.muted);
 setMusic(save.music);
 // Clips and photos.
-let filmed = null, orbit = null; // the file, and where the camera stands for a photo
+var filmed = null, orbit = null; // the file, and where the camera stands for a photo
 function film() {
   record($('view'), 30, file => {
     document.body.classList.remove('filming');
@@ -1470,6 +1487,8 @@ function film() {
   });
   document.body.classList.add('filming');
 }
+$('save').onclick = e => { e.currentTarget.blur(); if (filming) return; tape.stop(); tape.play(free); filming = true; film(); };
+$('save').hidden = !canRecord();
 $('tape').onclick = e => { cut(); e.currentTarget.blur(); };
 $('film').hidden = !canRecord();
 function shoot() {
@@ -1580,27 +1599,47 @@ function tick(dt) {
   draw();
   teach();
 }
+// Watching the last few seconds again.
+const remember = dt => tape.take(dt, [bike.root, rider.group, underBike, underWheel, ...gang.shown()], { d: onRoad().d, air: ride.air > 0.12 || mode === 'crash', middle: V(0, 2.4, -1.6).applyMatrix4(bike.root.matrixWorld) });
+let seenFrom = 0, filming = false; // how far off the camera is focused, if it is, and whether it is being saved
+function again(real) {
+  const o = tape.step(real, camera);
+  if (o.over && filming) { filming = false; return cut(); }
+  clock += o.dt;
+  seenFrom = o.focus;
+  if (o.cut) lens.was.set(1e9, 0, 0);
+  rider.showHead(true);
+  world.tick(o.dt, camera);
+  world.follow(o.middle, Math.atan2(-o.way.x, -o.way.z), free ? o.dt : undefined);
+  fleet.draw(o.dt, o.d, save.traffic && save.learned);
+  people.update(o.dt, clock, { x: o.middle.x, y: o.middle.y, z: o.middle.z, up: true });
+  moveSparks(o.dt); movePuffs(o.dt);
+  wind.material.opacity = 0;
+  paint();
+}
 function loop(now) {
   requestAnimationFrame(loop);
   const real = (now - last) / 1000;
   last = now;
   if (document.hidden || lost) return;
+  if (tape.on) return again(Math.min(real, 0.05));
   if (showroom) { clock += Math.min(real, 0.05); return paint(); }
   if (paused || mode === 'menu') return; // the picture on the main menu doesn't move
   pace += (1 - pace) * Math.min(1, real * 1.6);
-  world.tick(Math.min(real, 0.05), camera);
+  world.tick(Math.min(real, 0.05), camera, axle(floor()));
   // Time stretches at the top of a big jump, while he is up to something.
   const apex = save.slowmo && !calm && mode === 'ride' && ride.air > 0.35 && ride.air + ride.left > 1.5 && Math.abs(ride.rise) < 3.4 && (Math.abs(ride.flip) > 1 || Math.abs(ride.turned) > 1 || tricks.some(k => k.on));
   bullet += ((apex ? 0.42 : 1) - bullet) * Math.min(1, real * (apex ? 9 : 5));
   tick(Math.min(real, 0.05) * (mode === 'crash' ? pace : bullet));
   paint();
+  remember(Math.min(real, 0.05) * (mode === 'crash' ? pace : bullet));
   // Drop the bike's reflection, then resolution, then shadows, if the device can't keep up. A steady 30 fps
   // (low power mode) is left alone.
   // One very long frame is a hiccup, but several in a row are not.
   slow = real > 1 / 27 ? slow + (real < 0.5 ? 1 : 8) : Math.max(0, slow - 0.5);
   if (slow > 45) {
     slow = 0;
-    if (lens.on && !recording()) lens.on = false;
+    if (save.looks !== 'high' && lens.on && !recording()) { lens.level--; if (lens.level) save.level = lens.level; }
     else if (mirror.used) mirror.on = false;
     else if (ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.8); resize(); } else world.cheaper();
   }
@@ -1651,7 +1690,7 @@ setTimeout(function next() {
 }, 1500);
 
 // Used by tests/browser.js
-window.game = { rider, gang, friends, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt) { world.tick(dt, camera); tick(dt); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
+window.game = { tape, lens, scene, remember, again, rider, gang, friends, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt) { world.tick(dt, camera); tick(dt); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === top && 'serviceWorker' in navigator && location.protocol === 'https:') {
