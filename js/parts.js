@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Mesher, at, box, tube } from './mesher.js';
 import { lit } from './night.js';
 import { wrapped, tinted, halo } from './livery.js';
+import { worn } from './nature.js';
 
 export const BLACK = '#17181a', METAL = '#a9adb2', GOLD = '#94701a';
 
@@ -109,11 +110,11 @@ export function wheel({ radius, width, wall = 0.155, rim = radius - 0.315, rimCo
 // What the bikes are made from. One set for all of them, so a colour is picked once.
 let set;
 export const materials = () => set ||= {
-  paint: lit(wrapped(new THREE.MeshPhysicalMaterial({ color: '#eceae6', roughness: 0.38, clearcoat: 0.4, side: THREE.DoubleSide })), 0, 0.3),
-  rim: lit(tinted(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.7 })), 0, 0.3),
+  paint: worn(lit(wrapped(new THREE.MeshPhysicalMaterial({ color: '#eceae6', roughness: 0.38, clearcoat: 0.4, side: THREE.DoubleSide })), 0, 0.3)),
+  rim: worn(lit(tinted(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.7 })), 0, 0.3)),
   led: new THREE.MeshBasicMaterial({ color: '#fff', visible: false, toneMapped: false }),
-  plastic: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), 0, 0.3),
-  metal: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.7 }), 0, 0.3),
-  rubber: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), 0, 0.22),
+  plastic: worn(lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), 0, 0.3)),
+  metal: worn(lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.7 }), 0, 0.3)),
+  rubber: worn(lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), 0, 0.22)),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
 };

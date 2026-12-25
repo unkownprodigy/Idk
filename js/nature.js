@@ -144,3 +144,22 @@ export class Shower {
     return this.power;
   }
 }
+
+// Use shows. Road dirt and mud settle on the bike, most of all low down and at the back; rain soaks his clothes, and stands in beads on paint and metal.
+export const grime = { value: 0 }, soak = { value: 0 };
+export const worn = (m, cloth = false) => after(m, cloth ? 'soaked' : 'worn', s => {
+  Object.assign(s.uniforms, { grime, soak });
+  s.vertexShader = 'varying vec3 vPart;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart=position;');
+  s.fragmentShader = `varying vec3 vPart; uniform float grime, soak; float dirty;
+    float speck(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); vec4 a=vec4(0.,1.,57.,58.)+dot(i,vec3(1.,57.,113.)), u=fract(sin(a)*43758.5453), v=fract(sin(a+113.)*43758.5453); vec4 w=mix(u,v,f.z); return mix(mix(w.x,w.y,f.x),mix(w.z,w.w,f.x),f.y); }
+    ` + s.fragmentShader
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      ${cloth ? 'diffuseColor.rgb*=1.-.42*soak;' : `{ float low=smoothstep(3.6,-1.2,vPart.y)*(.55+.45*smoothstep(-5.,1.5,vPart.z)), cloud=speck(vPart*1.7)*.6+speck(vPart*5.3)*.4, fleck=smoothstep(.74,.8,speck(vPart*17.)*.55+speck(vPart*41.)*.45+low*.1);
+        dirty=clamp(grime*(low*smoothstep(.25,.85,cloud+low*.25)*.75+fleck*low),0.,.85);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.15,.115,.08)*(.6+.6*cloud),dirty); }`}`)
+    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      ${cloth ? 'roughnessFactor=mix(roughnessFactor,roughnessFactor*.52,soak);' : 'roughnessFactor=mix(roughnessFactor,.95,dirty); roughnessFactor=mix(roughnessFactor,min(roughnessFactor,.2),soak*.75);'}`)
+    .replace('#include <normal_fragment_maps>', cloth ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
+      if(soak>0.){ vec3 q=vPart*15., c=floor(q), h=fract(sin(vec3(dot(c,vec3(127.1,311.7,74.7)),dot(c,vec3(269.5,183.3,246.1)),dot(c,vec3(113.5,271.9,124.6))))*43758.5453), o=fract(q)-.5-(h-.5)*.4; float d=length(o)/(.16+.2*h.x);
+        float sharp=1.-smoothstep(.3,.9,length(fwidth(q))); normal=normalize(normal+soak*sharp*step(.35,h.y)*smoothstep(1.,.7,d)*(mat3(viewMatrix)*o)*2.4); }`);
+});

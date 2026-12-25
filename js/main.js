@@ -26,7 +26,7 @@ import { CROWD } from './town.js';
 import { Rigid, Ragdoll, setOpen } from './bodies.js';
 import { startAudio, updateAudio, thud, chime, whoosh, knock, surge, horn, setMuted, pauseAudio, setMusic, nextTrack, around, pour, siren, thunder, cheer, crashed, surface, cash as kaching, click, whistle, prime } from './audio.js';
 import { Lens } from './post.js';
-import { rain, storm, flash as bolt, Shower } from './nature.js';
+import { rain, storm, flash as bolt, grime, soak, Shower } from './nature.js';
 import { Tape } from './tape.js';
 import { record, recording, stop as cut, keep, canRecord } from './clip.js';
 import { SOUTH, NORTH, SIDE as EDGE_OF_TOWN } from './town.js';
@@ -111,6 +111,7 @@ let drawn = 0; // the time of the last picture
 const paint = () => {
   flash.value = showroom ? 0 : night.value * (0.4 + 0.6 * Math.max(cine, rush)) + (1 - night.value) * 0.4;
   lightUp(materials(), glow, clock, showroom ? 1 : Math.max(night.value, dusk.value * 0.5));
+  grime.value = showroom ? 0 : dirt; soak.value = showroom ? 0 : storm.value || rain.value * 0.35; // washed for the garage
   rider.group.visible = !showroom || tab === 2;
   if (showroom) return studio.draw(clock, tall, 1 - save.fender / 100, calm, tab === 2 ? sit : null);
   camera.updateMatrixWorld();
@@ -843,10 +844,10 @@ function drive(dt) {
     seen.push(...gang.seen());
     traffic.police = save.police;
     traffic.step(dt, { ...at, up: mode === 'ride' && up(ride, score) }, seen);
-    { const c = traffic.cop, far = Math.hypot(gap(at.d, c.d), at.x - c.x); siren(c.siren ? clamp(1.15 - far / 190, 0.05, 1) : 0, 1 + clamp((c.v - at.v) * Math.sign(gap(c.d, at.d)) / 1020, -0.1, 0.1)); }
     for (const e of traffic.events) if (e.what !== 'horn') police(e); else horn(e.car.dir < 0, clamp(1.5 - Math.abs(gap(at.d, e.car.d)) / 130, 0, 1) * clamp(1.6 - Math.abs(at.x) / 160, 0, 1) * (e.hard ? 1.3 : 0.9), e.car.heavy, e.hard ? 0.8 : 0.3);
     traffic.events.length = 0;
   }
+  { const c = traffic.cop, far = Math.hypot(gap(at.d, c.d), at.x - c.x); siren(show && c.siren ? clamp(1.15 - far / 190, 0.05, 1) : 0, 1 + clamp((c.v - at.v) * Math.sign(gap(c.d, at.d)) / 1020, -0.1, 0.1)); }
   fleet.draw(dt, at.d, show);
   if (!show || mode !== 'ride' || Math.abs(at.x) > EDGE + 6) return;
   for (const car of cars) {
@@ -1592,7 +1593,12 @@ function surroundings() {
 let cheered = false;
 let last = performance.now(), spare = 0, slow = 0;
 
+let dirt = 0.22; // 0 to 1, on the bike
 function weather(dt) {
+  { // it gathers as he rides, quickest off the road, and rain washes most of it off again
+    const off = free && !ride.air && mode === 'ride' && Math.abs(onRoad().x) > EDGE && land.height(here.x, here.z) < -0.05, goal = off ? 1 : storm.value ? 0.3 : 0.75;
+    dirt += (goal - dirt) * Math.min(1, dt * ride.speed * (off ? 0.0011 : storm.value ? 0.0009 : 0.00012));
+  }
   const at = onRoad(), dry = Math.abs(at.x) < EDGE && at.d > TUNNEL.from && at.d < TUNNEL.to, strike = shower.update(dt, camera, dry, !free || Math.abs(at.x) < EDGE + 4, renderer.domElement.height);
   if (strike) thunder(strike, 0.4 + (1 - strike) * 3);
   pour(storm.value && mode !== 'menu' ? dry ? 0.12 : 0.75 + clamp(ride.speed / 300, 0, 0.25) : 0);
@@ -1641,7 +1647,7 @@ function again(real) {
   fleet.draw(o.dt, o.d, save.traffic && save.learned);
   people.update(o.dt, clock, { x: o.middle.x, y: o.middle.y, z: o.middle.z, up: true });
   moveSparks(o.dt); movePuffs(o.dt);
-  weather(o.dt);
+  weather(o.dt); siren(0);
   wind.material.opacity = 0;
   paint();
 }

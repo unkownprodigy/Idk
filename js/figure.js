@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { BONES, PIECES, DATA } from '../assets/rider.js';
 import { photo } from './kit.js';
 import { lit } from './night.js';
+import { worn } from './nature.js';
 import { dyed, finish, gear, mask, thin, HOLES } from './wardrobe.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -81,7 +82,7 @@ async function wardrobe(phone) {
   const [skin, knit, twill, print, jeans, shoes, hoodie] = await Promise.all([photo('skin', true, phone), photo('knit-n', false, phone), photo('twill-n', false, phone), photo('print', true, phone, 'png'), photo('jeans', true, phone), photo('shoes', true, phone), photo('hoodie', true, phone)]);
   for (const t of [skin, knit, twill, print, jeans, shoes, hoodie]) t.flipY = false;
   knit.repeat.set(14, 8); twill.repeat.set(14, 10);
-  const made = {}, make = (name, roughness, more) => { made[name] = lit(new THREE.MeshStandardMaterial({ name, roughness, metalness: 0, vertexColors: true, ...more }), 0, 0.3); };
+  const made = {}, make = (name, roughness, more) => { made[name] = worn(lit(new THREE.MeshStandardMaterial({ name, roughness, metalness: 0, vertexColors: true, ...more }), 0, 0.3), true); };
   make('skin', 0.64, { map: skin }); make('hands', 0.55); make('hair', 0.92); make('cotton', 0.9); make('rubber', 0.6); make('cord', 0.85); make('metal', 0.25, { metalness: 0.9 });
   make('fleece', 0.95, { map: hoodie, normalMap: knit, normalScale: new THREE.Vector2(0.5, -0.5) });
   make('denim', 0.9, { map: jeans, normalMap: twill, normalScale: new THREE.Vector2(0.4, -0.4) });
