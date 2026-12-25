@@ -4,7 +4,7 @@ A 3D browser game: balance an electric dirt bike on its back wheel. There are tw
 big and strong, and a Surron, half the weight and quicker to lift. **Play** is a coastal highway with traffic,
 boost ramps and a fender you can snap. **Open World** is the country inside that highway: hills, a dirt trail with
 more ramps, and nowhere you have to be. Every second on one wheel pays. The menus
-are black and silver, the ride is in full colour on a sunny afternoon, and Settings has a switch for night.
+are black and silver, the ride is in full colour, and Settings picks the hour: sunset, after rain, a thunderstorm, day or night.
 
 ## Run it
 
@@ -37,9 +37,13 @@ The next one in the same line is always further off than the fastest bike can fl
 ## Open World
 
 The land lies inside the highway's loop, and the highway and its traffic stay part of it. Here the lean steers the
-bike for real, so it goes wherever you point it. A light stands somewhere ahead; reaching it pays $50, and each one
-after that $10 more, up to $150. The arrow under the speed shows the way. Trees, rocks, ramp sides and the outer
-barrier are solid.
+bike for real, so it goes wherever you point it. At the far end is the city. Its cars (`js/streets.js`) stop at red
+lights, give way on a left turn and brake for him. Trees, rocks, ramp sides, cars, buildings and the outer barrier are solid.
+
+## Police
+
+Every so often a patrol car turns up on the highway (`js/police.js`). Wheelie near it and it gives chase: get away and it pays, stop
+and he is caught. The Police switch in Settings turns it off.
 
 ## On phones
 
