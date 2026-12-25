@@ -20,6 +20,7 @@ import { buildWorld, groundShadow } from './world.js';
 import { buildStudio } from './studio.js';
 import { night, dusk, high, flash, dash, Mirror } from './night.js';
 import { Traffic } from './traffic.js';
+import { Streets } from './streets.js';
 import { Fleet } from './vehicles.js';
 import { People } from './people.js';
 import { CROWD } from './town.js';
@@ -181,11 +182,11 @@ const feet = () => Math.max(0, Math.round((ride.height - floor() / UNITS - UP + 
 const stand = () => { const r = newRide(); r.height += floor() / UNITS; return r; };
 
 // ---------------------------------------------------------------- traffic
-const traffic = new Traffic(PHONE ? 18 : 22), cars = traffic.cars, tape = new Tape(cars);
-const fleet = new Fleet(scene, traffic, PHONE);
+const traffic = new Traffic(PHONE ? 18 : 22), cars = traffic.cars, streets = new Streets(PHONE ? 16 : 22), tape = new Tape([...cars, ...streets.cars]);
+const fleet = new Fleet(scene, traffic, PHONE, streets);
 const people = new People(CROWD, { phone: PHONE }); // who stop to watch him
 scene.add(people.group);
-const fillTraffic = () => traffic.fill({ ...onRoad(), v: 0 });
+const fillTraffic = () => { traffic.fill({ ...onRoad(), v: 0 }); streets.fill(free ? here : undefined); };
 // The same for the other drivers, wherever he is: his place on the highway, and his speed along it.
 let nearSide = 1;
 function onRoad() {
@@ -467,6 +468,7 @@ function recover(lane = 7) {
   // In the open world he may set off in any direction, so there it is every lane.
   const [wide, long] = free ? [Math.abs(at.x) < 100 ? 99 : 0, 110] : [3, 45];
   for (const c of cars) if (c.on && Math.abs(c.x - at.x) < c.wide + wide && Math.abs(gap(at.d, c.d)) < c.len + long) traffic.send(c, { ...at, v: 60 });
+  if (free) for (const c of streets.cars) if (c.on && Math.hypot(c.fx - here.x, c.fz - here.z) < 60) streets.send(c, here);
   mode = 'ride';
   gather(50); // they waited for him
 }
@@ -833,6 +835,53 @@ const reach = () => (PHYSICS.cgAhead - ride.ahead * Math.cos(ride.pitch) + ride.
 const rearSpot = (y = 0) => { const at = d + reach() * Math.cos(heading), p = place(at), side = x + reach() * Math.sin(heading); return V(p.x + side * Math.cos(p.yaw), y + ground(at, side, under).h * UNITS, p.z - side * Math.sin(p.yaw)); };
 const axle = (y = 0) => { const p = place(d); return V(p.x + x * Math.cos(p.yaw), y, p.z - x * Math.sin(p.yaw)); };
 
+// The cars in the city: they drive while he is anywhere near, and see him, his friends, and whatever a crash has left in the road.
+const touch2 = {}, NEARBY = 700;
+function cityCars(dt) {
+  const p = axle();
+  if (p.z > SOUTH + NEARBY || p.z < NORTH - NEARBY) return;
+  const things = [], v = velocity();
+  if (free && mode === 'ride') { if (!ride.air || ride.height * UNITS < 5) things.push({ x: here.x - Math.sin(here.yaw) * span() / 2, z: here.z - Math.cos(here.yaw) * span() / 2, vx: v.x, vz: v.z }); }
+  else if (mode === 'crash') for (const q of [bikeHolder.position, doll.now.pelvis]) things.push({ x: q.x, z: q.z, vx: 0, vz: 0 });
+  for (const m of [...gang.crew.mates, ...gang.friends]) if (free && m.on && m.free && Number.isFinite(m.px)) { const go = m.down || !m.ride ? 0 : m.ride.speed; things.push({ x: m.px, z: m.pz, vx: -Math.sin(m.yaw) * go, vz: -Math.cos(m.yaw) * go }); }
+  streets.step(dt, things);
+  for (const { car } of streets.events) { const far = Math.hypot(car.fx - p.x, car.fz - p.z); if (far < 200) horn(false, clamp(1.2 - far / 170, 0, 1), false, 0.5); }
+  streets.events.length = 0;
+}
+// Riding into one, or it into him. Slowly, and he is only pushed aside.
+function cityHit() {
+  const s = Math.sin(here.yaw), c = Math.cos(here.yaw), v = velocity();
+  for (const car of streets.cars) {
+    if (!car.on || Math.hypot(car.fx - here.x, car.fz - here.z) > 26) continue;
+    for (const far of [span() * Math.cos(ride.pitch) + 1, span() / 2, 0]) {
+      const p = streets.part(car, here.x - s * far, here.z - c * far, touch2);
+      if (Math.abs(p.along) > car.len + 0.4 || Math.abs(p.across) > car.wide + 0.5) continue;
+      if (ride.air && (ride.height - UP + 0.24) * UNITS > car.tall + 0.2) continue;
+      const into = (p.vx - v.x) * p.x + (p.vz - v.z) * p.z;
+      if (into > 20) { car.hit = 4; crash('Hit a car'); return true; }
+      here.x += p.x * 0.4; here.z += p.z * 0.4;
+      if (into > 3) { ride.speed *= 0.86; scuff(); }
+      return true;
+    }
+  }
+  return false;
+}
+function cityPass() {
+  const s = Math.sin(here.yaw), c = Math.cos(here.yaw), v = velocity(), x = here.x - s * span() / 2, z = here.z - c * span() / 2;
+  for (const car of streets.cars) {
+    const far = car.on ? Math.hypot(car.fx - x, car.fz - z) : 1e9;
+    if (far > 60) { car.passed = false; continue; }
+    if (car.passed || far > 26) continue;
+    const p = streets.part(car, x, z, touch2), rush = Math.hypot(v.x - p.vx, v.z - p.vz), space = Math.abs(p.across) - car.wide;
+    if (Math.abs(p.along) > car.len + 1) continue;
+    if (space < 0.55 && ride.air) { car.passed = true; move('Over a car', COMBO.jumpCar); continue; }
+    if (space > 14) continue;
+    car.passed = true;
+    if (rush > 8) whoosh(clamp(rush / 110, 0.15, 0.8) * clamp(1.25 - space / 22, 0.12, 1), 700);
+    if (space > 5 || ride.air || rush < 10 || ride.speed < 30 || !score.active && ride.speed < 50) continue;
+    move(space < 2.4 ? 'Inches away' : 'Close pass', space < 2.4 ? COMBO.inches : COMBO.close);
+  }
+}
 function drive(dt) {
   const at = onRoad();
   const show = save.traffic && save.learned; // an empty road until the first wheelie is learned
@@ -844,11 +893,14 @@ function drive(dt) {
     seen.push(...gang.seen());
     traffic.police = save.police;
     traffic.step(dt, { ...at, up: mode === 'ride' && up(ride, score) }, seen);
+    cityCars(dt);
     for (const e of traffic.events) if (e.what !== 'horn') police(e); else horn(e.car.dir < 0, clamp(1.5 - Math.abs(gap(at.d, e.car.d)) / 130, 0, 1) * clamp(1.6 - Math.abs(at.x) / 160, 0, 1) * (e.hard ? 1.3 : 0.9), e.car.heavy, e.hard ? 0.8 : 0.3);
     traffic.events.length = 0;
   }
   { const c = traffic.cop, far = Math.hypot(gap(at.d, c.d), at.x - c.x); siren(show && c.siren ? clamp(1.15 - far / 190, 0.05, 1) : 0, 1 + clamp((c.v - at.v) * Math.sign(gap(c.d, at.d)) / 1020, -0.1, 0.1)); }
+  fleet.eye.copy(camera.position); world.signals(streets.time);
   fleet.draw(dt, at.d, show);
+  if (show && free && mode === 'ride' && !cityHit()) cityPass();
   if (!show || mode !== 'ride' || Math.abs(at.x) > EDGE + 6) return;
   for (const car of cars) {
     if (!car.on) continue;
@@ -1644,6 +1696,7 @@ function again(real) {
   rider.showHead(true);
   world.tick(o.dt, camera);
   world.follow(o.middle, Math.atan2(-o.way.x, -o.way.z), free ? o.dt : undefined);
+  fleet.eye.copy(camera.position);
   fleet.draw(o.dt, o.d, save.traffic && save.learned);
   people.update(o.dt, clock, { x: o.middle.x, y: o.middle.y, z: o.middle.z, up: true });
   moveSparks(o.dt); movePuffs(o.dt);
@@ -1724,7 +1777,7 @@ setTimeout(function next() {
 }, 1500);
 
 // Used by tests/browser.js
-window.game = { fleet, tape, lens, scene, remember, again, rider, gang, friends, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt) { world.tick(dt, camera); tick(dt); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
+window.game = { fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt) { world.tick(dt, camera); tick(dt); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === top && 'serviceWorker' in navigator && location.protocol === 'https:') {

@@ -476,6 +476,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     },
     // Whatever moves by itself: the sea, the big wheel, and which of the parked cars are drawn.
     sun: () => night.value || storm.value ? null : toSun(now),
+    signals: town.signals,
     tick(dt, camera, bike) {
       if (storm.value) light.intensity = now.power + flash.value * 9;
       gust.value += dt; field?.follow(camera, bike);

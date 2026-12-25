@@ -6,6 +6,7 @@ import { night, dusk, lit, LAMPLIGHT } from './night.js';
 import { model, carPaint, COLOURS } from './vehicles.js';
 import { paintSigns, CELLS } from './signs.js';
 import * as town from './town.js';
+import { light } from './streets.js';
 
 const { LOOKS, SHOP, KERB, HALF_STREET, WALK, PITCH, CROSS, SIDE, SOUTH, NORTH } = town;
 
@@ -314,20 +315,27 @@ export function buildCity({ scene, phone, asphalt, asphaltN, slabs, pavers, soil
   const byZ = list => list.sort((a, b) => a.elements[14] - b.elements[14]);
   const lampsAt = byZ(town.POSTS.filter(p => p.kind === 'lamp').map(p => at(p.x, 0, p.z, 0, Math.abs(p.x) > 93 === p.x > 0 ? 0 : Math.PI)));
   group.add(scatter(lamp.geometry('trim'), trims, lampsAt, true, 5), scatter(head.geometry('glow'), glow, lampsAt, false, 5));
-  // Signals: an arm over the road with three lamps in a box, green for whoever is riding.
-  const signal = new Mesher(), green = new Mesher(), arm = 13;
+  // Signals: an arm over the road with three lamps in a box. Those along the highway stay green; in the streets they take turns.
+  const signal = new Mesher(), colours = ['#ff4a3a', '#ffb52e', '#63ffae'].map(() => new Mesher()), arm = 13;
   signal.add('trim', tube([0, 0, 0], [0, 19, 0], 0.4, 0.28, 8), '#2f3136').add('trim', tube([0, 18, 0], [-arm, 19.2, 0], 0.22, 0.16, 6), '#2f3136');
   for (const x of [-arm + 0.6, -arm * 0.5]) {
     signal.add('trim', box(1.7, 4.6, 1), '#17181a', at(x, 17.6, 0));
-    for (const s of [1, -1]) [[1.4, '#3a0d0a'], [0, '#3a2a08'], [-1.4, '#4dff9a']].forEach(([y, c], i) => (i === 2 ? green : signal).add(i === 2 ? 'glow' : 'trim', new THREE.CircleGeometry(0.55, 12), i === 2 ? '#63ffae' : c, at(x, 17.6 + y, s * 0.52, 0, s > 0 ? 0 : Math.PI)));
+    for (const s of [1, -1]) [[1.4, '#3a0d0a', '#ff4a3a'], [0, '#3a2a08', '#ffb52e'], [-1.4, '#0b2f1c', '#63ffae']].forEach(([y, off, on], i) => {
+      signal.add('trim', new THREE.CircleGeometry(0.55, 12), off, at(x, 17.6 + y, s * 0.52, 0, s > 0 ? 0 : Math.PI));
+      colours[i].add('glow', new THREE.CircleGeometry(0.56, 12), on, at(x, 17.6 + y, s * 0.54, 0, s > 0 ? 0 : Math.PI));
+    });
   }
-  const signalsAt = [];
+  const signalsAt = [], alongAt = [], acrossAt = [];
   for (const z of CROSS) {
-    for (const x of town.AVENUES) signalsAt.push(at(x + 19.4, 0, z - 20), at(x - 19.4, 0, z + 20, 0, Math.PI));
+    for (const x of town.AVENUES) { alongAt.push(at(x + 19.4, 0, z - 20), at(x - 19.4, 0, z + 20, 0, Math.PI)); acrossAt.push(at(x + 20, 0, z + 19.4, 0, -Math.PI / 2), at(x - 20, 0, z - 19.4, 0, Math.PI / 2)); }
     signalsAt.push(at(-336, 0, z + 22, 0, Math.PI).multiply(new THREE.Matrix4().makeScale(1.5, 1.12, 1.2)), at(-264.5, 0, z - 22).multiply(new THREE.Matrix4().makeScale(1.5, 1.12, 1.2)), at(264.5, 0, z + 22, 0, Math.PI).multiply(new THREE.Matrix4().makeScale(1.5, 1.12, 1.2)));
   }
-  byZ(signalsAt);
-  group.add(scatter(signal.geometry('trim'), trims, signalsAt, true, 5), scatter(green.geometry('glow'), bright, signalsAt, false, 5));
+  for (const l of [signalsAt, alongAt, acrossAt]) byZ(l);
+  group.add(scatter(signal.geometry('trim'), trims, byZ([...signalsAt, ...alongAt, ...acrossAt]), true, 5), scatter(colours[2].geometry('glow'), bright, signalsAt, false, 5));
+  // [red, amber, green] for the avenues, and for the streets across. One of each three shows.
+  const lampsLit = [alongAt, acrossAt].map(l => colours.map(m => { const g = scatter(m.geometry('glow'), bright, l, false, 3); group.add(g); return g; }));
+  const signals = time => lampsLit.forEach((three, across) => { const on = light(time, !!across); three.forEach((g, i) => { g.visible = i === on; }); });
+  signals(0);
   // Bins, hydrants, boxes for papers, planters and benches: all one shape list, stood out along the kerbs.
   const odds = {}, stand = (row, f, x, z, turn = 0) => { odds[row] ||= new Mesher(); f(odds[row], x, z, turn); };
   const KIT = [hydrant, bin, bench, planter, papers, bin, planter];
@@ -376,7 +384,7 @@ export function buildCity({ scene, phone, asphalt, asphaltN, slabs, pavers, soil
     under.visible = under.count > 0; under.instanceMatrix.needsUpdate = true;
   }
   scene.add(group);
-  return { group, front, tree, trims, shopfronts, bright, paving, square, slab, chunks, update: parked, lights(day, sunset, dark) { lamps.value = dark ? 0.42 : sunset ? 0.3 : 0.03; shopfronts.emissiveIntensity = dark ? 0.9 : sunset ? 0.8 : 0.12; } };
+  return { group, front, signals, tree, trims, shopfronts, bright, paving, square, slab, chunks, update: parked, lights(day, sunset, dark) { lamps.value = dark ? 0.42 : sunset ? 0.3 : 0.03; shopfronts.emissiveIntensity = dark ? 0.9 : sunset ? 0.8 : 0.12; } };
 }
 const M = new THREE.Matrix4();
 const tar = map => { const m = new THREE.MeshStandardMaterial({ map, color: '#9a9691', roughness: 0.9 }); return lit(m, 0.8); };

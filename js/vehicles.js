@@ -440,12 +440,13 @@ const FLEET = { cop: ['#0b0c0e'], van: ['#e9e8e4', '#e9e8e4', '#dcdcd8', '#23262
 const NEAR = 150; // units; the simpler models take over past this
 
 export class Fleet {
-  constructor(scene, traffic, phone) {
-    this.traffic = traffic;
+  constructor(scene, traffic, phone, streets) { // streets: the cars about in the city
+    const cars = this.cars = [...traffic.cars, ...streets.cars];
+    this.eye = new THREE.Vector3(); // where it is all seen from
     this.near = phone ? 105 : NEAR;
     carPaint();
     this.sets = {};
-    const n = traffic.cars.length;
+    const n = cars.length;
     for (const kind of [...Object.keys(KINDS), 'trailer']) this.sets[kind] = [true, false].map(near => {
       const m = new THREE.InstancedMesh(model(kind, near), material, n);
       for (const [name, size] of [['paint', 3], ['lamps', 4], ['motion', 4]]) m.geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(n * size), size).setUsage(THREE.DynamicDrawUsage));
@@ -462,7 +463,7 @@ export class Fleet {
     this.beam.frustumCulled = false; this.beam.renderOrder = 1; this.beam.position.y = 0.05;
     this.glows = new Glows(scene, n * 4);
     scene.add(this.shade, this.beam);
-    this.looks = traffic.cars.map((c, i) => { const list = FLEET[c.kind] || COLOURS; return { paint: new THREE.Color(list[(i * 7 + 3) % list.length]), dip: 0, dipV: 0, roll: 0, brake: 0, left: 0, right: 0, old: 0 }; });
+    this.looks = cars.map((c, i) => { const list = FLEET[c.kind] || COLOURS; return { paint: new THREE.Color(list[(i * 7 + 3) % list.length]), dip: 0, dipV: 0, roll: 0, brake: 0, left: 0, right: 0, old: 0 }; });
     this.clock = 0;
   }
   draw(dt, d, show, heading) {
@@ -471,8 +472,8 @@ export class Fleet {
     for (const m of all) m.count = 0;
     this.shade.count = this.beam.count = 0;
     this.glows.clear();
-    if (show) this.traffic.cars.forEach((c, i) => {
-      if (!c.on) return;
+    if (show) this.cars.forEach((c, i) => {
+      if (!c.on || c.street && Math.hypot(c.fx - this.eye.x, c.fz - this.eye.z) > 1100) return;
       const look = this.looks[i], ease = (k, to, speed) => { look[k] += (to - look[k]) * Math.min(1, dt * speed); };
       // The body squats and dives on its springs, and the lamps warm up and cool down.
       look.dipV += ((clamp(-c.a, -8, 16) * (c.heavy ? 0.0007 : 0.0016) - look.dip) * 90 - look.dipV * 9) * Math.min(dt, 0.03);
@@ -505,9 +506,9 @@ export class Fleet {
   // Stands a model on the road with one point of it (front, frontX) and another (rear, rearX) in place.
   put(kind, look, lamps, motion, c, d, front, frontX, rear, rearX, frontZ, wide, len) {
     const spot = (to, x) => { const p = place(c.d + c.dir * to); return [p.x + x * Math.cos(p.yaw), p.z - x * Math.sin(p.yaw)]; };
-    const [ax, az] = spot(front, frontX), [bx, bz] = spot(rear, rearX), l = Math.hypot(ax - bx, az - bz), fx = (ax - bx) / l, fz = (az - bz) / l;
+    const [ax, az] = c.street ? [c.fx, c.fz] : spot(front, frontX), [bx, bz] = c.street ? [c.bx, c.bz] : spot(rear, rearX), l = Math.hypot(ax - bx, az - bz), fx = (ax - bx) / l, fz = (az - bz) / l;
     M.set(-fz, 0, -fx, ax + fx * frontZ, 0, 1, 0, 0, fx, 0, -fz, az + fz * frontZ, 0, 0, 0, 1);
-    const middle = c.d + c.dir * (front + frontZ), far = Math.abs(((middle - d) % TOTAL + TOTAL * 1.5) % TOTAL - TOTAL / 2);
+    const middle = c.d + c.dir * (front + frontZ), far = c.street ? Math.hypot(ax - this.eye.x, az - this.eye.z) : Math.abs(((middle - d) % TOTAL + TOTAL * 1.5) % TOTAL - TOTAL / 2);
     const m = this.sets[kind][far < this.near + len ? 0 : 1], i = m.count++, a = m.geometry.attributes;
     m.setMatrixAt(i, M);
     look.paint.toArray(a.paint.array, i * 3);

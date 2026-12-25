@@ -62,16 +62,18 @@ const nearRamp = (x, z) => STREET_JUMPS.some(([rx, rz, yaw, kind]) => Math.abs(r
 const PARKED = ['sedan', 'suv', 'hatch', 'sedan', 'pickup', 'suv', 'hatch', 'van'];
 function park(x, z, yaw, kind = pick(PARKED)) {
   const k = KINDS[kind], along = Math.abs(Math.cos(yaw)) > 0.5, [w, l] = along ? [k.wide, k.len] : [k.len, k.wide];
-  CARS.push({ x, z, yaw, kind, paint: random(0, 99) | 0 });
+  const paint = random(0, 99) | 0;
+  if ((along ? CROSS.some(c => Math.abs(z - c) < 34 + k.len) : AVENUES.some(a => Math.abs(x - a) < 34 + k.len)) && Math.min(...BLOCKS.map(b => Math.max(b.x0 - x, x - b.x1, b.z0 - z, z - b.z1))) > 0) return; // room to turn the corner
+  CARS.push({ x, z, yaw, kind, paint });
   BOXES.push({ x0: x - w, x1: x + w, z0: z - l, z1: z + l, tall: k.tall, what: 'Into a parked car' });
 }
 for (const x of AVENUES) for (const side of [1, -1]) for (let z = SOUTH - 46; z > NORTH + 40; z -= 19.5) {
   if (CROSS.some(c => Math.abs(z - c) < 33) || nearRamp(x, z) || random() < 0.55) continue;
-  park(x + side * 13.4, z, side > 0 ? 0 : Math.PI);
+  park(x + side * 13.95, z, side > 0 ? 0 : Math.PI);
 }
 for (const z of CROSS) for (const side of [1, -1]) for (let x = -236; x < 240; x += 19.5) {
   if (AVENUES.some(a => Math.abs(x - a) < 33) || random() < 0.62) continue;
-  park(x, z + side * 13.4, side > 0 ? Math.PI / 2 : -Math.PI / 2); // on the right-hand side of the way it faces
+  park(x, z + side * 13.95, side > 0 ? -Math.PI / 2 : Math.PI / 2); // on the right-hand side of the way it faces
 }
 const lot = BLOCKS.find(b => b.use === 'lot');
 for (const z of [lot.z1 - 34, lot.z1 - 62, lot.z0 + 62, lot.z0 + 34]) for (let x = lot.x0 + 18; x < lot.x1 - 14; x += 9.6) if (random() < 0.5) park(x, z, random() < 0.5 ? 0 : Math.PI, pick(['sedan', 'suv', 'hatch', 'pickup']));
