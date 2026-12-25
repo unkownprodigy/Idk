@@ -14,22 +14,56 @@ export const SHOP = {
   legs: shades('Black', 300, [['Denim', '#33507f'], ['Grey', '#8a8d92'], ['Sand', '#a88f66'], ['White', '#d6d5d0', 500]]),
   shoes: shades('White', 400, [['Black', '#141517'], ['Red', '#c0161e'], ['Blue', '#1f5fd0'], ['Volt', '#c3ea2c', 700]]),
   gloves: shades('None', 200, [['Black', '#141517'], ['White', '#dcdbd7'], ['Red', '#b3161c'], ['Volt', '#b9e02a', 400]]),
+  // Who is riding. Most of it costs nothing: anybody should be able to look like themselves.
+  skin: shades('Own', 0, [['Ebony', '#3f2417'], ['Espresso', '#55301f'], ['Cocoa', '#7d482b'], ['Bronze', '#a8683f'], ['Honey', '#c1855a'], ['Tan', '#d39c74'], ['Peach', '#dfac8b'], ['Fair', '#ecc2a5']]),
+  hair: [['Twists'], ['Bald', 'bald'], ['Buzz cut', 'buzz'], ['Flat top', 'flat'], ['Afro', 'afro'], ['Braids', 'rows'], ['Locs', 'locs'], ['Mohawk', 'mohawk'], ['Top bun', 'bun'], ['Ponytail', 'pony'], ['Long', 'long']].map(([name, kind]) => ({ name, kind, cost: 0 })),
+  dye: shades('Black', 0, [['Brown', '#4a2814'], ['Auburn', '#7a2f14'], ['Blond', '#c89a55'], ['Silver', '#b9bcc2'], ['Red', '#d01a1e', 200], ['Pink', '#ff2a8a', 200], ['Blue', '#1f6bff', 200], ['Purple', '#7a2be0', 200], ['Volt', '#b9e02a', 200]]),
+  beard: [['None'], ['Goatee', 'goatee'], ['Full beard', 'full']].map(([name, kind]) => ({ name, kind, cost: 0 })),
+  face: [['None', 0], ['Shades', 250, 'shades'], ['Round', 400, 'round'], ['Speed', 700, 'wrap'], ['Bandana', 300, 'bandana']].map(([name, cost, kind]) => ({ name, cost, kind })),
+  build: [['Regular'], ['Slim', 'slim'], ['Strong', 'strong'], ['Big', 'big'], ['Petite', 'petite']].map(([name, kind]) => ({ name, kind, cost: 0 })),
+  // Whole riders: who they are and all they wear, by the names above. Those without a price come from the story.
+  who: [
+    ['Zay', 0, {}],
+    ['Lena', 0, { skin: 'Tan', hair: 'Ponytail', dye: 'Brown', build: 'Petite', top: 'White', legs: 'Denim' }],
+    ['Dre', 0, { skin: 'Espresso', hair: 'Flat top', beard: 'Goatee', build: 'Strong', top: 'Grey' }],
+    ['Sky', 0, { skin: 'Fair', hair: 'Long', dye: 'Blond', build: 'Slim', top: 'Navy' }],
+    ['Marco', 600, { skin: 'Honey', hair: 'Buzz cut', beard: 'Full beard', build: 'Big', face: 'Shades', top: 'Forest', legs: 'Sand' }],
+    ['Roxy', 900, { skin: 'Peach', hair: 'Mohawk', dye: 'Pink', build: 'Petite', face: 'Round', top: 'Black', legs: 'White', gloves: 'Black' }],
+    ['Kofi', 1200, { skin: 'Ebony', hair: 'Locs', build: 'Slim', face: 'Speed', top: 'Orange', shoes: 'Black' }],
+    ['Yuki', 1500, { skin: 'Fair', hair: 'Top bun', dye: 'Silver', build: 'Petite', face: 'Bandana', shell: 'Red', top: 'Purple', gloves: 'White' }],
+    ['Jay', null, { skin: 'Peach', hair: 'Twists', dye: 'Blond', build: 'Slim', face: 'Round', top: 'Forest', legs: 'Sand', shoes: 'Black' }],
+    ['Rico', null, { skin: 'Honey', hair: 'Flat top', beard: 'Goatee', top: 'Navy', legs: 'Denim', gloves: 'Black' }],
+    ['Ace', null, { hair: 'Braids', beard: 'Goatee', build: 'Strong', top: 'Red', shoes: 'Red', gloves: 'Black' }],
+    ['Nova', null, { skin: 'Bronze', hair: 'Afro', dye: 'Purple', build: 'Petite', face: 'Speed', top: 'Volt', shoes: 'Volt' }],
+    ['Kane', null, { skin: 'Cocoa', hair: 'Bald', beard: 'Full beard', build: 'Big', face: 'Shades', top: 'Purple', shoes: 'Black', gloves: 'Black' }],
+  ].map(([name, cost, wears]) => ({ name, cost, wears })),
+  trail: shades('Off', 1500, [['White', '#ffffff'], ['Red', '#ff2a1a'], ['Orange', '#ff8a14'], ['Green', '#2aff4a'], ['Ice', '#19d8ff'], ['Purple', '#9a2aff'], ['Pink', '#ff2a9c'], ['Rainbow', 'rainbow', 6000]]),
 };
+const PARTS = ['skin', 'hair', 'dye', 'beard', 'face', 'build', 'head', 'shell', 'top', 'legs', 'shoes', 'gloves']; // what a whole rider changes
+const placeOf = (kind, name) => Math.max(0, SHOP[kind].findIndex(o => o.name === name));
 const TABS = [
   ['Bike', [['bike', 'Bike'], ['map', 'Power']]],
-  ['Style', [['color', 'Paint'], ['wrap', 'Wrap'], ['rim', 'Rims'], ['glow', 'Wheel lights']]],
-  ['Rider', [['head', 'On his head'], ['shell', 'Its color'], ['top', 'Hoodie'], ['legs', 'Pants'], ['shoes', 'Shoes'], ['gloves', 'Gloves']]],
+  ['Style', [['color', 'Paint'], ['wrap', 'Wrap'], ['rim', 'Rims'], ['glow', 'Wheel lights'], ['trail', 'Light trail']]],
+  ['Rider', [['who', 'Riders'], ['skin', 'Skin'], ['hair', 'Hair'], ['dye', 'Hair color'], ['beard', 'Beard'], ['face', 'Face'], ['build', 'Build']]],
+  ['Clothes', [['head', 'Headwear'], ['shell', 'Its color'], ['top', 'Hoodie'], ['legs', 'Pants'], ['shoes', 'Shoes'], ['gloves', 'Gloves']]],
 ];
 const LISTS = { color: 'colors', map: 'maps', bike: 'bikes' }; // the first things there were to buy keep their own places in a save
 
 export const list = (save, kind) => kind === 'map' ? BIKES[save.bike].maps : SHOP[kind];
 export const owned = (save, kind) => LISTS[kind] ? save[LISTS[kind]] : save.own[kind] ||= [0];
 export const fitted = (save, kind) => (LISTS[kind] ? save[kind] : save.fit[kind]) || 0;
-export const putOn = (save, kind, i) => { if (LISTS[kind]) save[kind] = i; else save.fit[kind] = i; };
+export const has = (save, kind, i) => list(save, kind)[i]?.cost === 0 || owned(save, kind).includes(i);
+export const give = (save, kind, name) => { const i = placeOf(kind, name); if (!has(save, kind, i)) owned(save, kind).push(i); return SHOP[kind][i]; }; // a present
+export const putOn = (save, kind, i) => {
+  if (LISTS[kind]) { save[kind] = i; return; }
+  save.fit[kind] = i;
+  if (kind !== 'who') { if (PARTS.includes(kind)) save.fit.who = -1; return; } // his own mix from now on
+  for (const k of PARTS) { const n = placeOf(k, SHOP.who[i].wears[k]); save.fit[k] = n; if (!has(save, k, n)) owned(save, k).push(n); }
+};
 // What he and his bike look like now. trying: { kind, i } he has not paid for.
 export function outfit(save, trying) {
-  const at = k => trying?.kind === k ? trying.i : fitted(save, k), pick = k => SHOP[k][at(k)] || SHOP[k][0], { hex: paint } = pick('color');
-  return { paint, wrap: at('wrap'), rim: pick('rim').hex, glow: pick('glow').hex, look: { head: pick('head').kind, paint: pick('shell').hex, top: pick('top').hex, legs: pick('legs').hex, shoes: pick('shoes').hex, gloves: pick('gloves').hex } };
+  const whole = trying?.kind === 'who' && PARTS, at = k => trying?.kind === k ? trying.i : whole && whole.includes(k) ? placeOf(k, SHOP.who[trying.i].wears[k]) : fitted(save, k), pick = k => SHOP[k][at(k)] || SHOP[k][0], { hex: paint } = pick('color');
+  return { paint, wrap: at('wrap'), rim: pick('rim').hex, glow: pick('glow').hex, look: { head: pick('head').kind, paint: pick('shell').hex, top: pick('top').hex, legs: pick('legs').hex, shoes: pick('shoes').hex, gloves: pick('gloves').hex, skin: pick('skin').hex, hair: pick('hair').kind, dye: pick('dye').hex, beard: pick('beard').kind, face: pick('face').kind, build: pick('build').kind }, trail: pick('trail').hex };
 }
 
 const dollars = n => `$${n.toLocaleString('en-US')}`;
@@ -39,14 +73,19 @@ const WRAP = ['#e9e7e2', 'linear-gradient(115deg,#e2e0da 26%,#111 27% 50%,#e2e0d
   'linear-gradient(80deg,#ffd23f 12%,#ff7a14 38%,#c21807 60%,#111 66%)', 'radial-gradient(circle at 28% 30%,#f0186b 0 24%,#0000 26%),radial-gradient(circle at 74% 38%,#12b5ea 0 20%,#0000 22%),radial-gradient(circle at 52% 76%,#c3ea2c 0 24%,#0000 26%),#f0efec',
   'radial-gradient(circle at 70% 26%,#fff 0 4%,#0000 6%),radial-gradient(circle at 30% 34%,#8a35e0,#0000 58%),radial-gradient(circle at 74% 72%,#1f88d2,#0000 55%),#070a1c'];
 const metal = hex => ({ '#dfe3e8': 'linear-gradient(160deg,#fff,#8d949c 45%,#f4f6f8 55%,#a3aab2)', '#d9a62e': 'linear-gradient(160deg,#ffe9a6,#a8741a 45%,#ffdf86 55%,#c08a24)', '#c9962a': 'linear-gradient(160deg,#ffe9a6,#a8741a 45%,#ffdf86 55%,#c08a24)' })[hex] || hex;
-const RAINBOW = 'conic-gradient(#f33,#fb3,#3f4,#3cf,#53f,#f3a,#f33)', OWN = { rim: '#26282b', top: '#17181a', legs: '#17181a', shoes: '#dcdbd7' };
+const RAINBOW = 'conic-gradient(#f33,#fb3,#3f4,#3cf,#53f,#f3a,#f33)', OWN = { skin: '#6b4027', dye: '#141517', rim: '#26282b', top: '#17181a', legs: '#17181a', shoes: '#dcdbd7' };
+// assets/looks.jpg: the pictures of these, six to a row
+const LOOKS = ['hair', 'beard', 'face', 'build'].flatMap(k => SHOP[k].map((_, i) => k + i));
 // The little picture on a tile
 function sample(kind, i, { hex, kind: gear }) {
   if (kind === 'head') return `<svg class="hat" aria-hidden="true"><use href="#h-${gear || 'hair'}"/></svg>`;
+  if (kind === 'who') return `<i class="who" style="--x:${i % 5};--y:${i / 5 | 0}"></i>`;
+  if (['hair', 'beard', 'face', 'build'].includes(kind)) return `<i class="look" style="--x:${LOOKS.indexOf(kind + i) % 6};--y:${LOOKS.indexOf(kind + i) / 6 | 0}"></i>`;
   if (kind === 'wrap') return `<i style="background:${WRAP[i]}"></i>`;
   const own = OWN[kind], c = metal(hex || own || '#0000');
   if (!hex && !own) return '<i class="none"></i>';
   if (kind === 'rim') return `<i class="ring" style="background:${c}"></i>`;
+  if (kind === 'trail') return `<i style="border-radius:12px 40px 40px 12px;height:16px;margin:9px 0;width:52px;background:linear-gradient(90deg,#0000,${hex === 'rainbow' ? '#f33,#fb3,#3f4,#3cf,#a3f' : hex})"></i>`;
   if (kind === 'glow') return `<i class="ring lamp" style="background:${hex === 'rainbow' ? RAINBOW : hex};--c:${hex === 'rainbow' ? '#fff8' : hex}"></i>`;
   return `<i style="background:${c}"></i>`;
 }
@@ -56,14 +95,14 @@ export function drawGarage($, save, tab, trying) {
   const { cash } = save;
   $('tabs').innerHTML = TABS.map(([name], i) => `<button role="tab" id="tab-${i}" data-tab="${i}" aria-selected="${tab === i}">${name}</button>`).join('');
   const button = (kind, i, look, inside) => `<button class="${look}${trying?.kind === kind && trying.i === i ? ' try' : ''}" id="${kind}-${i}" data-kind="${kind}" data-i="${i}" aria-pressed="${fitted(save, kind) === i}">${inside}</button>`;
-  const tag = (kind, i, item, on = 'On', off = '') => fitted(save, kind) === i ? on : owned(save, kind).includes(i) ? off : `<span class="${cash >= item.cost ? 'can' : ''}">${dollars(item.cost)}</span>`;
+  const tag = (kind, i, item, on = 'On', off = '') => fitted(save, kind) === i ? on : has(save, kind, i) ? off : item.cost === null ? 'Story' : `<span class="${cash >= item.cost ? 'can' : ''}">${dollars(item.cost)}</span>`;
   const all = kind => list(save, kind).map((item, i) => kind === 'bike' ? button(kind, i, 'row bike', `<div><b>${item.name}</b><small>${item.about}</small></div><span>${tag(kind, i, item, 'Riding', 'Ride')}</span>`)
     : kind === 'map' ? button(kind, i, 'row hp', `<b>${item.hp}<small>hp</small></b><div><b>${item.name}</b><small>${mph(item.top)} mph</small><i style="--w:${item.hp / 0.8}%"></i></div><span>${tag(kind, i, item, 'Fitted', 'Fit')}</span>`)
       : button(kind, i, 'tile', `${sample(kind, i, item)}${item.name}<span>${tag(kind, i, item) || '&nbsp;'}</span>`)).join('');
-  $('shelf').innerHTML = TABS[tab][1].map(([kind, title]) => kind === 'shell' && !['beanie', 'cap', 'helmet', 'cross'].includes(outfit(save, trying).look.head) ? '' : `<h3>${title}</h3><div class="${kind === 'bike' || kind === 'map' ? 'rows' : kind === 'head' ? 'tiles few' : 'tiles'}">${all(kind)}</div>`).join('')
+  $('shelf').innerHTML = TABS[tab][1].map(([kind, title]) => kind === 'shell' && !['beanie', 'cap', 'helmet', 'cross'].includes(outfit(save, trying).look.head) ? '' : `<h3>${title}</h3><div class="${kind === 'bike' || kind === 'map' ? 'rows' : ['head', 'hair', 'beard', 'face', 'build', 'who'].includes(kind) ? 'tiles few' : 'tiles'}">${all(kind)}</div>`).join('')
     + (tab ? '' : `<h3>Rear fender</h3><button class="row" id="repair" ${save.fender >= 100 || cash < FENDER.cost ? 'disabled' : ''}><b>${save.fender >= 100 ? 'Like new' : save.fender ? `${save.fender}% left` : 'Worn away'}</b><span>${save.fender >= 100 ? '' : cash >= FENDER.cost ? `<span class="buy">Replace, ${dollars(FENDER.cost)}</span>` : `Replace, ${dollars(FENDER.cost)}`}</span></button>`);
   $('offer').hidden = !trying;
   if (!trying) return;
-  const item = list(save, trying.kind)[trying.i], short = item.cost - cash, title = TABS.flatMap(t => t[1]).find(([k]) => k === trying.kind)[1];
-  $('offer').innerHTML = `<div><b>${item.name}</b><small>${trying.kind === 'bike' ? item.about : trying.kind === 'map' ? `${item.hp} hp, ${mph(item.top)} mph` : title}</small></div><button id="buy" ${short > 0 ? 'disabled' : ''}>${short > 0 ? `${dollars(short)} short` : `Buy ${dollars(item.cost)}`}</button>`;
+  const item = list(save, trying.kind)[trying.i], short = item.cost === null ? 1 : item.cost - cash, title = TABS.flatMap(t => t[1]).find(([k]) => k === trying.kind)[1];
+  $('offer').innerHTML = `<div><b>${item.name}</b><small>${trying.kind === 'bike' ? item.about : trying.kind === 'map' ? `${item.hp} hp, ${mph(item.top)} mph` : title}</small></div><button id="buy" ${short > 0 ? 'disabled' : ''}>${item.cost === null ? 'From the story' : short > 0 ? `${dollars(short)} short` : `Buy ${dollars(item.cost)}`}</button>`;
 }

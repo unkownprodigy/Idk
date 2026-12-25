@@ -12,12 +12,14 @@ const EVERY = 80, DELAY = 170, LOST = 2600; // milliseconds: between two message
 const FIELDS = { speed: [0, 220], height: [-20, 300], rise: [-90, 90], pitch: [-40, 40], pitchVel: [-20, 20], rel: [-7, 7], lean: [-2, 2], leanVel: [-20, 20], body: [-2, 2], legs: [-1, 1], squat: [-0.3, 0.3], dive: [-0.3, 0.3],
   turn: [-60, 60], shake: [-1, 1], slide: [-2, 2], air: [0, 20], left: [0, 20], ahead: [-2, 2], above: [-2, 2], balance: [0.2, 1.6], rearSpin: [-90, 90], frontSpin: [-90, 90] };
 const NAMES = Object.keys(FIELDS), HEADS = ['helmet', 'cross', 'mask', 'beanie', 'cap'], FALLS = ['Fell', 'Hit a car', 'Into something'];
+const KNOWN = { hair: ['bald', 'buzz', 'flat', 'afro', 'rows', 'locs', 'mohawk', 'bun', 'pony', 'long'], beard: ['goatee', 'full'], face: ['shades', 'round', 'wrap', 'bandana'], build: ['slim', 'strong', 'big', 'petite'] };
 export const plain = s => typeof s === 'string' ? s.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 12) : '';
 const colour = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : undefined;
 function checked(card) {
   const { name, bike, paint, look, wrap, rim, glow } = card || {}, l = look || {}, out = {};
   if (HEADS.includes(l.head)) out.head = l.head;
-  for (const k of ['paint', 'top', 'legs', 'shoes', 'gloves']) if (colour(l[k])) out[k] = l[k];
+  for (const k of ['paint', 'top', 'legs', 'shoes', 'gloves', 'skin', 'dye']) if (colour(l[k])) out[k] = l[k];
+  for (const k in KNOWN) if (KNOWN[k].includes(l[k])) out[k] = l[k];
   return { name: plain(name) || 'Rider', bike: BIKES[bike] ? +bike : 0, paint: colour(paint) || '#e9e7e2', look: out, wrap: Number.isInteger(wrap) && wrap > 0 && wrap < 10 ? wrap : 0, rim: colour(rim), glow: glow === 'rainbow' ? glow : colour(glow) };
 }
 const bit = i => i < 4 ? i : i + 11; // three rows of four bits, the crash, then the other three rows

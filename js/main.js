@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BIKES, TUNING, FENDER, WHEELIE, COMBO, PHYSICS, UNITS, mph } from './config.js';
-import { newRide, stepRide, room, fit, tune, TUNE, STAND, UP, wrapAngle, fenderWear } from './physics.js';
+import { newRide, stepRide, room, fit, tune, TUNE, STAND, UP, wrapAngle, fenderWear, LIGHT } from './physics.js';
 import { TRICKS, HOLD, HANDS, DRAG, LAY, newScore, stepScore, addMove, multiplier, judge, up, newSwerve, stepSwerve } from './score.js';
 import { Body, KNOCK, GIVE } from './rider.js';
 import { TOTAL, RADIUS, EDGE, wrap, gap, rampNear, locate } from './track.js';
@@ -8,11 +8,11 @@ import * as road from './track.js';
 import * as land from './land.js';
 import { RAMPS } from './ramps.js';
 import { buildBike } from './bike.js';
-import { loadRider, Figure, pose } from './figure.js';
+import { loadRider, Figure, pose, FUN } from './figure.js';
 import { Gang, away } from './mates.js';
 import { Friends, plain } from './friends.js';
 import { canPlay, enter, newCode } from './online.js';
-import { drawGarage, outfit, owned, putOn, list } from './garage.js';
+import { drawGarage, outfit, owned, has, give, putOn, list, SHOP } from './garage.js';
 import { dressUp, lightUp } from './livery.js';
 import { materials } from './parts.js';
 import { buildSurron } from './surron.js';
@@ -30,6 +30,9 @@ import { Lens } from './post.js';
 import { rain, storm, flash as bolt, grime, soak, Shower } from './nature.js';
 import { Tape } from './tape.js';
 import { record, recording, stop as cut, keep, canRecord } from './clip.js';
+import { Run, FUN as MODES, COINS, find, opened, total, fill, dayOf } from './missions.js';
+import { drawStory, drawJobs, drawBrief, drawResult } from './story.js';
+import { Beacons } from './beacons.js';
 import { SOUTH, NORTH, SIDE as EDGE_OF_TOWN } from './town.js';
 import { TUNNEL } from './ramps.js';
 
@@ -42,7 +45,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway'; // the game's first name; changing it would lose everyone's progress
-const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], bikes: [0, 1], fit: {}, own: {}, fender: 100, fenders: {}, music: true, slowmo: true, looks: 'auto', level: 3, traffic: true, police: true, crew: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {}, name: '' };
+const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], bikes: [0, 1], fit: {}, own: {}, fender: 100, fenders: {}, music: true, slowmo: true, looks: 'auto', level: 3, traffic: true, police: true, crew: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {}, name: '', stars: {}, daily: {}, coins: [], fun: {} };
 // Inside the iPhone and iPad app (ios/) this hands saves, vibration and the screen lock to iOS.
 const native = window.webkit?.messageHandlers?.game;
 try { Object.assign(save, JSON.parse(window.savedGame || localStorage.getItem(KEY)) || {}); } catch {}
@@ -51,7 +54,9 @@ if (save.dark) save.time = 2; // and from when it was a switch
 delete save.dark;
 if (!BIKES[save.bike]) save.bike = 0;
 save.name = plain(save.name) || `Rider ${10 + Math.floor(Math.random() * 90)}`;
-fit(save.bike, save.tune);
+const mine = () => job || !save.fun.turbo ? save.tune : { ...save.tune, turbo: true }; // his bike as he has set it up
+var job = null; // the mission he is on: a Run, see missions.js
+fit(save.bike, mine());
 const motors = () => BIKES[save.bike].maps, motor = () => motors()[save.map], span = () => PHYSICS.wheelbase * UNITS; // of the bike he is on
 const loading = window.loading; // the loading screen, in index.html
 const store = () => {
@@ -85,11 +90,11 @@ let bike = wheelOut(save.bike); // the one he is on
 scene.add(bike.root, rider.group);
 mirror.show(rider.group, world.light);
 // Puts on what he has, or what he is trying on. The bikes share their materials.
-let glow, wornBefore = '';
+let glow, shine, wornBefore = '';
 function dressAll(trying) {
   const o = outfit(save, trying), look = JSON.stringify(o.look);
   dressUp(materials(), o);
-  glow = o.glow;
+  glow = o.glow; shine = o.trail;
   if (look !== wornBefore) { wornBefore = look; rider.wear(o.look); }
 }
 dressAll();
@@ -98,7 +103,7 @@ underBike.matrixAutoUpdate = underWheel.matrixAutoUpdate = false;
 scene.add(underBike, underWheel);
 
 const gang = new Gang(scene, clothes, wheelOut, PHONE); // his crew
-fit(save.bike, save.tune);
+fit(save.bike, mine());
 
 const HOURS = [['dusk', 'Sunset'], ['day', 'Day'], ['night', 'Night'], ['rain', 'After rain'], ['storm', 'Storm']];
 const hour = i => { world.time(HOURS[i][0]); document.body.classList.toggle('night', i === 2); };
@@ -113,8 +118,8 @@ const paint = () => {
   flash.value = showroom ? 0 : night.value * (0.4 + 0.6 * Math.max(cine, rush)) + (1 - night.value) * 0.4;
   lightUp(materials(), glow, clock, showroom ? 1 : Math.max(night.value, dusk.value * 0.5));
   grime.value = showroom ? 0 : dirt; soak.value = showroom ? 0 : storm.value || rain.value * 0.35; // washed for the garage
-  rider.group.visible = !showroom || tab === 2;
-  if (showroom) return studio.draw(clock, tall, 1 - save.fender / 100, calm, tab === 2 ? sit : null);
+  rider.group.visible = !showroom || tab >= 2;
+  if (showroom) return studio.draw(clock, tall, 1 - save.fender / 100, calm, tab >= 2 ? sit : null, tab === 2);
   camera.updateMatrixWorld();
   mirror.draw(scene, camera, wheel.setFromMatrixPosition(bike.root.matrixWorld), free ? 99 : mode === 'crash' ? 0 : (ride.height - UP + 0.24) * UNITS);
   const [glow_, floor_] = night.value ? [0.75, 0.62] : dusk.value ? [0.36, 0.86] : [0.26, 0.93];
@@ -204,7 +209,7 @@ const been = []; // where he has been in the open world: that way they come afte
 const behind = back => { const p = been[been.length - 1 - Math.round(back / 6)]; return p && land.roomy(p[0], p[1]) ? p : null; };
 const him = () => ({ free, d, x, speed: mode === 'ride' ? ride.speed : 0, up: mode === 'ride' && up(ride, score), px: here.x, pz: here.z, yaw: here.yaw, trail: behind, motor: save.map });
 const riding = () => save.crew && save.learned; // alone until the first wheelie is learned
-const gather = far => { been.length = 0; if (riding()) gang.gather(him(), far); else gang.send(); fit(save.bike, save.tune); };
+const gather = far => { been.length = 0; if (riding() || gang.rival) gang.gather(him(), far); else gang.send(); fit(save.bike, mine()); };
 // Friends who have the game open now, where it can find them.
 const friends = new Friends((left, why) => { if (why) said = why; if (page) drawPage(); });
 let said = '', busy = false; // what the code page has to say, and whether it is waiting
@@ -227,11 +232,11 @@ let joined = 0, bumped = 0, why = '';
 function rideAlong(dt) {
   share();
   const about = friends.riding;
-  if (!riding() && !about.length && !gang.friends.length) return;
+  if (!riding() && !gang.rival && !about.length && !gang.friends.length) return;
   const me = him(), last = been[been.length - 1];
   if (free && (!last || Math.hypot(here.x - last[0], here.z - last[1]) > 6)) { been.push([here.x, here.z, here.yaw]); if (been.length > 45) been.shift(); }
   gang.update(dt, me, cars, camera, clock, riding(), about);
-  fit(save.bike, save.tune);
+  fit(save.bike, mine());
   if (mode !== 'ride') return;
   const side = gang.touch(me, ride.height * UNITS);
   bumped -= dt;
@@ -241,7 +246,7 @@ function rideAlong(dt) {
     ride.speed *= 0.985;
     scuff();
   }
-  const n = me.up && !ride.air ? gang.together(me) : 0;
+  const n = me.up && !ride.air && !gang.rival ? gang.together(me) : 0;
   joined = n ? joined + dt : Math.min(joined, 0);
   if (joined > 1.6) { joined = -3.4; move('Crew wheelie', COMBO.crew * n, n > 1 ? ` x${n + 1}` : ''); }
 }
@@ -420,6 +425,7 @@ function crash(message, out) { // out: into the wall, if it was one
   if (mode !== 'ride') return;
   mode = 'crash';
   why = message;
+  job?.tell('crash');
   count('crashes');
   crashTimer = 3;
   if (!calm) pace = 0.3; // the hit in slow motion
@@ -595,6 +601,7 @@ addEventListener('keydown', () => document.body.classList.add('typing'), true);
 addEventListener('pointerdown', () => document.body.classList.remove('typing'), true);
 
 function readInput(dt) {
+  if (job?.wait > 0) { for (const k of ['throttle', 'steer', 'weight']) input[k] = 0; input.brake = 1; return; }
   const on = (...c) => c.some(k => keys[k]) ? 1 : 0;
   let gas = Math.max(on('KeyW', 'ArrowUp'), touch.throttle), stop = Math.max(on('KeyS', 'ArrowDown'), touch.brake);
   let steer = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + touch.steer;
@@ -664,6 +671,7 @@ function doTricks(dt) {
 }
 // Scores a move, and shows and sounds it.
 function move(name, cash, times = '') {
+  told(name);
   const worth = addMove(score, name, cash), m = multiplier(score);
   label(name + times, worth);
   const scale = [0, 2, 4, 7, 9], n = Math.min(m - 1, 14), f = 392 * 2 ** ((scale[n % 5] + 12 * Math.floor(n / 5)) / 12);
@@ -794,15 +802,15 @@ function step() {
   if (!ride.air && wasAir > 0.3 && tricks.some(k => body.amount(k.i, true) > 0.55)) return crash('Landed mid-trick');
   if (ride.trick) {
     const { cash, name } = judge(ride.trick), { clean, flips, spins } = ride.trick;
-    if (flips) { count('flips', Math.abs(flips)); save.flipped = true; store(); }
-    if (spins) { count('spins', spins); store(); }
+    if (flips) { job?.tell('flips', Math.abs(flips), clean); daily('flips', Math.abs(flips)); count('flips', Math.abs(flips)); save.flipped = true; store(); }
+    if (spins) { daily('spins', spins); count('spins', spins); store(); }
     if (cash > 5) {
       if (clean) ride.speed = Math.max(ride.speed, Math.min(motor().top * TUNE.top * 0.85, ride.speed + WHEELIE.boost * (1 + Math.abs(flips))));
       if (name) move(name, cash, clean ? ' to wheelie' : ''); else if (score.active) { score.cash += cash; score.down = 0; }
       if (clean && name && !calm) kick = 1;
     }
   }
-  if (!ride.air && wasAir) top('air', wasAir);
+  if (!ride.air && wasAir) { top('air', wasAir); job?.tell('air', wasAir); }
   if (ride.air > 0.35) top('high', feet());
   wasAir = ride.air;
   count('far', ride.speed * STEP);
@@ -819,6 +827,8 @@ function step() {
   if (done) {
     const record = done.longest > save.best;
     save.cash += done.cash;
+    job?.tell('paid', done.cash);
+    daily('paid', done.cash); daily('long', done.longest); daily('top', done.mult);
     top('paid', done.cash);
     top('mult', done.mult);
     if (record) save.best = done.longest;
@@ -884,14 +894,14 @@ function cityPass() {
 }
 function drive(dt) {
   const at = onRoad();
-  const show = save.traffic && save.learned; // an empty road until the first wheelie is learned
+  const show = busy_(); // an empty road until the first wheelie is learned
   if (show) {
     // What the other drivers see: the bike, or after a crash whatever is lying in the road.
     const seen = [];
     if (mode !== 'crash') { if (!ride.air || ride.height * UNITS < 5) seen.push({ d: wrap(at.d + span() / 2), x: at.x, v: at.v, len: 2.8, wide: 0.6 }); }
     else for (const p of [bikeHolder.position, doll.now.pelvis]) { const spot = locate(p.x, p.z); seen.push({ ...spot, v: 0, len: 3, wide: 1.6, wreck: true }); }
     seen.push(...gang.seen());
-    traffic.police = save.police;
+    traffic.police = job ? !!job.job.cops : save.police;
     traffic.step(dt, { ...at, up: mode === 'ride' && up(ride, score) }, seen);
     cityCars(dt);
     for (const e of traffic.events) if (e.what !== 'horn') police(e); else horn(e.car.dir < 0, clamp(1.5 - Math.abs(gap(at.d, e.car.d)) / 130, 0, 1) * clamp(1.6 - Math.abs(at.x) / 160, 0, 1) * (e.hard ? 1.3 : 0.9), e.car.heavy, e.hard ? 0.8 : 0.3);
@@ -1228,6 +1238,7 @@ function drawMate() {
   if (pill.lastElementChild.textContent !== far) pill.lastElementChild.textContent = far;
 }
 function draw() {
+  drawGoal();
   if (recording()) write('tape', `0:${String(Math.floor(recording())).padStart(2, '0')}`);
   drawMate();
   write('cash', `$${save.cash.toLocaleString('en-US')}`);
@@ -1299,7 +1310,8 @@ function drawPage() {
     ['Ridden', `${((n.far || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['On one wheel', `${((n.up || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['Top speed', `${mph(n.fast || 0)} mph`], ['Longest air', `${(n.air || 0).toFixed(1)}s`], ['Highest jump', `${n.high || 0} ft`], ['Flips landed', n.flips || 0], ['360s landed', n.spins || 0], ['Crashes', n.crashes || 0]].map(([k, v]) => `<li><b>${v}</b>${k}</li>`).join('');
   $('prices').innerHTML = [['Wheelie', `$${COMBO.cashPerSecond} a second`], ['Holding a trick', `+$${COMBO.trickPerSecond} a second`], ['Swerve', `from $${COMBO.swerve + 2}`], ['Close pass', `$${COMBO.close}`], ['Inches away', `$${COMBO.inches}`], ['Over a car', `$${COMBO.jumpCar}`], ['360 spin', `$${COMBO.spin}`], ['Backflip', `$${COMBO.backflip}`], ['Frontflip', `$${COMBO.frontflip}`], ['Landing on one wheel', 'pays double']].map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('');
   $('stake').textContent = score.cash >= 1 ? `Loses ${dollars(Math.floor(score.cash))}` : '';
-  if (page === 'garage') drawGarage($, save, tab, trying);
+  if (page === 'garage') drawGarage($, save, tab, trying); else if (page === 'story') drawStory($, save); else if (page === 'missions') drawJobs($, save); else if (page === 'brief') drawBrief($, save, asked); else if (page === 'result') drawResult($, save, outcome);
+  $('onjob').hidden = !job; $('story_').textContent = save.stars.s16 ? 'Done' : save.stars.s1 ? 'Carry on' : 'Start here';
   $('mute').setAttribute('aria-checked', !save.muted);
   $('music').setAttribute('aria-checked', save.music);
   $('looks').lastElementChild.textContent = LOOKS[save.looks] || LOOKS.auto;
@@ -1353,7 +1365,7 @@ const SLIDERS = {
 };
 $('sliders').innerHTML = Object.entries(TUNING).map(([k, [least, most]]) => `<label class="row slide"><b>${SLIDERS[k][0]}</b><span></span><input type="range" name="${k}" min="${least * 100}" max="${most * 100}" step="5" style="--n:${(1 - least) / (most - least)}"></label>`).join('');
 function drawSliders() {
-  tune(save.tune);
+  tune(mine());
   for (const i of $('sliders').querySelectorAll('input')) {
     const k = i.name, [least, most] = TUNING[k], n = TUNE[k], text = SLIDERS[k][1]?.(n) ?? `${Math.round(n * 100)}%`;
     i.value = Math.round(n * 100);
@@ -1374,6 +1386,13 @@ $('menus').addEventListener('click', e => {
   if (b.id === 'join') return together('join');
   if (b.id === 'part') { said = ''; return friends.leave(); }
   if (b.dataset.peer) return meet(friends.all.get(b.dataset.peer));
+  if (b.id === 'onward') { asked = b.dataset.job; trail = []; return show('brief'); }
+  if (b.id === 'accept') return take_(asked);
+  if (b.id === 'retry') return take_(b.dataset.go_);
+  if (b.id === 'again3') return take_(job.job.id);
+  if (b.id === 'drop' || b.id === 'rideon') { drop(); return pause(false); }
+  if (b.dataset.job) { asked = b.dataset.job; if (page !== 'result') trail.push(page); return show('brief'); }
+  if (b.dataset.fun) { save.fun[b.dataset.fun] = !save.fun[b.dataset.fun]; modes(); store(); return drawPage(); }
   if (b.id === 'start') return begin();
   if (b.id === 'roam') return begin(true);
   if (b.id === 'leave') return leave();
@@ -1388,10 +1407,10 @@ $('menus').addEventListener('click', e => {
   if (b.dataset.tab) { tryOn(null); tab = +b.dataset.tab; $('garage').scrollTop = 0; }
   else if (b.dataset.kind) {
     const { kind } = b.dataset, i = +b.dataset.i;
-    if (owned(save, kind).includes(i)) take(kind, i); else tryOn(trying?.kind === kind && trying.i === i ? null : { kind, i });
+    if (has(save, kind, i)) take(kind, i); else tryOn(trying?.kind === kind && trying.i === i ? null : { kind, i });
   } else if (b.id === 'buy') {
     const { kind, i } = trying, { cost } = list(save, kind)[i];
-    if (save.cash < cost) return;
+    if (cost === null || save.cash < cost) return;
     save.cash -= cost;
     owned(save, kind).push(i);
     kaching(0.7);
@@ -1403,7 +1422,7 @@ $('menus').addEventListener('click', e => {
   else if (b.id === 'slowmo') save.slowmo = !save.slowmo;
   else if (b.id === 'normal') save.tune = {};
   else if (b.id === 'help') save.help = !save.help;
-  else if (b.id === 'hour') { save.time = (save.time + 1) % HOURS.length; hour(save.time); follow(); fleet.draw(0, onRoad().d, save.traffic && save.learned); aside(); }
+  else if (b.id === 'hour') { save.time = (save.time + 1) % HOURS.length; hour(save.time); follow(); fleet.draw(0, onRoad().d, busy_()); aside(); }
   else if (b.id === 'cam') look((view + 1) % (EYES + 1));
   else if (b.id === 'traffic') { save.traffic = !save.traffic; if (save.traffic) fillTraffic(); }
   else if (b.id === 'police') { save.police = !save.police; }
@@ -1425,12 +1444,14 @@ function alarm() {
   return cast.set(0.12 + 0.88 * look.left, 0.12 + 0.88 * look.right).multiplyScalar(near);
 }
 function police(e) {
+  job?.tell('police', e.what);
   const paid = Math.round((60 + e.time * 5) / 10) * 10;
   if (e.what === 'chase') { toast('Police! Get away', 'hot', 2600); buzz([40, 60, 40]); }
   else if (e.what === 'busted') { const lost = Math.floor(score.cash); score = newScore(); toast(lost ? `Busted. Lost $${lost}` : 'Busted', 'hot', 2600); buzz([120, 60, 120]); }
   else { save.cash += paid; store(); toast(`${e.what === 'wreck' ? 'They crashed' : 'Lost them'}  +$${paid}`, 'good', 2600); kaching(0.5); if (e.what === 'wreck') { const p = place(e.car.d); thud(clamp(1.3 - Math.abs(gap(onRoad().d, e.car.d)) / 160, 0, 1), 190, 0.6); emit(V(p.x + e.car.x * Math.cos(p.yaw), 2, p.z - e.car.x * Math.sin(p.yaw)), V(0, 6, 0), 40, 20); } }
 }
 function pause(stop) {
+  if (!stop && job?.over === Infinity) drop();
   paused = stop;
   release();
   pauseAudio(stop);
@@ -1464,11 +1485,12 @@ const seated2 = { body: new Body(), last: 0 };
 function sit() {
   const b = guest || bike, dt = clamp(clock - seated2.last, 0, 0.05), { body } = seated2, still = { ...stand(), rel: 0.52, pitch: 0.52, body: 0.4, speed: 0 };
   seated2.last = clock;
-  const grips = b.grips.map(g => b.root.worldToLocal(g.getWorldPosition(V(0, 0, 0)))), none = tricks.map(k => ({ ...k, on: false }));
+  const grips = b.grips.map(g => b.root.worldToLocal(g.getWorldPosition(V(0, 0, 0)))), none = tricks.map((k, i) => ({ ...k, on: tab === 2 && i === HANDS })); // his arms out of the way when it is his face we look at
   const p = body.step({ ride: still, crouch: 0.3, slide: 0.2, sink: 0, tricks: none, grips, clock, road: () => null, fit: b.fit }, dt || 1 / 60), want = pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees, p.trunk);
   for (const k in want) want[k].applyMatrix4(b.root.matrixWorld);
   const turnedTo = Math.sin(clock * 0.32 + 0.6);
-  rider.draw(want, -0.2 + 0.05 * Math.sin(clock * 0.9), 0.35 + 0.25 * turnedTo, 0);
+  rider.draw(want, -0.2 + 0.05 * Math.sin(clock * 0.9), (0.35 + 0.25 * turnedTo) * (tab === 2 ? -1 : 1), 0);
+  return want.head;
 }
 // On to another bike. Each keeps the wear on its own fender. Out on the road he sets off again from where he was.
 function swap(i) {
@@ -1481,7 +1503,7 @@ function swap(i) {
   bike = wheelOut(i);
   scene.add(bike.root);
   bike.fender.visible = save.fender > 0;
-  fit(i, save.tune);
+  fit(i, mine());
   studio.show(bike);
   score = newScore();
   swerve = newSwerve();
@@ -1515,6 +1537,7 @@ function travel(open) {
 }
 // Back to the title, parked where he was. An unpaid combo is lost.
 function quit() {
+  drop();
   if (mode === 'crash') recover();
   score = newScore();
   swerve = newSwerve();
@@ -1612,8 +1635,158 @@ function catchUp(f) {
   camYaw = here.yaw;
   doll = null;
 }
+// ---------------------------------------------------------------- missions
+const beacons = new Beacons(scene);
+let asked = 's1', outcome = null, second = { up: 0, far: 0, t: 0 };
+const busy_ = () => save.learned && (save.traffic || !!job), stamp = () => dayOf(new Date());
+// Something that counts towards today's three.
+function daily(kind, n) {
+  for (const t of fill(save.daily, stamp(), kind, n)) { save.cash += t.cash; store(); setTimeout(() => { toast(`Today: ${t.text}  +$${t.cash}`, 'good', 2600); kaching(0.5); }, 1500); }
+}
+function told(name) { // a move
+  job?.tell('move', name);
+  if (name === 'Close pass' || name === 'Inches away') daily('near', 1); else if (name === 'Swerve') daily('swerves', 1); else if (TRICKS.some(t => t.ground.name === name || t.air.name === name)) daily('tricks', 1);
+}
+// The fun ones, which missions are played without.
+function modes() {
+  for (const m of MODES) if (total(save.stars) < m.stars) save.fun[m.id] = false;
+  FUN.head = save.fun.heads ? 1.8 : 1;
+  LIGHT.air = save.fun.moon && !job ? 0.42 : 1;
+  fit(save.bike, mine());
+}
+// Off on a mission, from wherever he is.
+function take_(id) {
+  const j = find(id);
+  if (!j || !ready || !opened(save.stars, id)) return;
+  drop(true);
+  if (mode === 'crash') recover();
+  save.cash += Math.floor(score.cash);
+  score = newScore(); swerve = newSwerve();
+  tricks.forEach(k => { k.on = false; });
+  startAudio();
+  if (PHONE && !native) { try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch {} stayAwake(); }
+  hour(j.hour);
+  if (!!j.open !== free) travel(!!j.open);
+  if (free) { Object.assign(here, { x: j.from[0], z: j.from[1], yaw: j.from[2], bend: 0 }); Object.assign(safe, here); } else d = j.from ?? START;
+  settle();
+  job = new Run(j);
+  Object.assign(job, { wait: j.rival || j.time ? 3 : 0, was: d, gone: 0, run: 0, over: 0, said: '' });
+  modes();
+  mode = 'ride';
+  camX = x; camYaw = here.yaw; doll = null; toastUp = false; $('toast').className = '';
+  fillTraffic();
+  if (j.rival) {
+    const o = outfit({ ...save, own: {}, fit: {} }, { kind: 'who', i: SHOP.who.findIndex(w => w.name === j.rival) }), [paint, bikeIs, wrap, light] = { Rico: ['#2a62a8', 1, 0, '#19d8ff'], Roxy: ['#e8408f', 1, 8, '#ff1a9c'], Ace: ['#b3121f', 0, 1], Kane: ['#17181b', 0, 6, '#8c1aff'] }[j.rival];
+    const pace = j.pace && (ahead => job?.wait > 0 ? 0 : motor().top * TUNE.top * j.pace * (1 - clamp(ahead / 1100, -0.1, 0.16)));
+    job.rival = gang.against({ name: j.rival, bike: bikeIs, paint, wrap, glow: light, look: o.look }, him(), pace, j.keen || 0);
+    if (job.rival && !j.pace) job.rival.plan.left = 0.4;
+    fit(save.bike, mine());
+  } else gather();
+  document.body.classList.add('riding');
+  pointOut();
+  paused = false; pauseAudio(false);
+  show(null);
+  document.activeElement?.blur();
+}
+// No mission any more. quick: straight on to another.
+function drop(quick) {
+  if (!job) return;
+  job = null;
+  gang.against(null);
+  beacons.mark([]);
+  modes();
+  if (quick) return;
+  hour(save.time);
+  if (mode !== 'menu') gather();
+}
+// Where the next light stands, and the one after.
+function pointOut() {
+  const { gates, open, goal } = job.job;
+  if (!gates || goal[0] !== 'gates' && goal[0] !== 'race') return beacons.mark([]);
+  const at = open ? gates.slice(job.gate, job.gate + 2).map(([x, z]) => [x, land.height(x, z), z, 0]) : gates.slice(job.gate, job.gate + 1).map(([u]) => { const p = road.place(wrap(job.was - job.gone + u)); return [p.x, 0, p.z, p.yaw]; });
+  job.spots = at;
+  beacons.mark(at, !open && at.length);
+}
+function watch(dt) {
+  const spot = rearSpot(0.9);
+  if (mode === 'ride' && !ride.air) spot.y = floor() + 0.95; else spot.copy(bike.rear.getWorldPosition(V(0, 0, 0)));
+  beacons.group.visible = true;
+  beacons.draw(spot, mode === 'ride' && view !== EYES ? shine : null, clock, ride.speed, camera.position);
+  const got = beacons.step(clock, axle(ride.height * UNITS - 2), free && mode === 'ride' && !job, save.coins, night.value);
+  if (got >= 0) found(got);
+  if (mode === 'ride') {
+    if (up(ride, score)) second.up += dt;
+    second.far += ride.speed * dt;
+    if ((second.t += dt) > 1) { daily('up', second.up); daily('miles', second.far / UNITS / 1609.34); second = { up: 0, far: 0, t: 0 }; }
+  }
+  if (!job) return;
+  if (job.over) { if ((job.over -= dt) <= 0) { job.over = Infinity; settled(); } return; }
+  if (job.wait > 0) {
+    const n = Math.ceil(job.wait); job.wait -= dt;
+    if (n !== job.beep) { job.beep = n; toast(`${n}`, 'good', 900); chime([392]); }
+    if (job.wait > 0) return;
+    toast('Go!', 'good', 900); chime([784, 1047]);
+  }
+  job.gone += gap(job.was, d); job.was = d;
+  const lifted = mode === 'ride' && up(ride, score), m = job.rival;
+  job.run = lifted ? job.run + ride.speed * dt / UNITS : score.time > 0 ? job.run : 0;
+  if (job.job.cops && !job.called && job.time > 2.5 && mode === 'ride') { job.called = true; traffic.summon(onRoad()); }
+  job.passed = false;
+  const before = job.n;
+  job.step(dt, { up: lifted, wheel: lifted ? score.time : 0, cash: score.cash, mult: multiplier(score), run: job.run, gone: job.gone, x: free ? here.x - Math.sin(here.yaw) * 3 : 0, z: free ? here.z - Math.cos(here.yaw) * 3 : 0, rival: m && { up: m.lifted, gone: m.gone + 14 * !!m.race } });
+  if (job.passed) { pointOut(); chime([659, 988]); buzz(20); }
+  else if (job.n > before && !['wheelie', 'mult', 'paid', 'far', 'race'].includes(job.job.goal[0])) chime([880]);
+  if (job.state !== 'on') {
+    job.over = job.state === 'won' ? 1.5 : 1.1;
+    if (job.state === 'won') { toast('Mission done!', 'good', 2000); chime([523, 659, 784, 1047]); cheer(0.7); if (!calm) kick = 1; } else { toast(job.why, 'hot', 2000); thud(0.4, 160, 0.4); }
+  }
+}
+// It is over: what he gets for it.
+function settled() {
+  const { job: j, stars, time } = job, won = job.state === 'won', had = save.stars[j.id] || 0, n = stars.filter(Boolean).length, gifts = [];
+  let cash = 0;
+  if (won) {
+    cash = had ? Math.round(j.cash / 4) + Math.max(0, n - had) * Math.round(j.cash / 4) : j.cash + (n - 1) * Math.round(j.cash / 4);
+    save.cash += cash;
+    const before = total(save.stars);
+    save.stars[j.id] = Math.max(had, n);
+    if (!had) for (const [kind, name] of [j.gift, j.bonus].filter(Boolean)) { give(save, kind, name); gifts.push(kind === 'who' ? `New rider: ${name}` : `New ${{ rim: 'rims', trail: 'light trail' }[kind]}: ${name}`); }
+    for (const m of MODES) if (before < m.stars && total(save.stars) >= m.stars) gifts.push(`New for fun: ${m.name}`);
+    if (!save.learned) { save.learned = save.gas = true; }
+    count('jobs'); daily('jobs', 1);
+    kaching(0.8);
+  }
+  outcome = { id: j.id, won, why: job.why, stars, cash, gifts, ended: time };
+  store();
+  pause(true);
+  show('result');
+}
+function found(i) {
+  save.coins.push(i);
+  const n = save.coins.length, prize = { 10: ['rim', 'Chrome', 'Chrome rims'], 20: ['trail', 'Rainbow', 'a rainbow trail'], 30: ['glow', 'Rainbow', 'rainbow wheel lights'] }[n];
+  save.cash += 100;
+  if (prize) give(save, prize[0], prize[1]);
+  toast(prize ? `Token ${n} of ${COINS}: ${prize[2]}!` : `Token ${n} of ${COINS}  +$100`, 'good', prize ? 4000 : 2200);
+  chime(prize ? [523, 659, 784, 1047] : [988, 1319]); kaching(0.4); buzz([20, 30, 20]);
+  store();
+}
+// One line in the corner: which way, how it is going, and how long is left.
+function drawGoal() {
+  const on = !!job && mode !== 'menu', el = $('goal');
+  if (el.classList.contains('on') !== on) el.classList.toggle('on', on);
+  if (!on) return;
+  const g = job.spots?.[0], way = free && g && job.state === 'on';
+  $('way').style.display = way ? '' : 'none';
+  if (way) $('way').style.transform = `rotate(${(wrapAngle(here.yaw - Math.atan2(here.x - g[0], here.z - g[2])) * 57.3).toFixed(0)}deg)`;
+  const kind = job.job.goal[0], far = way ? Math.hypot(here.x - g[0], here.z - g[2]) / UNITS : kind === 'race' ? (job.job.gates[0][0] - job.gone) / UNITS : 0;
+  write('aim', job.state === 'won' ? 'Done' : job.line);
+  write('left', [far > 0 && `${Math.round(far)} m`, job.left !== null && `${Math.floor(job.left / 60)}:${String(Math.floor(job.left % 60)).padStart(2, '0')}`].filter(Boolean).join('  '));
+  $('left').classList.toggle('late', job.left !== null && job.left < 10);
+}
+modes();
 function begin(open = false, to = friends.riding.find(f => !!f.past.at(-1).world === open)) {
   if (!ready) return;
+  drop();
   if (open !== free) travel(open);
   startAudio();
   if (PHONE && !native) { try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch {} stayAwake(); }
@@ -1670,6 +1843,7 @@ function tick(dt) {
   tumble(dt);
   drawBike(dt);
   rideAlong(dt);
+  watch(dt);
   people.update(dt, clock, { x: bike.root.matrixWorld.elements[12], y: bike.root.matrixWorld.elements[13], z: bike.root.matrixWorld.elements[14], up: mode === 'ride' && (ride.air > 0.3 || up(ride, score)) });
   if (rain.value && mode === 'ride' && !ride.air && ride.speed > 22 && !(free && Math.abs(onRoad().x) > EDGE)) puff(axle(0.3), velocity().multiplyScalar(0.55).add(V(0, 3 + ride.speed * 0.05, 0)), dt * ride.speed * (storm.value ? 0.5 : 0.28), 0.5);
   moveSparks(dt);
@@ -1693,11 +1867,11 @@ function again(real) {
   clock += o.dt;
   seenFrom = o.focus;
   if (o.cut) lens.was.set(1e9, 0, 0);
-  rider.showHead(true);
+  rider.showHead(true); beacons.group.visible = false;
   world.tick(o.dt, camera);
   world.follow(o.middle, Math.atan2(-o.way.x, -o.way.z), free ? o.dt : undefined);
   fleet.eye.copy(camera.position);
-  fleet.draw(o.dt, o.d, save.traffic && save.learned);
+  fleet.draw(o.dt, o.d, busy_());
   people.update(o.dt, clock, { x: o.middle.x, y: o.middle.y, z: o.middle.z, up: true });
   moveSparks(o.dt); movePuffs(o.dt);
   weather(o.dt); siren(0);
@@ -1777,7 +1951,7 @@ setTimeout(function next() {
 }, 1500);
 
 // Used by tests/browser.js
-window.game = { fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt) { world.tick(dt, camera); tick(dt); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
+window.game = { fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt) { world.tick(dt, camera); tick(dt); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === top && 'serviceWorker' in navigator && location.protocol === 'https:') {

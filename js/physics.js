@@ -17,10 +17,11 @@ export let BALANCE, STAND, UP;
 let R, ARM; // the wheels, and how far the centre of mass is from the rear axle
 
 // The sliders on the Bike physics page, as shares of normal.
-export const TUNE = {};
+export const TUNE = {}, LIGHT = { air: 1 }; // LIGHT: what share of his weight is left in the air (js/missions.js, moon gravity)
 const K = {}; // what follows from them
 export function tune(shares = {}) {
   for (const k in TUNING) TUNE[k] = clamp(+shares[k] || 1, ...TUNING[k]);
+  if (shares.turbo) { TUNE.power *= 1.5; TUNE.top *= 1.5; }
   const bike = P.bike * TUNE.mass;
   K.mass = bike + P.rider;
   K.inertia = P.inertia * K.mass / (P.bike + P.rider);
@@ -151,7 +152,7 @@ function bottom(s, o, travel, help) {
   return into;
 }
 // Seconds until he is down again, if the ground there is at this height.
-const falling = (s, floor) => (s.rise + Math.sqrt(Math.max(0, s.rise * s.rise + 2 * G * Math.max(0, s.height - floor - UP + 0.09)))) / G;
+const falling = (s, floor) => (s.rise + Math.sqrt(Math.max(0, s.rise * s.rise + 2 * G * LIGHT.air * Math.max(0, s.height - floor - UP + 0.09)))) / (G * LIGHT.air);
 
 function substep(s, input, map, fender, help, dt, land, moved) {
   const m = K.mass, H = P.help, c = Math.cos(s.pitch), n = Math.sin(s.pitch), geared = map.top * TUNE.top / UNITS, top = geared * (1 + s.extra);
@@ -192,7 +193,7 @@ function substep(s, input, map, fender, help, dt, land, moved) {
   const lever = back.cx * back.ny - back.cy * back.nx, tall = Math.max(0.3, -(back.cx * back.nx + back.cy * back.ny)); // of the load, and of the drive
 
   // Leaning into a turn presses the bike down, and what holds it in the turn is not there for driving or braking.
-  const lean = Math.min(0.9, Math.abs(s.lean)), heavy = s.air ? 1 : 1 / Math.cos(lean), base = P.grip * TUNE.grip;
+  const lean = Math.min(0.9, Math.abs(s.lean)), heavy = s.air ? LIGHT.air : 1 / Math.cos(lean), base = P.grip * TUNE.grip;
   const share = s.air ? 1 : Math.sqrt(1 - Math.min(S.slide, Math.tan(lean) / (base * back.grip)) ** 2) / heavy, rearGrip = base * back.grip * share, frontGrip = base * fore.grip * share;
 
   // The motor: all its force at first, then all its power, and nothing past its top speed. It turns the wheel, not the road.

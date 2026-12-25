@@ -1,7 +1,8 @@
 // Other riders on screen: the crew, and friends. The same bikes and the same rider as his, in lighter copies, posed by the same springs.
 import * as THREE from 'three';
 import { BIKES, PHYSICS, UNITS } from './config.js';
-import { UP, fit } from './physics.js';
+import { UP, fit, newRide } from './physics.js';
+import { ground } from './ramps.js';
 import { Body } from './rider.js';
 import { Rigid, Ragdoll } from './bodies.js';
 import { Figure, pose } from './figure.js';
@@ -238,17 +239,20 @@ const spot = {}, FLUNG = [{ open: 0 }, { open: 0 }];
 
 // The three who ride with him. bike: which of BIKES. paint: its colour, and in look the colour of what is on his head.
 const THREE_OF_THEM = [
-  { name: 'Ace', wrap: 1, bike: 0, paint: '#b3121f', look: { head: 'helmet', paint: '#e8e6e1', top: '#c9cbd0', legs: '#22262e', shoes: '#c62a30', gloves: '#17181b' } },
-  { name: 'Rico', glow: '#19d8ff', bike: 1, paint: '#2a62a8', look: { head: 'cross', paint: '#24569c', top: '#23262d', legs: '#5f7596', gloves: '#17181b' } },
-  { name: 'Jay', wrap: 3, rim: '#c0161e', bike: 0, paint: '#e8e6e1', look: { head: 'mask', top: '#2c5a3c', legs: '#8d8674', shoes: '#2a2c30' } },
+  { name: 'Ace', wrap: 1, bike: 0, paint: '#b3121f', look: { head: 'helmet', paint: '#e8e6e1', top: '#c9cbd0', legs: '#22262e', shoes: '#c62a30', gloves: '#17181b', build: 'strong' } },
+  { name: 'Rico', glow: '#19d8ff', bike: 1, paint: '#2a62a8', look: { head: 'cross', paint: '#24569c', top: '#23262d', legs: '#5f7596', gloves: '#17181b', skin: '#c1855a' } },
+  { name: 'Jay', wrap: 3, rim: '#c0161e', bike: 0, paint: '#e8e6e1', look: { head: 'mask', top: '#2c5a3c', legs: '#8d8674', shoes: '#2a2c30', skin: '#dfac8b', build: 'slim' } },
 ];
 const STEP = 1 / 120;
 export const away = (him, m) => him.free ? Math.hypot(m.px - him.px, m.pz - him.pz) : Math.abs(gap(him.d, m.d));
+const RIVAL = THREE_OF_THEM.length;
 export class Gang {
   // wheelOut(i): one of BIKES, built.
   constructor(scene, clothes, wheelOut, phone) {
-    this.crew = new Crew(THREE_OF_THEM.length);
-    this.puppets = THREE_OF_THEM.map(who => new Puppet(scene, clothes, wheelOut(who.bike), who));
+    this.riders = [...THREE_OF_THEM, { ...THREE_OF_THEM[0], name: 'Kane' }]; // the last is whoever a mission sets against him
+    this.rival = null;
+    this.crew = new Crew(this.riders.length);
+    this.puppets = this.riders.map(who => new Puppet(scene, clothes, wheelOut(who.bike), who));
     Object.assign(this, { scene, clothes, wheelOut, near: phone ? 48 : 70, spare: 0, others: new Map(), friends: [] });
   }
   // Everything there at once and in sight, so that the graphics chip has it before the first ride; then away again.
@@ -262,14 +266,32 @@ export class Gang {
   // Everybody beside him. far: only those who are further off than this, or down.
   gather(him, far = 0) {
     this.each((m, i) => {
+      if ((i === RIVAL) !== !!this.rival) return;
+      if (i === RIVAL && m.race && m.on) return;
       if (far && m.on && !m.down && away(him, m) < far) return;
       m.join(him, true);
       this.puppets[i].reset();
     });
   }
+  // Somebody to beat, in place of the crew. who: as above. race: how fast he goes, by how far ahead he is; without it he stays beside him. keen: 0..1
+  against(who, him, race, keen = 0) {
+    const m = this.crew.mates[RIVAL];
+    this.crew.send();
+    this.rival = who;
+    Object.assign(m, { race: null, keen, gone: 0, was: undefined });
+    if (!who) return;
+    this.riders[RIVAL] = who;
+    this.puppets[RIVAL].change(this.wheelOut(who.bike), who);
+    fit(who.bike);
+    m.join(him, true);
+    if (race) { Object.assign(m, { race, d: him.d, x: him.x > 0 ? 0 : 14 }); m.line = m.x; m.ride = newRide(); m.ride.height += ground(m.d, m.x, {}).h; }
+    m.was = m.d;
+    this.puppets[RIVAL].reset();
+    return m;
+  }
   send() { this.crew.send(); for (const p of [...this.puppets, ...this.others.values()]) { p.hide(); p.reset(); } }
   // Each on his own bike's weight and springs.
-  each(what) { this.crew.mates.forEach((m, i) => { fit(THREE_OF_THEM[i].bike); what(m, i); }); }
+  each(what) { this.crew.mates.forEach((m, i) => { fit(this.riders[i].bike); what(m, i); }); }
   // him: see crew.js; his motor too. crew: whether they are wanted. friends: whoever else is about (friends.js); each takes the place of one of the crew.
   // Afterwards the physics has to be fitted to his bike again.
   update(dt, him, cars, eye, clock, crew, friends) {
@@ -286,11 +308,11 @@ export class Gang {
       p.draw(f, dt, eye, clock, this.near);
     }
     for (const [k, p] of this.others) if (!this.friends.some(f => f.peer === k)) { p.dispose(); this.others.delete(k); }
-    const places = crew ? mates.length - this.friends.filter(f => f.on && f.free === him.free).length : 0;
+    const places = crew ? RIVAL - this.friends.filter(f => f.on && f.free === him.free).length : 0;
     this.each((m, i) => {
-      if (i >= places) { m.on = false; m.down = 0; } else {
+      if (this.rival ? i !== RIVAL : i >= places) { m.on = false; m.down = 0; } else {
         m.thump = 0;
-        for (let k = 0; k < n; k++) { m.step(STEP, him, cars, mates, BIKES[THREE_OF_THEM[i].bike].maps[him.motor]); m.thump = Math.max(m.thump, m.ride.landing); }
+        for (let k = 0; k < n; k++) { m.step(STEP, him, cars, mates, BIKES[this.riders[i].bike].maps[him.motor]); m.thump = Math.max(m.thump, m.ride.landing); }
       }
       this.puppets[i].draw(m, dt, eye, clock, this.near);
     });

@@ -111,6 +111,13 @@ export class Traffic {
       this.drive(c, dt, blocks);
     }
   }
+  // The police come up behind him with everything on: a mission sent for them.
+  summon(me) {
+    const c = this.cop;
+    this.reset(c);
+    Object.assign(c, { on: true, d: wrap(me.d - 62), x: clamp(me.x, 5, 24), v: Math.max(24, me.v * 0.9), lane: 0, siren: true, chase: 0, bust: 0, out: 0, slip: 0 });
+    this.events.push({ what: 'chase', car: c });
+  }
   hunt(c, dt, me, blocks) {
     const came = this.police ? pursue(c, dt, me, this.cars, blocks) : 'lost';
     if (!came) return;

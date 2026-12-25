@@ -52,7 +52,9 @@ export class Mate {
   // dt: a step of the physics. him: { free, speed, up, d, x, px, pz, yaw, trail }. cars: the traffic. others: the rest of the crew.
   step(dt, him, cars, others, map) {
     this.time += dt;
-    if (this.down) { if ((this.down -= dt) <= 0) this.join(him); return; }
+    if (this.down) { if ((this.down -= dt) <= 0) { if (this.race) this.again(); else this.join(him); } return; }
+    if (this.race && this.on) this.gone += gap(this.was ?? this.d, this.d); // how far he has come
+    this.was = this.d;
     if (!this.on || this.free !== him.free) { if ((this.lost = (this.lost || 0) + dt) > 0.5) { this.lost = 0; this.join(him); } return; }
     const { ride, input } = this;
     if (him.free) this.roam(dt, him, others); else this.follow(dt, him, cars, others);
@@ -63,6 +65,8 @@ export class Mate {
     const why = ride.looped ? 'Looped out' : ride.endo ? 'Over the bars' : ride.crashed;
     if (why) this.fall(why);
   }
+  // Racing, he starts again from where he fell; and he isn't his friend: he rides for the finish, flat out. race: how fast that is, by how far he is ahead.
+  again() { this.ride = newRide(); this.ride.speed = 14; Object.assign(this, { down: 0, fell: '', heading: 0, x: 26 * Math.sign(this.x || 1) }); this.line = this.x; this.ride.height += ground(this.d, this.x, {}).h; }
   under(u, o) {
     if (!this.free) return ground(this.d + u, this.x, o);
     return land.ground(this.px - Math.sin(this.yaw) * u, this.pz - Math.cos(this.yaw) * u, this.yaw, o);
@@ -75,11 +79,11 @@ export class Mate {
     const { ride, input, plan, tricks } = this, slow = this.want - ride.speed;
     plan.left -= dt;
     if (plan.left <= 0) {
-      plan.up = !plan.up && him.speed > 16;
-      plan.left = plan.up ? this.between(6, 16) : this.between(1.2, 5) * (him.up ? 0.5 : 1);
+      plan.up = !plan.up && him.speed > 16 && !this.race;
+      plan.left = plan.up ? this.between(6, 16) : this.between(1.2, 5) * (him.up ? 0.5 : 1) * (this.keen ? 1 - 0.45 * this.keen : 1);
       plan.tries = 0;
     }
-    if (him.up && !plan.up && plan.left > 2.2 && ride.speed > 16) plan.left = this.between(0.2, 1.6); // he is up: so are they
+    if (him.up && !this.race && !plan.up && plan.left > 2.2 && ride.speed > 16) plan.left = this.between(0.2, 1.6); // he is up: so are they
     const ramp = this.ramp && !this.free ? gap(this.d, this.ramp.d) : 999, before = ramp > -this.ramp?.kind.whole * 3 && ramp < 30 + ride.speed * 1.1 || this.free && this.clear < 0.5; // something is coming that wants both wheels
     const rel = (ride.rel + ride.pitchVel * 0.3) * DEG;
     let gas = 0, stop = 0, weight = 0;
@@ -138,7 +142,7 @@ export class Mate {
       if (Math.abs(l - him.x) < 5.5 && Math.abs(ahead) < 45) cost += 60;
       for (const o of others) if (o !== this && o.on && !o.down && Math.abs(o.line - l) < 4 && Math.abs(gap(this.d, o.d)) < 24) cost += 40;
       // Off a ramp he would only fly further away, if he is in front already.
-      if (ahead > this.spot + 14 && RAMPS.some(r => { const u = gap(this.d, r.d); return r.x === l && u > 0 && u < 260; })) cost += 30;
+      if ((this.race || ahead > this.spot + 14) && RAMPS.some(r => { const u = gap(this.d, r.d); return r.x === l && u > 0 && u < 260; })) cost += 30;
       if (cost < least) { least = cost; best = l; }
     }
     return best;
@@ -154,16 +158,17 @@ export class Mate {
   }
   follow(dt, him, cars, others) {
     const { ride, input } = this, ahead = gap(him.d, this.d), [spot, side] = SPOTS[this.id % 3];
-    if (ahead > FAR || ahead < -FAR * 0.8) return this.join(him);
+    if (!this.race && (ahead > FAR || ahead < -FAR * 0.8)) return this.join(him);
     // His place drifts about, so they are always passing one another.
     this.spot = spot + 13 * Math.sin(this.time * 0.23 + this.id * 2.1) + 5 * Math.sin(this.time * 0.61 + this.id);
     this.late = clamp((-10 - ahead) / 25, 0, 1);
     this.want = Math.max(0, him.speed + clamp((this.spot - ahead) * 0.6, -30, 40));
     if (him.speed < 4) this.want = clamp((this.spot - ahead) * 0.5, 0, 14);
+    if (this.race) { this.late = 0; this.want = this.race(ahead); }
     this.ramp = RAMPS.find(r => { const a = gap(this.d, r.d); return a > -r.kind.whole * 3 && a < 40 + ride.speed * 2.2 && Math.abs(this.line - r.x) < 5; }) || null;
     if ((this.think -= dt) < 0 && !ride.air && (!this.ramp || gap(this.d, this.ramp.d) > ride.speed * 1.4 + 20)) {
       this.think = 0.35;
-      const to = this.pick(him, him.x + side + 5 * Math.sin(this.time * 0.17 + this.id * 1.7), others);
+      const to = this.pick(him, (this.race ? this.x : him.x + side) + 5 * Math.sin(this.time * 0.17 + this.id * 1.7), others);
       if (to !== this.line && this.open(to, cars)) this.line = to;
     }
     // To his line, a bit of a weave on it, and always clear of him.

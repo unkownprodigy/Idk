@@ -36,6 +36,38 @@ export function dyed(material, plain) {
   m.userData = { same: 'dye' + material.uuid, dye: colour => { much.value = colour ? 1 : 0; if (colour) dye.value.set(colour); } };
   return lit(m, 0, 0.3);
 }
+// Skin in another tone. The eyes, the brows, the lips and the shading stay. scalp: what shows of the hair where it is cut short.
+export const SKIN = [0.2, 0.08, 0.038]; // his own, as it is in the picture
+export function toned(material) {
+  const m = material.clone(), tone = { value: new THREE.Color(...SKIN) }, scalp = { value: new THREE.Color(0.008, 0.008, 0.008) }, beard = { value: 0 }, grown = { value: new THREE.Color() }, soft = { value: 1 };
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { tone, scalp, beard, grown, soft });
+    s.fragmentShader = 'uniform vec3 tone,scalp,grown;uniform float beard,soft;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 c=diffuseColor.rgb; vec2 q=vMapUv*vec2(1536.,1024.); q.x=abs(q.x-768.);
+        float hi=max(c.r,max(c.g,c.b)), lo=min(c.r,min(c.g,c.b)), sat=(hi-lo)/max(hi,1e-4);
+        float face=smoothstep(200.,185.,q.x)*smoothstep(370.,385.,q.y);
+        float eye=(1.-smoothstep(.3,.5,sat))*smoothstep(.05,.1,hi)*step(q.y,690.);
+        float eyes=smoothstep(1.,.75,length((q-vec2(84.,472.))/vec2(46.,26.)))*smoothstep(.1,.03,hi);
+        float crown=max(step(q.y,315.),step(312.,q.x)*step(q.y,400.));
+        float temple=smoothstep(236.,262.,q.x-10.*sin(q.y*.05))*smoothstep(432.,398.,q.y)*step(q.x,330.);
+        float hair=max((1.-face)*smoothstep(.62,.4,sat)*smoothstep(.09,.03,hi)*step(q.y,735.),crown*smoothstep(.17,.06,hi)); hair=max(max(hair,temple),step(312.,q.x)*step(q.y,740.)*smoothstep(.055,.02,hi));
+        vec3 fresh=tone*pow(max(c,1e-4)/vec3(${SKIN.join()}),vec3(soft));
+        // a beard: along the jaw, round the mouth, and clear of the lips
+        float jaw=smoothstep(0.,60.,q.y-(560.+.0*q.x)+max(0.,q.x-150.)*.55-40.*smoothstep(110.,60.,q.x))*smoothstep(335.,290.,q.x)*smoothstep(830.,770.,q.y+q.x*.12);
+        float lips=smoothstep(.95,1.25,length((q-vec2(0.,640.))/vec2(66.,33.))), chin=smoothstep(105.,75.,q.x)*smoothstep(585.,600.,q.y);
+        float grow=lips*jaw*clamp(beard>1.5?1.:chin,0.,1.)*step(.5,beard), grit=fract(sin(dot(floor(q*.9),vec2(12.99,78.23)))*43758.5);
+        fresh=mix(fresh,grown*(.8+grit*.9)+fresh*.06,grow*(.8+.2*grit));
+        diffuseColor.rgb=mix(mix(fresh,scalp,hair),c,max(eye,eyes)); }`);
+  };
+  m.customProgramCacheKey = () => 'toned';
+  m.userData = { same: 'toned', wear(skin, hair, cut, chin) { // cut: 'bald' leaves nothing to see of it
+    tone.value.setRGB(...SKIN); if (skin) tone.value.set(skin);
+    soft.value = skin ? 1 - 0.45 * Math.min(1, tone.value.g / 0.4) : 1; // shading is softer on light skin
+    scalp.value.set(hair || '#17181a').multiplyScalar(hair ? 0.45 : 1); grown.value.copy(scalp.value); if (cut === 'bald') scalp.value.copy(tone.value).multiplyScalar(0.74);
+    beard.value = chin === 'full' ? 2 : chin === 'goatee' ? 1 : 0;
+  } };
+  return lit(m, 0, 0.3);
+}
 // A lighter copy for far away: corners of the same colour that lie close together become one.
 export function thin(g, cell) {
   const { position: p, color: c0, finish: f0 } = g.attributes, near = new Map(), first = [], sum = [], index = [], known = new Set(), of = new Uint32Array(p.count), n = g.attributes.normal;
@@ -73,7 +105,7 @@ export function thin(g, cell) {
 // ---------------------------------------------------------------- shapes round a head
 // A round thing: rings up to where it is widest, lowest first, [height, half as wide, to the front, to the back], and a dome from the last of them to the top.
 // Returns at(a, y): a point on it, a turned from the front to his right.
-function hull(rings, top, square = 2.2) {
+export function hull(rings, top, square = 2.2) {
   const last = rings[rings.length - 1];
   const mid = (k, y) => {
     if (y >= last[0]) return last[k] * Math.max(0, 1 - ((y - last[0]) / (top - last[0])) ** 2.1) ** (1 / 2.1);
@@ -90,7 +122,7 @@ function hull(rings, top, square = 2.2) {
   return Object.assign(at, { widest: last[0], top });
 }
 // A skin over a grid of points. at(s, t): the point, each 0..1. round: the two sides meet.
-function skin(cols, rows, at) {
+export function skin(cols, rows, at) {
   const pos = [], uv = [], index = [], w = cols + 1;
   for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) { const p = at(i / cols, j / rows); pos.push(p.x, p.y, p.z); uv.push(i / cols, j / rows); if (i < cols && j < rows) { const a = j * w + i; index.push(a, a + 1, a + w, a + 1, a + w + 1, a + w); } }
   const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)).setIndex(index);
@@ -173,28 +205,36 @@ const made = {};
 export function gear(kind) {
   if (!GEAR[kind]) return null;
   if (made[kind]) return made[kind];
+  return made[kind] = merge(GEAR[kind]());
+}
+// Parts [shape, colour, roughness, metalness, takes the chosen colour] as one shape.
+export function merge(parts) {
   const out = { position: [], normal: [], color: [], finish: [] }, c = new THREE.Color();
-  for (const [shape, colour, rough, metal, coat] of GEAR[kind]()) {
-    const g = shape.index ? shape.toNonIndexed() : shape;
+  for (const [shape, colour, rough, metal, coat] of parts) {
+    const g = shape.index ? shape.toNonIndexed() : shape, { array: P } = g.attributes.position, { array: N } = g.attributes.normal;
     c.set(colour);
-    out.position.push(...g.attributes.position.array); out.normal.push(...g.attributes.normal.array);
+    for (let i = 0; i < P.length; i++) { out.position.push(P[i]); out.normal.push(N[i]); }
     for (let i = 0; i < g.attributes.position.count; i++) { out.color.push(c.r, c.g, c.b); out.finish.push(rough * 255, metal * 255, coat * 255, 0); }
   }
   const g = new THREE.BufferGeometry();
   for (const k of ['position', 'normal', 'color']) g.setAttribute(k, new THREE.Float32BufferAttribute(out[k], 3));
-  return made[kind] = g.setAttribute('finish', new THREE.BufferAttribute(new Uint8Array(out.finish), 4, true));
+  return g.setAttribute('finish', new THREE.BufferAttribute(new Uint8Array(out.finish), 4, true));
 }
 // A ski mask is his own face again, a little bigger, in wool, with holes to see and breathe through.
 export const HOLES = [[0.105, 0.005, 0.085, 0.05], [-0.105, 0.005, 0.085, 0.05], [0, -0.2, 0.1, 0.042]]; // [x, y, half as wide, half as high]
-export function mask(material) {
-  const m = new THREE.MeshStandardMaterial({ name: 'mask', color: '#121315', roughness: 0.97, normalMap: material.normalMap, normalScale: new THREE.Vector2(0.7, -0.7) });
+export const LOW = -0.075; // a bandana covers what is under this
+export function mask(material, paint) {
+  const m = new THREE.MeshStandardMaterial({ name: 'mask', color: paint ? '#ffffff' : '#121315', roughness: 0.97, normalMap: material.normalMap, normalScale: new THREE.Vector2(0.7, -0.7) });
   m.onBeforeCompile = s => {
     s.vertexShader = 'attribute vec3 spot;varying vec3 vSpot;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot=spot;transformed+=objectNormal*.016;');
     s.fragmentShader = 'varying vec3 vSpot;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       float cut=9.;${HOLES.map(([x, y, w, h]) => `cut=min(cut,length((vSpot.xy-vec2(${x.toFixed(3)},${y.toFixed(3)}))/vec2(${w.toFixed(3)},${h.toFixed(3)})));`).join('')}
-      if(vSpot.z<0.&&cut<1.||vSpot.y<-.42) discard;
-      diffuseColor.rgb*=vSpot.z<0.?mix(.55,1.,smoothstep(1.,1.25,cut)):1.;`);
+${paint ? `      float edge=${LOW.toFixed(3)}+.035*smoothstep(.12,.0,abs(vSpot.x))+.1*smoothstep(.0,.35,vSpot.z);
+      if(vSpot.y>edge||vSpot.y<-.42) discard;
+      vec2 cell=fract(vSpot.xy*11.+vec2(0.,floor(vSpot.x*11.)*.5))-.5; float dot_=smoothstep(.2,.16,length(cell));
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.r>.6?vec3(.02):vec3(.75),max(dot_,smoothstep(.02,.015,edge-vSpot.y)*.0));` : '      if(vSpot.z<0.&&cut<1.||vSpot.y<-.42) discard;'}
+      ${paint ? '' : 'diffuseColor.rgb*=vSpot.z<0.?mix(.55,1.,smoothstep(1.,1.25,cut)):1.;'}`);
   };
-  m.customProgramCacheKey = () => 'mask';
+  m.customProgramCacheKey = () => paint ? 'bandana' : 'mask';
   return lit(m, 0, 0.3);
 }
