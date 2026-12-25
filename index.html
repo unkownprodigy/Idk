@@ -224,6 +224,13 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
 }
 @media(min-width:700px) and (min-height:860px) and (max-aspect-ratio:5/6){#panel{height:min(60%,760px)}#panel .page{padding:32px calc(max(7vw,20px) + var(--r)) calc(28px + var(--b)) calc(max(7vw,20px) + var(--l))}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* What he just did and earned: small, in the corner under his speed, so the road stays clear */
+#log{position:fixed;left:calc(18px + var(--l));top:calc(116px + var(--t));width:min(210px,44vw);display:flex;flex-direction:column;align-items:flex-start;gap:4px;pointer-events:none;text-shadow:0 1px 6px #000c}
+#log #run{justify-items:start;gap:3px}#log #run p{gap:7px}#log #times,#log #earn{font-size:20px}#log #time{font-size:14px}#log #move{font-size:15px;min-height:0;white-space:normal}#log #run::after{width:90px}
+#log #trick,#log #toast{position:static;translate:none;margin:0;max-width:100%;text-align:left;font-size:16px;white-space:normal}
+#log #toast.coach,#log #toast.hot{font-size:15px;padding:5px 10px;border-radius:10px}
+@media(max-width:480px){#log{top:calc(146px + var(--t))}}
+@media(min-width:700px) and (min-height:860px){#log{top:calc(150px + var(--t));width:300px}#log #times,#log #earn{font-size:27px}#log #move,#log #trick,#log #toast{font-size:20px}}
 </style>
 </head>
 <body class="loading shut">
@@ -331,10 +338,12 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
 <button class="hud" id="shop" aria-label="Pause"><svg aria-hidden="true"><use href="#i-pause"/></svg></button>
 <div class="hud" id="top">
   <div id="bar" aria-hidden="true"><i id="sweet"></i><i id="danger"></i><i id="needle"></i></div>
-  <div id="run"><p><span id="times"></span><span id="earn"></span><span id="time"></span></p><div id="move"></div></div>
 </div>
+<div id="log">
+  <div class="hud" id="run"><p><span id="times"></span><span id="earn"></span><span id="time"></span></p><div id="move"></div></div>
 <div class="hud" id="trick"></div>
 <div id="toast" role="status"></div>
+</div>
 <div id="pads">
   <div class="zone" id="steer"><div class="stick"><svg viewBox="0 0 136 136" aria-hidden="true"><path d="M61 20l7-7 7 7M61 116l7 7 7-7M20 61l-7 7 7 7M116 61l7 7-7 7"/></svg><i id="knob"></i></div></div>
   <div class="zone" id="gas"><span id="go">Gas</span><span class="trick" id="t0"></span><span class="trick" id="t1"></span><span class="trick" id="t2"></span><span class="trick" id="t3"></span></div>
