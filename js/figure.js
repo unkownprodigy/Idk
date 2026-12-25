@@ -250,6 +250,7 @@ export class Figure {
     this.detail(true);
   }
   detail(close) { for (const m of this.near) m.visible = close; this.far.visible = !close; }
+  dispose() { for (const m of [...this.near, this.far, this.dark]) m.geometry.dispose(); this.skeleton.dispose(); }
   piece(geometry, material) {
     const m = new THREE.SkinnedMesh(geometry, material);
     m.bind(this.skeleton, still); // one shared skeleton
