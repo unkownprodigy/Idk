@@ -40,7 +40,7 @@ export const leafy = m => after(m, 'leafy', s => {
     #ifdef USE_INSTANCING
     { float far=length(position.xz-vec2(2.6,0.))/12., t=gust*1.35+instanceMatrix[3].x*.05+instanceMatrix[3].z*.03+atan(position.z,position.x-2.6)*2.; transformed.y+=far*far*(sin(t)*.5+sin(t*2.7)*.18); transformed.x+=far*far*sin(t*.8+1.)*.4; }
     #endif`);
-  s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${THROUGH('1.15,1.,.42', '.42')}`);
+  s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${THROUGH('1.05,1.,.5', '.3')}`);
 });
 
 // Grass all round the camera. Each blade stands at a fixed spot in the world; as he rides on, those left behind come up again ahead.

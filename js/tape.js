@@ -85,10 +85,10 @@ export class Tape {
     this.cars.forEach((c, j) => {
       const was = a.cars[j], next = b.cars[j];
       Object.assign(c, was);
-      if (was.on && next.on) for (const key of ['front', 'rear', 'x', 'xr', 'xt', 'rolled']) {
+      if (was.on && next.on) for (const key of ['d', 'front', 'rear', 'x', 'xr', 'xt', 'rolled']) {
         if (typeof was[key] !== 'number') continue;
         let go = next[key] - was[key];
-        if (key === 'front' || key === 'rear') go = ((go + TOTAL / 2) % TOTAL + TOTAL) % TOTAL - TOTAL / 2;
+        if (key === 'd') go = ((go + TOTAL / 2) % TOTAL + TOTAL) % TOTAL - TOTAL / 2;
         if (Math.abs(go) < 12) c[key] = was[key] + go * f;
       }
     });

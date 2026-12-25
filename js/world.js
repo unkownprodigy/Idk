@@ -76,6 +76,7 @@ function sky(renderer, scene, map, evening) {
         if(dusk>.5){ // warmer than the evening it was taken on, most of all low down and towards the sun
           float s=max(dot(d,sun),0.);
           c*=mix(mix(vec3(1.2,.84,.62),vec3(1.5,.9,.5),pow(s,3.)),vec3(1.02,.95,1.),smoothstep(0.,.55,up));
+          { float grey=dot(c,vec3(.3,.55,.15)), away=.5-.5*dot(normalize(d.xz+1e-5),normalize(sun.xz)); c=mix(c,vec3(grey)*vec3(1.03,.98,.99),.2+.45*away)*(1.+.35*away); }
           c+=vec3(1.,.5,.18)*pow(s,14.)*.35+vec3(1.,.72,.36)*pow(s,140.)*1.6+vec3(1.,.86,.62)*smoothstep(.99872,.9992,s)*(1.-box)*24.;
         }
         return c;
@@ -130,9 +131,9 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   const light = new THREE.DirectionalLight('#ffc78c', 4.6);
   light.castShadow = true;
   light.shadow.mapSize.setScalar(phone ? 2048 : 4096);
-  light.shadow.radius = phone ? 0.085 : 0.06;
-  Object.assign(light.shadow.camera, { ...(phone ? { left: -62, right: 62, top: 54, bottom: -54 } : { left: -100, right: 100, top: 84, bottom: -84 }), near: 1, far: 420 });
-  light.shadow.bias = -0.0006;
+  light.shadow.radius = phone ? 0.22 : 0.156;
+  Object.assign(light.shadow.camera, { ...(phone ? { left: -62, right: 62, top: 54, bottom: -54 } : { left: -100, right: 100, top: 84, bottom: -84 }), near: 1, far: 1100 });
+  light.shadow.bias = -0.00024;
   light.shadow.normalBias = 0.04;
   scene.add(light, light.target);
 
@@ -492,7 +493,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       air.turn(to);
       for (const f of fields) f.mesh.geometry = Math.abs(f.z - p.z) < 340 ? f.fine : f.rough;
       light.target.position.set(Math.round(p.x / 4) * 4, Math.round(Math.max(0, p.y) / 4) * 4, Math.round(p.z / 4) * 4);
-      light.position.set(Math.sin(to) * Math.cos(h), Math.sin(h), -Math.cos(to) * Math.cos(h)).multiplyScalar(220).add(light.target.position);
+      light.position.set(Math.sin(to) * Math.cos(h), Math.sin(h), -Math.cos(to) * Math.cos(h)).multiplyScalar(760).add(light.target.position);
     },
   };
 }

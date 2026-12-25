@@ -37,30 +37,53 @@ export function wallMaterial(texture) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9 });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { walls: { value: texture }, lamps, night, dusk });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 look; attribute vec3 tint; varying vec2 vCell; flat varying vec4 vLook; varying vec3 vTint; varying float vUp;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCell=uv; vLook=look; vTint=tint; vUp=(modelMatrix*vec4(position,1.)).y;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 look; attribute vec3 tint; varying vec2 vCell; flat varying vec4 vLook; varying vec3 vTint; varying float vUp; flat varying vec3 vWall;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCell=uv; vLook=look; vTint=tint; vUp=(modelMatrix*vec4(position,1.)).y; vWall=normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       uniform sampler2DArray walls; uniform float lamps, dusk; varying vec2 vCell; flat varying vec4 vLook; varying vec3 vTint; varying float vUp;
-      vec4 shot; vec2 pane; vec3 dice; float grounded;`)
+      flat varying vec3 vWall; const vec2 SIZES[8]=vec2[8](${LOOKS.map(l => `vec2(${l[2].toFixed(1)},${l[3].toFixed(1)})`).join()});
+      vec4 shot; vec2 pane; vec3 dice; float grounded, near_, glass, reveal;`)
       .replace('#include <map_fragment>', `
-        shot=texture(walls,vec3(vCell.x/vLook.y,-vCell.y/vLook.z,vLook.x));
-        pane=floor(vCell); dice=fract(sin(vec3(dot(pane+vLook.w,vec2(12.9898,78.233)),dot(pane-vLook.w,vec2(39.346,11.135)),dot(pane,vec2(73.156,52.235))+vLook.w))*43758.5453);
+        // Which way he looks at the wall: along it, up it and into it, counted in windows.
+        vec3 wallN=normalize(vWall), wallT=vec3(wallN.z,0.,-wallN.x), ray=normalize(vWorld-cameraPosition);
+        vec3 into=vec3(dot(ray,wallT)/SIZES[int(vLook.x+.5)].x,ray.y/SIZES[int(vLook.x+.5)].y,max(-dot(ray,wallN),.04)); // what one unit deep is worth
+        vec2 fine=fwidth(vCell); near_=1.-smoothstep(.06,.3,max(fine.x,fine.y));
+        vec2 deep=clamp(into.xy/into.z*1.1,-.35,.35)*near_, sheet=vec2(1./vLook.y,-1./vLook.z);
+        shot=texture(walls,vec3(vCell*sheet,vLook.x));
+        vec4 back=textureGrad(walls,vec3((vCell+deep)*sheet,vLook.x),dFdx(vCell*sheet),dFdy(vCell*sheet));
+        reveal=shot.a*(1.-back.a)*near_; // the side of the hole that the window sits in
+        glass=shot.a*mix(1.,back.a,near_);
+        vec2 at_=vCell+deep; pane=floor(at_); dice=fract(sin(vec3(dot(pane+vLook.w,vec2(12.9898,78.233)),dot(pane-vLook.w,vec2(39.346,11.135)),dot(pane,vec2(73.156,52.235))+vLook.w))*43758.5453);
         grounded=.55+.45*smoothstep(-10.,70.,vUp); // darker down in the street
-        diffuseColor.rgb=mix(shot.rgb*vTint,shot.rgb*.8,shot.a);
+        vec3 wallC=shot.rgb*vTint;
+        diffuseColor.rgb=mix(wallC,mix(shot.rgb*.8,shot.rgb*.07,near_),shot.a);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.32,.3)*vTint,reveal);
+        diffuseColor.rgb*=.82+.36*texture(walls,vec3(vCell*sheet/7.3,vLook.x)).g; // rain and soot, unevenly
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11)))*.7,night*.6);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.9,.07,shot.a);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=.62*shot.a;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.9,.05,glass);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=mix(.62,.0,near_)*glass;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor=mix(material.specularColor,vec3(.13,.15,.16),glass*near_);')
       .replace('#include <normal_fragment_maps>', `
-        { // every pane hangs a little out of true, so each one mirrors its own bit of sky; and windows are set back into the wall
-          vec2 far=fwidth(vCell); float near=1.-smoothstep(.25,.8,max(far.x,far.y));
-          vec3 across=normalize(dFdx(vViewPosition)*dFdy(vCell.y)-dFdy(vViewPosition)*dFdx(vCell.y)+1e-6);
-          normal=normalize(normal+near*shot.a*(dice.x-.5)*.09*across+near*shot.a*vec3(0.,(dice.y-.5)*.07,0.));
+        { // every pane hangs a little out of true, so each one mirrors its own bit of sky
+          float k=1.-smoothstep(.25,.8,max(fine.x,fine.y));
+          normal=normalize(normal+k*glass*(dice.x-.5)*.09*(viewMatrix*vec4(wallT,0.)).xyz+k*glass*vec3(0.,(dice.y-.5)*.07,0.));
         }`)
       .replace('#include <emissivemap_fragment>', `
-        { vec2 far=fwidth(vCell); float blur=smoothstep(.3,1.,max(far.x,far.y)), up=fract(vCell.y);
-          float on=mix(step(dice.z,lamps)*(.35+.65*dice.x),lamps*.6,blur)*(.35+.75*up);
-          vec3 glow=mix(mix(vec3(1.,.5,.2),vec3(1.,.78,.5),dice.y),vec3(.94,.97,1.),night*.45);
-          totalEmissiveRadiance+=shot.a*on*glow*(.9*dusk+.75*night)*(.4+shot.g*1.6); }`)
+        { float blur=smoothstep(.3,1.,max(fine.x,fine.y)), up=fract(at_.y);
+          float on=mix(step(dice.z,lamps)*(.35+.65*dice.x),lamps*.6,blur);
+          vec3 glow=mix(mix(vec3(1.,.5,.2),vec3(1.,.78,.5),dice.y),vec3(.94,.97,1.),night*.45), flat_=shot.a*on*(.35+.75*up)*glow*(.9*dusk+.75*night)*(.4+shot.g*1.6), room=vec3(0.);
+          if(near_>0.&&glass>.01){ // behind the glass is a room: follow his eye to the wall, floor or ceiling it meets
+            vec3 p=vec3(fract(at_),0.), d=vec3(into.xy,into.z/14.), t=(step(0.,d)-p)/(d+vec3(1e-5)); float far=min(t.x,min(t.y,t.z)); vec3 h=p+d*far;
+            vec3 paint=mix(vec3(.62,.55,.46),vec3(.42,.5,.54),dice.y)*(.7+.5*dice.x);
+            vec3 c=paint; float lampAt=length((h.xz-vec2(.5,.45))*vec2(1.,1.3));
+            if(far==t.y) c=d.y>0.?vec3(.7)+on*5.*step(lampAt,.13):vec3(.24,.17,.12);
+            else if(far==t.z){ vec2 q=h.xy; c*=1.-.55*step(abs(q.x-.3-.4*dice.z),.13)*step(q.y,.62); c=mix(c,vec3(.75,.6,.4)*(dice.zxy*.7+.3),step(abs(q.x-.72+.4*dice.x),.1)*step(abs(q.y-.6),.12)); c*=1.-.6*step(q.y,.24+.1*dice.y)*step(.3,fract(q.x*1.5+dice.x)); }
+            c*=.35+.65*exp(-h.z*1.1);
+            float blind=step(dice.x,.42)*step(1.-dice.z*.75,p.y); c=mix(c,vec3(.7,.66,.58)*(.55+.45*step(.35,fract(p.y*26.))),blind*(.5+.5*step(.5,dice.y)));
+            float curtain=step(.7,dice.y)*(smoothstep(.26,.2,p.x)+smoothstep(.74,.8,p.x)); c=mix(c,mix(vec3(.6,.52,.44),vec3(.5,.2,.16),step(.93,dice.y))*(.75+.25*sin(p.x*95.)),clamp(curtain,0.,1.));
+            room=c*(on*glow*(1.05*dusk+.85*night+.35*(1.-dusk)*(1.-night))+(1.-night)*mix(.17,.05,dusk)*exp(-h.z*2.2))*(1.-.5*night);
+          }
+          totalEmissiveRadiance+=mix(flat_,room*glass*.9,near_); }`)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse*=grounded; reflectedLight.indirectSpecular*=grounded;');
   };
   return m;
@@ -247,6 +270,7 @@ export function buildCity({ scene, phone, asphalt, asphaltN, slabs, pavers, soil
     if (o.trim.sets.trim) parts.push(new THREE.Mesh(o.trim.geometry('trim'), trims));
     if (o.shops.sets.shop) parts.push(new THREE.Mesh(o.shops.geometry('shop'), shopfronts));
     for (const p of parts) { p.receiveShadow = true; group.add(p); }
+    parts[0].castShadow = true; // the towers shade the streets
     chunks.push(parts);
   }
 

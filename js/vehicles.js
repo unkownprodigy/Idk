@@ -7,7 +7,7 @@ import { at, box } from './mesher.js';
 import { night, dusk, lit, Glows } from './night.js';
 
 // A surface: red, green, blue, [how much of the paint colour it takes, roughness, metalness, lamp]
-const PAINT = [1, 1, 1, 1, 0.3, 0.35, 0], PLASTIC = [0.018, 0.018, 0.02, 0, 0.62, 0, 0], RUBBER = [0.016, 0.016, 0.017, 0, 0.92, 0, 0], GAP = [0.004, 0.004, 0.004, 0, 1, 0, 0];
+const PAINT = [1, 1, 1, 1, 0.34, 0.22, 0], PLASTIC = [0.018, 0.018, 0.02, 0, 0.62, 0, 0], RUBBER = [0.016, 0.016, 0.017, 0, 0.92, 0, 0], GAP = [0.004, 0.004, 0.004, 0, 1, 0, 0];
 const GLASS = [0.012, 0.016, 0.018, 0, 0.04, 0.55, 0], CHROME = [0.62, 0.63, 0.65, 0, 0.16, 1, 0], ALLOY = [0.42, 0.43, 0.45, 0, 0.3, 0.9, 0], STEEL = [0.13, 0.13, 0.135, 0, 0.55, 0.6, 0];
 const WHITE = [0.72, 0.72, 0.7, 0, 0.42, 0.05, 0], PLATE = [0.7, 0.7, 0.66, 0, 0.5, 0, 0], RED = [0.42, 0.012, 0.012, 0, 0.14, 0, 0], TAPE = [0.55, 0.03, 0.02, 0, 0.3, 0, 0];
 const BRAKE = [0.2, 0.004, 0.004, 0, 0.12, 0, 1], LEFT = [0.5, 0.17, 0.01, 0, 0.15, 0, 2], RIGHT = [0.5, 0.17, 0.01, 0, 0.15, 0, 3], HEAD = [0.55, 0.58, 0.62, 0, 0.07, 0.2, 4], TAIL = [0.3, 0.008, 0.008, 0, 0.12, 0, 5], MARK = [0.5, 0.2, 0.02, 0, 0.2, 0, 6];
@@ -63,12 +63,32 @@ const read = (list, z) => {
   return a.slice(1).map((v, k) => v + (b[k + 1] - v) * t);
 };
 const RISE = [0, 0.05, 0.2, 0.42, 0.6, 0.72, 0.86, 0.95, 1], FAT = [0.9, 0.97, 0.995, 1, 1, 0.99, 0.968, 0.935, 0.87];
-const ACROSS = [-1, -0.72, -0.27, 0.27, 0.72, 1];
+const ACROSS = [-1, -0.72, -0.27, 0.27, 0.72, 1], FINE = [-1, -0.97, -0.9, -0.81, -0.72, -0.5, -0.27, -0.09, 0.09, 0.27, 0.5, 0.72, 0.81, 0.9, 0.97, 1];
+const column = f => f < -0.72 ? -2 : f < -0.27 ? -1 : f < 0.27 ? 0 : f < 0.72 ? 1 : 2;
+
+// The same stations with a smooth curve through them, instead of straight lines from one to the next.
+function curve(list, between = 3) {
+  const out = [], slope = list.map((q, i) => { // never overshoots, so flat parts stay flat
+    if (!i || i === list.length - 1) { const [a, b] = i ? [list[i - 1], q] : [q, list[1]]; return q.map((v, k) => (b[k] - a[k]) / (b[0] - a[0])); }
+    const a = list[i - 1], b = list[i + 1];
+    return q.map((v, k) => { const l = (v - a[k]) / (q[0] - a[0]), r = (b[k] - v) / (b[0] - q[0]); return l * r <= 0 ? 0 : 2 * l * r / (l + r); });
+  });
+  list.forEach((q, i) => {
+    out.push(q);
+    const n = list[i + 1];
+    if (!n || n[0] - q[0] > 9) return;
+    for (let j = 1; j <= between; j++) {
+      const t = j / (between + 1), w = n[0] - q[0], t2 = t * t, t3 = t2 * t;
+      out.push(q.map((v, k) => k ? (2 * t3 - 3 * t2 + 1) * v + (t3 - 2 * t2 + t) * w * slope[i][k] + (3 * t2 - 2 * t3) * n[k] + (t3 - t2) * w * slope[i + 1][k] : v + w * t));
+    }
+  });
+  return out;
+}
 
 // The lower body, bonnet to boot: stations [z, half width, underside, top, crown], with real holes cut
 // for the wheels. `skin(part, row, z, across)` says what each patch is made of.
 function hull(b, s, near) {
-  const { body, wheels, r, skin } = s, hole = r * 1.17, zs = new Set(body.map(q => q[0]));
+  const { wheels, r, skin } = s, body = near ? curve(s.body) : s.body, hole = r * 1.17, zs = new Set(body.map(q => q[0]));
   for (const z of wheels) for (const k of near ? [1.001, 1, 0.94, 0.8, 0.6, 0.32, 0] : [1.001, 1, 0.75, 0]) { zs.add(z + k * hole); zs.add(z - k * hole); }
   if (near) for (const z of s.cuts || []) zs.add(z);
   const stations = [...zs].filter(z => z >= body[0][0] && z <= body[body.length - 1][0]).sort((a, c) => a - c);
@@ -88,9 +108,10 @@ function hull(b, s, near) {
       list.push(side > 0 ? [a, c, d, e, m] : [other(a), other(c), other(d), other(e), m]);
     }
   }
-  for (const [end, h, bulge] of [['front', half[0], -(s.nose ?? 0.35)], ['back', half[half.length - 1], s.tail ?? 0.14]]) {
-    const point = (k, f) => [h[k][0] * f, h[k][1], h[k][2] + bulge * (1 - f * f)];
-    for (let k = 1; k < h.length - 1; k++) for (let c = 0; c < 5; c++) list.push([point(k, ACROSS[c]), point(k, ACROSS[c + 1]), point(k + 1, ACROSS[c + 1]), point(k + 1, ACROSS[c]), skin(end, k - 1, h[0][2], c - 2, null)]);
+  for (const [end, h, bulge] of [['front', half[0], -(s.nose ?? 0.35) * (near ? 1.35 : 1)], ['back', half[half.length - 1], (s.tail ?? 0.14) * (near ? 1.5 : 1)]]) {
+    const cols = near ? FINE : ACROSS;
+    const point = (k, f) => [h[k][0] * f, h[k][1], h[k][2] + bulge * (1 - Math.abs(f) ** 2.6) * (0.72 + 0.28 * Math.sin(Math.min(1, k / 9) * Math.PI))];
+    for (let k = 1; k < h.length - 1; k++) for (let c = 0; c < cols.length - 1; c++) list.push([point(k, cols[c]), point(k, cols[c + 1]), point(k + 1, cols[c + 1]), point(k + 1, cols[c]), skin(end, k - 1, h[0][2], column((cols[c] + cols[c + 1]) / 2), null)]);
   }
   b.faces(list, m => [0, Math.min(m[1] + 0.5, 2.2), Math.max(body[0][0] + 1.2, Math.min(body[body.length - 1][0] - 1.2, m[2]))]);
   return half;
@@ -180,6 +201,18 @@ function trim(b, s, o) { // mirrors, handles, door edges, wipers and exhaust
     b.add(new THREE.CircleGeometry(1, 10).scale(o.big ? 0.24 : 0.21, o.big ? 0.29 : 0.16, 1), CHROME, at(x * (w + 0.22), o.mirrorY, o.mirror + 0.2));
     block(b, 0.3, 0.07, 0.1, x * (w * 0.97), o.mirrorY - 0.12, o.mirror, PLASTIC);
     block(b, 1.7, 0.03, 0.05, x * 0.8 + 0.3, o.wiper[1], o.wiper[0], GAP, 0, 0, x * 0.03);
+  }
+  { // the edge of the boot or tailgate, a frame round each number plate, a badge, and a bright line under the windows
+    const end = s.body.at(-1), front = s.body[0], back = z => z + (s.tail ?? 0.14) * 1.45;
+    const top = end[3] - 0.12, low = end[2] + (end[3] - end[2]) * 0.4, wide = end[1] * 0.66, z = back(end[0]) * 1 - 0.02;
+    if (!o.big) {
+      for (const x of [1, -1]) block(b, 0.035, top - low, 0.05, x * wide, (top + low) / 2, z - 0.06, GAP);
+      block(b, wide * 2, 0.035, 0.05, 0, low, z, GAP);
+      b.add(new THREE.CylinderGeometry(0.17, 0.17, 0.07, 16).rotateX(Math.PI / 2), CHROME, at(0, end[2] + (end[3] - end[2]) * 0.86, z + 0.03));
+      for (const x of [1, -1]) rod(b, 0.03, s.cab.at(-2)[0] - s.cab[1][0], x * (read(s.cab, 1)[0] + 0.05), read(s.cab, 1)[1] + 0.03, (s.cab.at(-2)[0] + s.cab[1][0]) / 2, o.chrome ? CHROME : PLASTIC, Math.PI / 2, 0, 5);
+    }
+    b.add(new THREE.CylinderGeometry(0.17, 0.17, 0.07, 16).rotateX(Math.PI / 2), CHROME, at(0, front[2] + (front[3] - front[2]) * 0.8, front[0] - (s.nose ?? 0.35) * 1.36));
+    block(b, front[1] * 1.5, 0.07, 0.22, 0, front[2] + 0.05, front[0] - (s.nose ?? 0.35), PLASTIC); // splitter
   }
   for (const x of o.pipes || []) rod(b, 0.13, 0.6, x, s.body[0][2] + 0.12, s.body.at(-1)[0] - 0.12, CHROME, Math.PI / 2);
 }
@@ -315,34 +348,44 @@ export const carPaint = () => material ||= paintwork(); // one for every car the
 const paintwork = () => {
   material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.25 });
   material.onBeforeCompile = s => {
+    s.uniforms.dusk_ = dusk;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       attribute vec4 surf; attribute vec3 axle; attribute vec3 paint; attribute vec4 lamps; attribute vec4 motion;
-      varying vec4 vSurf; varying vec4 vLamps; varying vec4 vPaint; varying float vHigh; varying vec3 vBody;
+      varying vec4 vSurf; varying vec4 vLamps; varying vec4 vPaint; varying float vHigh; varying vec3 vBody; varying vec3 vFacing;
       vec3 roll(vec3 p){ float c=cos(motion.x), s=sin(motion.x); return vec3(p.x, p.y*c-p.z*s, p.y*s+p.z*c); }`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif(axle.z>.5) objectNormal=roll(objectNormal);')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       if(axle.z>.5) transformed=roll(transformed-vec3(0.,axle.xy))+vec3(0.,axle.xy);
       else transformed.y+=motion.y*transformed.z+motion.z*transformed.x;
-      vSurf=surf; vLamps=lamps; vPaint=vec4(paint,motion.w); vHigh=transformed.y; vBody=position;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vSurf; varying vec4 vLamps; varying vec4 vPaint; varying float vHigh; varying vec3 vBody;')
+      vSurf=surf; vLamps=lamps; vPaint=vec4(paint,motion.w); vHigh=transformed.y; vBody=position; vFacing=normal;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vSurf; varying vec4 vLamps; varying vec4 vPaint; varying float vHigh; varying vec3 vBody; varying vec3 vFacing;\nuniform float dusk_; float bulb, bars, pane_;')
       .replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb*=mix(vec3(1.),vPaint.rgb,vSurf.x);
+      { // What is inside the lamps and the grille, drawn on: reflector bowls, light strips and slats.
+        float sharp=1.-smoothstep(.05,.25,max(fwidth(vBody.x),fwidth(vBody.y)));
+        vec2 bowl=fract(vec2(max(abs(vBody.x),abs(vBody.z)*.5)*2.6,vBody.y*2.9))-.5; bulb=mix(.6,smoothstep(.42,.12,length(bowl)),sharp);
+        float strip=mix(.6,smoothstep(.2,.32,abs(fract(vBody.y*4.6)-.5)),sharp);
+        if(vSurf.w>3.5&&vSurf.w<4.5) diffuseColor.rgb*=.25+.9*bulb; else if(vSurf.w>.5) { bulb=strip; diffuseColor.rgb*=.45+.8*strip; }
+        bars=step(.95,vSurf.y)*step(.55,-vFacing.z)*step(vBody.z,-5.2)*smoothstep(.26,.34,abs(fract(vBody.y*4.2)-.5))*sharp;
+        diffuseColor.rgb+=bars*vec3(.055);
+        pane_=step(vSurf.y,.045)*step(.5,vSurf.z);
+      }
       float grime=vPaint.a*(1.-smoothstep(.5,3.4,vHigh))*step(vSurf.w,.5)*step(vSurf.y,.95);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.135,.105),grime*.5);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(vSurf.y,.8,grime*.7);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { // flakes in the paint, each lying a little differently, until they are too small to tell apart
-        vec3 q=vBody*26.; float far=max(fwidth(q.x),max(fwidth(q.y),fwidth(q.z))), k=vSurf.x*(1.-smoothstep(.4,1.4,far));
-        if(k>0.){ vec3 h=fract(sin(vec3(dot(floor(q),vec3(12.99,78.23,37.72)),dot(floor(q),vec3(39.35,11.14,83.16)),dot(floor(q),vec3(73.16,52.24,9.15))))*43758.5453)-.5; normal=normalize(normal+h*.16*k); }
+        vec3 q=vBody*60.; float far=max(fwidth(q.x),max(fwidth(q.y),fwidth(q.z))), k=vSurf.x*(1.-smoothstep(.5,1.2,far));
+        if(k>0.){ vec3 h=fract(sin(vec3(dot(floor(q),vec3(12.99,78.23,37.72)),dot(floor(q),vec3(39.35,11.14,83.16)),dot(floor(q),vec3(73.16,52.24,9.15))))*43758.5453)-.5; normal=normalize(normal+h*.035*k); }
       }`)
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vSurf.z*(1.-grime*.6);')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat*=vSurf.x*(1.-grime*.7); if(vSurf.y>.95){ material.specularColor=vec3(0.); material.specularF90=0.; }')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vSurf.z*(1.-grime*.6)*(1.-pane_);')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat*=vSurf.x*(1.-grime*.7); if(pane_>.5){ material.specularColor=vec3(.2,.215,.22); material.clearcoat=.6; } if(vSurf.y>.95&&bars<.3){ material.specularColor=vec3(0.); material.specularF90=0.; }')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       int lamp=int(vSurf.w+.5);
-      if(lamp==1) totalEmissiveRadiance+=vec3(1.,.012,.012)*(.05+.5*night+1.15*vLamps.x);
+      if(lamp==1) totalEmissiveRadiance+=vec3(1.,.012,.012)*(.3+1.1*bulb)*(.03+.5*max(night,dusk_)+1.5*vLamps.x);
       else if(lamp==2) totalEmissiveRadiance+=vec3(1.,.34,.015)*4.*vLamps.y;
       else if(lamp==3) totalEmissiveRadiance+=vec3(1.,.34,.015)*4.*vLamps.z;
-      else if(lamp==4) totalEmissiveRadiance+=mix(vec3(1.,.95,.86),vec3(.94,.97,1.),night)*(.7+9.*vLamps.w+3.*night);
+      else if(lamp==4) totalEmissiveRadiance+=mix(vec3(1.,.95,.86),vec3(.94,.97,1.),night)*(.05+1.7*bulb)*(.1+2.6*vLamps.w+(4.+6.*vLamps.w)*max(night,dusk_));
       else if(lamp==5) totalEmissiveRadiance+=vec3(1.,.012,.012)*(.35+.5*night);
       else if(lamp==6) totalEmissiveRadiance+=vec3(1.,.38,.03)*.9;`);
   };
