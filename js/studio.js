@@ -39,8 +39,9 @@ export function buildStudio(renderer, scene, light) {
     box.add(m);
   };
   panel(-9, 5, -2, 16, 5, 8); panel(1, 10, 0, 4, 18, 5); panel(8, 4, -8, 2.5, 8, 3); panel(8, 4, 9, 2.5, 8, 2.6); panel(9, 6, 0, 10, 1.6, 1.6);
-  const pmrem = new THREE.PMREMGenerator(renderer), air = pmrem.fromScene(box, 0.03, 0.1, 60).texture;
-  pmrem.dispose();
+  let air;
+  const relight = () => { const pmrem = new THREE.PMREMGenerator(renderer); air = pmrem.fromScene(box, 0.03, 0.1, 60).texture; pmrem.dispose(); };
+  relight();
 
   const face = { value: 0 }, wide = { value: 1 };
   const wall = new THREE.Mesh(new THREE.SphereGeometry(60, 32, 20), new THREE.ShaderMaterial({
@@ -71,6 +72,7 @@ export function buildStudio(renderer, scene, light) {
   const eye = new THREE.Vector3(), aim = new THREE.Vector3(), size = new THREE.Vector2(), pose = new THREE.Matrix4(), tilt = new THREE.Matrix4();
   let bike, kept = null, turn = 0, near = 0, before = 0; // near: how far the camera has gone up to the rider
   return {
+    again() { const open = scene.environment === air; relight(); if (open) scene.environment = air; },
     show(next) { bike = next; bike.root.traverse(o => o.layers.enable(LAYER)); }, // while closed
     light(node) { node.traverse(o => o.layers.enable(LAYER)); }, // something else to be seen in here
     open(clock, again) { // again: carries on turning where it was

@@ -2,6 +2,7 @@
 // Everyone keeps a safe distance (the "intelligent driver model"), brakes for whatever is in
 // the way, and signals, checks and moves over when the lane beside is quicker.
 import { RAMPS, wrap, gap } from './ramps.js';
+import { spots, pursue } from './police.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = t => t * t * (3 - 2 * t);
@@ -17,6 +18,7 @@ export const KINDS = {
   van: { len: 8.9, wide: 2.94, tall: 7.9, front: 6.3, rear: 5.2, wheel: 1.06, go: 3, stop: 5.8, share: 2 },
   box: { len: 12.4, wide: 3.55, tall: 10.4, front: 9, rear: 6.4, wheel: 1.35, go: 2.1, stop: 5, share: 2, heavy: true },
   semi: { len: 29, wide: 3.75, tall: 12.4, front: 25.6, rear: 12.4, wheel: 1.5, go: 1.5, stop: 4.4, share: 2, heavy: true, tow: 34.3 },
+  cop: { len: 7.2, wide: 2.78, tall: 4.75, front: 4.5, rear: 4.2, wheel: 1, go: 6, stop: 8, share: 0 }, // one of these at most
 };
 const BEHIND = 260, AHEAD = 1500; // how far from the rider the traffic is kept up
 const HARD = 25; // all the brakes there are
@@ -28,6 +30,10 @@ export class Traffic {
     this.time = 0;
     const deck = Object.entries(KINDS).flatMap(([kind, k]) => Array(k.share).fill(kind));
     this.cars = Array.from({ length: count }, (_, i) => ({ id: i, dir: i % 9 < 5 ? 1 : -1, kind: deck[Math.floor((i * 0.618034 % 1) * deck.length)] }));
+    this.cop = { id: count, dir: 1, kind: 'cop' };
+    this.cars.push(this.cop);
+    this.police = false; // is it about?
+    this.calm = 14; // seconds until it looks at him again
     for (const c of this.cars) this.reset(c);
   }
   between(a, b) { return a + (b - a) * this.random(); }
@@ -35,6 +41,7 @@ export class Traffic {
     Object.assign(c, KINDS[c.kind], {
       on: false, d: 0, x: 0, v: 0, a: 0, lane: 1, to: null, path: 0, back: false, from: 0, xr: 0, xt: 0, rolled: this.random() * 6,
       signal: 0, waiting: 0, think: this.random() * 2, since: 9, held: 0, quiet: 0, tap: 0, hit: 0, hazard: 0, flash: 0, still: 0, brake: false, side: 0, passed: false,
+      siren: false, settle: 0, chase: 0, bust: 0, out: 0, slip: 0, flank: 0,
       headway: this.between(0.95, 1.7), room: this.between(5, 8), mood: this.random() * 100, eager: this.between(0.5, 1.4), dust: this.random(),
     });
   }
@@ -44,6 +51,7 @@ export class Traffic {
   fill(me) { for (const c of this.cars) c.on = false; for (const c of this.cars) this.send(c, me, true); }
   send(c, me, anywhere = false) {
     this.reset(c);
+    if (c === this.cop && !this.police) return false;
     for (let tries = 0; tries < 14; tries++) {
       // From behind only when the rider is slower than the traffic.
       const late = !anywhere && c.dir > 0 && me.v < 27 && this.random() < 0.6;
@@ -94,11 +102,24 @@ export class Traffic {
   // me: { d, x, v } the rider. blocks: [{ d, x, v, len, wide, wreck }] what the drivers can see on the road.
   step(dt, me, blocks) {
     this.time += dt;
+    this.calm -= dt;
     for (const c of this.cars) {
+      if (c.siren) { this.hunt(c, dt, me, blocks); continue; }
+      if (c === this.cop && this.police && c.on && this.calm < 0 && c.hit <= 0 && spots(c, me)) { Object.assign(c, { siren: true, chase: 0, bust: 0, out: 0, slip: 0 }); this.events.push({ what: 'chase', car: c }); continue; }
       const away = c.on ? gap(me.d, c.d) : -Infinity;
       if (away < -BEHIND - c.len || away > AHEAD + 60 || (c.still > 12 && Math.abs(away) > 170)) { this.send(c, me); if (!c.on) continue; }
       this.drive(c, dt, blocks);
     }
+  }
+  hunt(c, dt, me, blocks) {
+    const came = this.police ? pursue(c, dt, me, this.cars, blocks) : 'lost';
+    if (!came) return;
+    this.events.push({ what: came, car: c, time: c.chase });
+    this.calm = came === 'busted' ? 45 : 30;
+    // Back to being one of them: in whichever lane is nearer.
+    Object.assign(c, { siren: false, slip: 0, lane: Math.abs(c.x) > 14 ? 1 : 0, to: null, path: 0, want: 36, since: 0, quiet: 6 });
+    if (c.x < 1 || came === 'lost' && Math.abs(gap(c.d, me.d)) > 200) this.send(c, me);
+    else c.settle = c.x - this.home(c, c.lane);
   }
   drive(c, dt, blocks) {
     let front = this.leader(c, c.lane, blocks);
@@ -169,7 +190,8 @@ export class Traffic {
     c.side += (lean - c.side) * Math.min(1, dt * 1.6);
     const tight = c.wide > 2.85 ? 0.05 : 0.16, drift = tight * Math.sin(this.time * 0.43 + c.mood * 3) + clamp(c.side, -tight * 3, tight * 3);
     const here = this.home(c, c.lane), there = c.to === null ? here : this.home(c, c.to);
-    c.x = here + (there - here) * smooth(clamp(c.path, 0, 1)) + drift;
+    if (c.settle) c.settle *= Math.exp(-dt * Math.min(1.2, c.v * 0.1));
+    c.x = here + (there - here) * smooth(clamp(c.path, 0, 1)) + drift + (c.settle || 0);
     // The back wheels are dragged after the front ones, and a trailer after those.
     c.xr += (c.x - c.xr) * (1 - Math.exp(-c.v * dt / (c.front + (c.tow ? -c.rear : c.rear))));
     c.xt = c.tow ? c.xt + (c.xr - c.xt) * (1 - Math.exp(-c.v * dt / c.tow)) : c.xr;

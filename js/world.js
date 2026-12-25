@@ -9,7 +9,7 @@ import { photo, random, canvasTexture, patch, sweep, scatter, thin } from './kit
 import { night, dusk, dash, lit, LAMP, LAMPLIGHT, CAVE, DEEP, Glows } from './night.js';
 import { buildCity, facades, Walls, roof } from './city.js';
 import { buildCoast, WALL } from './coast.js';
-import { rain, gust, POOL, leafy, Field } from './nature.js';
+import { rain, storm, flash, gust, POOL, leafy, Field } from './nature.js';
 import { LOOKS, CROSS, PITCH, SOUTH, NORTH } from './town.js';
 
 // The three times of day. bearing: where the sun is, radians right of the first straight, and height: how high, in radians.
@@ -18,6 +18,7 @@ const colour = (r, g, b) => new THREE.Color().setRGB(r, g, b);
 const TIMES = {
   dusk: { bearing: 0.3, height: 0.118, fog: colour(0.83, 0.43, 0.23), near: 60, far: 2000, sun: '#ff9d5c', power: 7.2, bulb: ['#ffd9a0', 2.4], windows: 1 },
   rain: { bearing: 0.24, height: 0.15, fog: colour(0.72, 0.46, 0.32), near: 40, far: 1700, sun: '#ffab6e', power: 6.4, bulb: ['#ffd9a0', 2.4], windows: 1 },
+  storm: { bearing: 0.24, height: 0.62, fog: colour(0.4, 0.43, 0.46), near: 10, far: 1100, sun: '#b4c2d0', power: 1.5, bulb: ['#ffd9a0', 2.4], windows: 1 },
   day: { bearing: 0.95, height: 0.836, fog: colour(0.66, 0.73, 0.79), near: 120, far: 3000, sun: '#fff0dc', power: 5.4, bulb: ['#ffe2b0', 1], windows: 0 },
   night: { bearing: 0, height: 0.34, fog: colour(0.03, 0.032, 0.036), near: 60, far: 1900, sun: '#e9f0ff', power: 2.2, bulb: ['#ffffff', 3], windows: 0 },
 };
@@ -65,10 +66,10 @@ function sky(renderer, scene, map, evening) {
   const picture = { value: map };
   const face = { value: 0 }, box = { value: 0 }, turn = { value: 0 }, haze = { value: new THREE.Color() }, sun = { value: new THREE.Vector3() };
   const material = new THREE.ShaderMaterial({
-    uniforms: { map: picture, turn, haze, sun, night, dusk, face, box },
+    uniforms: { map: picture, turn, haze, sun, night, dusk, storm, flash, face, box },
     vertexShader: 'varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `
-      varying vec3 dir; uniform sampler2D map; uniform float turn, night, dusk, face, box; uniform vec3 haze, sun;${SILVER}${HAZE}
+      varying vec3 dir; uniform sampler2D map; uniform float turn, night, dusk, storm, flash, face, box; uniform vec3 haze, sun;${SILVER}${HAZE}
       vec3 day(vec3 d){
         float up=asin(clamp(d.y,-1.,1.))/1.5707963;
         vec2 uv=vec2(fract(atan(d.x,-d.z)/6.2831853+turn),clamp(up-dusk*${LIFT},.001,.999));
@@ -78,6 +79,11 @@ function sky(renderer, scene, map, evening) {
           c*=mix(mix(vec3(1.2,.84,.62),vec3(1.5,.9,.5),pow(s,3.)),vec3(1.02,.95,1.),smoothstep(0.,.55,up));
           { float grey=dot(c,vec3(.3,.55,.15)), away=.5-.5*dot(normalize(d.xz+1e-5),normalize(sun.xz)); c=mix(c,vec3(grey)*vec3(1.03,.98,.99),.2+.45*away)*(1.+.35*away); }
           c+=vec3(1.,.5,.18)*pow(s,14.)*.35+vec3(1.,.72,.36)*pow(s,140.)*1.6+vec3(1.,.86,.62)*smoothstep(.99872,.9992,s)*(1.-box)*24.;
+        }
+        if(storm>.5){ // the same clouds with the light gone out of them, and darker ones hanging below
+          vec3 p=d/max(d.y+.12,.05); float low=0., k=.5; vec2 q=p.xz*.55+3.; for(int i=0;i<5;i++){ vec2 j=floor(q), f=fract(q); f=f*f*(3.-2.*f); vec4 h=fract(sin(vec4(dot(j,vec2(127.1,311.7)),dot(j+vec2(1.,0.),vec2(127.1,311.7)),dot(j+vec2(0.,1.),vec2(127.1,311.7)),dot(j+1.,vec2(127.1,311.7))))*4375.85453); low+=k*mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y); q=mat2(1.6,1.2,-1.2,1.6)*q; k*=.5; }
+          float grey=min(dot(c,vec3(.3,.59,.11)),1.); c=vec3(.86,.94,1.04)*(.05+.4*smoothstep(.2,.8,low))*(.75+.4*grey);
+          c+=flash*vec3(.8,.9,1.2)*(.25+2.2*pow(max(dot(d,normalize(vec3(.5,.35,-.8))),0.),5.))*(.4+low);
         }
         return c;
       }
@@ -103,7 +109,7 @@ function sky(renderer, scene, map, evening) {
   scene.add(dome);
   return {
     hang() {
-      const k = night.value ? 2 : dusk.value;
+      const k = night.value ? 2 : storm.value ? 3 : dusk.value;
       picture.value = dusk.value ? evening : map;
       turn.value = SKY_SUN[dusk.value ? 'dusk' : 'day'] - now.bearing / (Math.PI * 2);
       now.fog.getRGB(haze.value, THREE.SRGBColorSpace);
@@ -118,6 +124,7 @@ function sky(renderer, scene, map, evening) {
       scene.environment = air[k];
       scene.environmentIntensity = dusk.value ? 1.2 : 1;
     },
+    again() { for (const k in air) { air[k].dispose(); delete air[k]; } this.hang(); },
     // Turns the light at night to a compass bearing.
     turn(bearing) { face.value = bearing; scene.environmentRotation.y = night.value ? -bearing : 0; },
   };
@@ -454,10 +461,11 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   let bearing = 0, since = 1;
   return {
     light, open, prepare,
+    again() { walls.again(); air.again(); }, // the graphics chip has forgotten whatever was painted on it
     // Sunset, day or night: the sky, the light, the haze, and everything that glows.
     time(name) {
       now = TIMES[name] || TIMES.dusk;
-      night.value = now === TIMES.night ? 1 : 0; dusk.value = now === TIMES.dusk || now === TIMES.rain ? 1 : 0; rain.value = now === TIMES.rain ? 1 : 0;
+      night.value = now === TIMES.night ? 1 : 0; dusk.value = now === TIMES.dusk || now === TIMES.rain || now === TIMES.storm ? 1 : 0; rain.value = now === TIMES.rain || now === TIMES.storm ? 1 : 0; storm.value = now === TIMES.storm ? 1 : 0; flash.value = 0;
       air.hang();
       scene.fog.color.copy(now.fog); scene.fog.near = now.near; scene.fog.far = now.far;
       light.color.set(now.sun); light.intensity = now.power;
@@ -467,8 +475,9 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       glows.done();
     },
     // Whatever moves by itself: the sea, the big wheel, and which of the parked cars are drawn.
-    sun: () => night.value ? null : toSun(now),
+    sun: () => night.value || storm.value ? null : toSun(now),
     tick(dt, camera, bike) {
+      if (storm.value) light.intensity = now.power + flash.value * 9;
       gust.value += dt; field?.follow(camera, bike);
       coast.update(dt, camera); town.update(dt, camera);
       if ((since += dt) > 0.2) { since = 0; thin(camera.position); }

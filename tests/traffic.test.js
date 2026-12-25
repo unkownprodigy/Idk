@@ -49,11 +49,11 @@ function run(seconds, speed, x, watch, wreck) {
   assert(near > 1.5 && s.hits === 0, 'they do not run him over');
   assert(s.moves > 5 && s.horns > 0, 'they go round, and some complain');
 }
-{ // Stopped dead after a crash.
-  let near = Infinity, warned = 0;
-  const s = run(60, 0, LANES[0], (t, me, at) => { for (const c of t.cars) if (c.on && Math.abs(c.x - me.x) < c.wide + 0.6) near = Math.min(near, Math.abs(gap(me.d, c.d)) - c.len - 2.6), warned += c.hazard > 0; }, true);
-  console.log('wreck      ', JSON.stringify(s), 'closest', near.toFixed(1));
-  assert(near > 1.5 && s.hits === 0 && warned > 0, 'they stop for a wreck, hazards on');
+{ // Stopped dead after a crash. Now and then everybody finds a way round and nobody needs his hazard lights, so it is judged over eight wrecks.
+  let near = Infinity, warned = 0, hits = 0;
+  for (let i = 0; i < 8; i++) hits += run(60, 0, LANES[0], (t, me, at) => { for (const c of t.cars) if (c.on && Math.abs(c.x - me.x) < c.wide + 0.6) near = Math.min(near, Math.abs(gap(me.d, c.d)) - c.len - 2.6), warned += c.hazard > 0; }, true).hits;
+  console.log('wreck      ', JSON.stringify({ hits, warned }), 'closest', near.toFixed(1));
+  assert(near > 1.5 && hits === 0 && warned > 0, 'they stop for a wreck, hazards on');
 }
 { // Riding at them on the wrong side.
   const s = run(60, 45, -LANES[0]);

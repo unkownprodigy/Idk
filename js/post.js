@@ -85,12 +85,22 @@ export class Lens {
       void main(){ vec2 o=(at-sun)*vec2(aspect,1.); vec3 c=texture2D(map,at).rgb; gl_FragColor=vec4(step(.99999,texture2D(depth,at).r)*c*c*exp(-dot(o,o)*7.),1.); }`);
     this.stream = pass({ map: none, sun: v2(), far: 1 }, `uniform sampler2D map; uniform vec2 sun; uniform float far;
       void main(){ vec2 s=(sun-at)*far/10.; vec3 c=vec3(0.); float k=1.; for(int i=0;i<10;i++){ c+=texture2D(map,at+s*float(i)).rgb*k; k*=.9; } gl_FragColor=vec4(c/6.5,1.); }`);
-    this.last = pass({ map: none, depth: none, near: none, wide: none, shade: none, wet: none, beams: none, lens: mat(), unlens: mat(), world: mat(), before: mat(), bike: v3(), sun: v3(), px: v2(), glow: 0.5, rush: 0, clock: 0, warm: 0, blur: 0, level: 0, focus: 0, aspect: 1, streaming: 0 }, `
-      ${PLACE} uniform sampler2D map,near,wide,shade,wet,beams; uniform mat4 world,before; uniform vec3 bike,sun; uniform vec2 px; uniform float glow,rush,clock,warm,blur,level,focus,aspect,streaming;
+    this.last = pass({ map: none, depth: none, near: none, wide: none, shade: none, wet: none, beams: none, lens: mat(), unlens: mat(), world: mat(), before: mat(), bike: v3(), sun: v3(), px: v2(), glow: 0.5, rush: 0, clock: 0, warm: 0, blur: 0, drops: 0, flash: 0, alarm: v2(), level: 0, focus: 0, aspect: 1, streaming: 0 }, `
+      ${PLACE} uniform sampler2D map,near,wide,shade,wet,beams; uniform mat4 world,before; uniform vec3 bike,sun; uniform vec2 px; uniform vec2 alarm; uniform float glow,rush,clock,warm,blur,drops,flash,level,focus,aspect,streaming;
       vec3 disc(vec2 c,float r,vec3 tint){ vec2 o=(at-c)*vec2(aspect,1.); float d=length(o)/r; return tint*smoothstep(1.,.86,d)*(.45+.55*d*d); }
+      // Water on the lens: small drops that dry up where they land, and a few that run down. xy: how each one bends the picture
+      vec3 water(vec2 p,float t){
+        vec3 all=vec3(0.);
+        for(int k=0;k<2;k++){ float n=k==0?7.:13.; vec2 q=p*vec2(aspect,1.)*n+float(k)*5.3, id=floor(q); vec3 h=fract(sin(vec3(dot(id,vec2(127.1,311.7)),dot(id,vec2(269.5,183.3)),dot(id,vec2(419.2,371.9))))*43758.5453);
+          float age=fract(t*.13+h.z), here=step(.62,fract(h.x*7.3+floor(t*.13+h.z)*.37)); vec2 o=q-id-.5-(h.xy-.5)*.55; o.y+=age*age*.25*step(.7,h.y); float r=.17*(1.-age*.75)*(.6+.6*h.z), d=length(o*vec2(1.,.86))/r; float in_=here*smoothstep(1.,.8,d); all+=vec3(o/r*in_,in_); }
+        vec2 q=vec2(p.x*aspect*5.,p.y*1.4); float col=floor(q.x), h=fract(sin(col*91.7)*4375.5), run=fract(t*(.16+.14*h)+h*7.), y=1.25-run*1.6; vec2 o=vec2(q.x-col-.5-(h-.5)*.5-sin(p.y*22.+h*6.)*.06,(p.y-y)*3.4);
+        float d=length(o)/.13, in_=step(.55,h)*smoothstep(1.,.75,d); all+=vec3(o/.13*in_,in_);
+        float tail=step(.55,h)*smoothstep(.05,.015,abs(o.x))*step(0.,o.y)*smoothstep(1.4,0.,o.y); all.xy+=vec2(o.x/.05,0.)*tail*.35;
+        return all; }
       void main(){
+        vec3 drop=drops>.01?water(at,clock/60.)*drops*smoothstep(.12,.34,distance(at,vec2(.5,.45))):vec3(0.); vec2 here=at-drop.xy*vec2(.05/aspect,.05);
         vec2 off=at-.5; float r=dot(off,off)*2., j=grit(gl_FragCoord.xy+clock);
-        vec3 c=texture2D(map,at).rgb;
+        vec3 c=texture2D(map,here).rgb;
         if(level>1.5){
           float d=texture2D(depth,at).r; vec4 v=unlens*vec4(vec3(at,d)*2.-1.,1.); v/=v.w;
           if(focus>0.){ // a long lens for photos: he is sharp, what is far behind or in front is not
@@ -104,7 +114,7 @@ export class Lens {
             vec4 was=before*vec4(w,1.); vec2 go=(at-(was.xy/was.w*.5+.5))*blur;
             float keep=w.y>bike.y-.9||distance(w.xz,bike.xz)<1.?smoothstep(4.,6.5,distance(w,bike)):1.;
             go*=keep; float fast=length(go); if(fast>.045) go*=.045/fast;
-            if(fast>.0008&&was.w>0.){ float all=1.; for(int i=0;i<8;i++){ vec2 q=at-go*((float(i)+j)/8.); vec3 x=(world*vec4(seen(q),1.)).xyz; float k=smoothstep(3.5,5.,distance(x,bike))+step(x.y,bike.y-.95); k=clamp(k,0.,1.); c+=texture2D(map,q).rgb*k; all+=k; } c/=all; }
+            if(fast>.0008&&was.w>0.){ float all=1.; for(int i=0;i<8;i++){ vec2 q=here-go*((float(i)+j)/8.); vec3 x=(world*vec4(seen(q),1.)).xyz; float k=smoothstep(3.5,5.,distance(x,bike))+step(x.y,bike.y-.95); k=clamp(k,0.,1.); c+=texture2D(map,q).rgb*k; all+=k; } c/=all; }
           }
           float dark=texture2D(shade,at).r; float lum=dot(c,vec3(.3,.59,.11));
           c*=mix(vec3(1.),mix(vec3(dark),vec3(dark*.92,dark*.96,dark),.5),1.-smoothstep(.55,1.,lum)*.7);
@@ -120,6 +130,9 @@ export class Lens {
           }
         }
         c=1.-(1.-min(c,1.))*(1.-min(g,1.));
+        if(alarm.x+alarm.y>.003){ float foot=pow(1.-at.y,1.7)*.8+.2; // their lights, on the wet road and on everything near
+          vec3 shone=vec3(1.,.05,.07)*alarm.x*smoothstep(.75,0.,at.x)+vec3(.08,.2,1.)*alarm.y*smoothstep(.25,1.,at.x); c+=shone*foot*(.1+c*1.25); }
+        c*=1.+drop.z*(.25-length(drop.xy)*.45); c+=flash*vec3(.1,.12,.16)*(1.-c);
         float l=dot(c,vec3(.3,.59,.11));
         c=mix(c,c*c*(3.-2.*c),.2);
         c*=mix(vec3(1.),mix(vec3(.965,.99,1.045),vec3(1.025,1.,.965),smoothstep(.15,.75,l)),warm);
@@ -184,7 +197,7 @@ export class Lens {
     }
     const moved = this.was.distanceTo(camera.position), blur = level > 1 && !o.focus && o.dt > 0 && moved < 12 ? Math.min(1, 0.011 / o.dt) : 0;
     this.#pass(last, null, { map, depth, near: a.texture, wide: d.texture, shade: shade.texture, wet: wet.texture, beams: beams2.texture, lens, unlens, world, before: this.before, bike: o.bike, sun: new THREE.Vector3(sun.x, sun.y, flare * (o.sun ? 1 : 0)),
-      px, glow: o.glow, rush: o.rush, clock: o.clock % 97 * 60 | 0, warm: o.warm, blur, level, focus: o.focus || 0, aspect: w / h, streaming });
+      px, glow: o.glow, rush: o.rush, clock: o.clock % 97 * 60 | 0, warm: o.warm, blur, drops: o.drops || 0, flash: o.flash || 0, alarm: o.alarm || new THREE.Vector2(), level, focus: o.focus || 0, aspect: w / h, streaming });
     this.before.copy(this.now); this.was.copy(camera.position);
     renderer.shadowMap.autoUpdate = shadows;
   }

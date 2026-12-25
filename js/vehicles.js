@@ -10,7 +10,7 @@ import { night, dusk, lit, Glows } from './night.js';
 const PAINT = [1, 1, 1, 1, 0.34, 0.22, 0], PLASTIC = [0.018, 0.018, 0.02, 0, 0.62, 0, 0], RUBBER = [0.016, 0.016, 0.017, 0, 0.92, 0, 0], GAP = [0.004, 0.004, 0.004, 0, 1, 0, 0];
 const GLASS = [0.012, 0.016, 0.018, 0, 0.04, 0.55, 0], CHROME = [0.62, 0.63, 0.65, 0, 0.16, 1, 0], ALLOY = [0.42, 0.43, 0.45, 0, 0.3, 0.9, 0], STEEL = [0.13, 0.13, 0.135, 0, 0.55, 0.6, 0];
 const WHITE = [0.72, 0.72, 0.7, 0, 0.42, 0.05, 0], PLATE = [0.7, 0.7, 0.66, 0, 0.5, 0, 0], RED = [0.42, 0.012, 0.012, 0, 0.14, 0, 0], TAPE = [0.55, 0.03, 0.02, 0, 0.3, 0, 0];
-const BRAKE = [0.2, 0.004, 0.004, 0, 0.12, 0, 1], LEFT = [0.5, 0.17, 0.01, 0, 0.15, 0, 2], RIGHT = [0.5, 0.17, 0.01, 0, 0.15, 0, 3], HEAD = [0.55, 0.58, 0.62, 0, 0.07, 0.2, 4], TAIL = [0.3, 0.008, 0.008, 0, 0.12, 0, 5], MARK = [0.5, 0.2, 0.02, 0, 0.2, 0, 6];
+const BRAKE = [0.2, 0.004, 0.004, 0, 0.12, 0, 1], LEFT = [0.5, 0.17, 0.01, 0, 0.15, 0, 2], RIGHT = [0.5, 0.17, 0.01, 0, 0.15, 0, 3], HEAD = [0.55, 0.58, 0.62, 0, 0.07, 0.2, 4], TAIL = [0.3, 0.008, 0.008, 0, 0.12, 0, 5], MARK = [0.5, 0.2, 0.02, 0, 0.2, 0, 6], FLASH_RED = [0.4, 0.01, 0.01, 0, 0.1, 0, 7], FLASH_BLUE = [0.01, 0.04, 0.45, 0, 0.1, 0, 8];
 const blinker = x => x > 0 ? RIGHT : LEFT;
 
 class Builder {
@@ -218,12 +218,25 @@ function trim(b, s, o) { // mirrors, handles, door edges, wipers and exhaust
 }
 
 const MODELS = {
-  sedan(b, near) {
-    const s = { r: 1, wheels: [-4.5, 4.2], nose: 0.42, tail: 0.2, skin: carSkin({ front: -6.35, back: 6.35 }), cuts: [-6.35, 6.35],
+  sedan(b, near, livery = s => s) {
+    const s = { r: 1, wheels: [-4.5, 4.2], nose: 0.42, tail: 0.2, skin: livery(carSkin({ front: -6.35, back: 6.35 })), cuts: [-6.35, 6.35, -2.35, 4],
       body: [[-7.1, 2.25, 0.72, 1.98, 0.06], [-6.75, 2.6, 0.58, 2.22, 0.12], [-6, 2.74, 0.52, 2.44, 0.16], [-4.4, 2.78, 0.5, 2.68, 0.16], [-2.9, 2.78, 0.5, 2.86, 0.1], [0, 2.76, 0.5, 2.96, 0.04], [3.2, 2.78, 0.5, 3.06, 0.06], [5.2, 2.76, 0.54, 3.12, 0.1], [6.5, 2.66, 0.66, 3.1, 0.06], [7.05, 2.46, 0.8, 2.98, 0.02]],
       cab: [[-3.1, 2.36, 2.84, 2.2, 2.88], [-0.75, 2.42, 2.92, 1.86, 4.18], [-0.45, 2.42, 2.93, 1.86, 4.24], [1.15, 2.42, 2.97, 1.88, 4.3], [1.4, 2.42, 2.97, 1.88, 4.3], [2.9, 2.4, 3.02, 1.84, 4.18], [3.3, 2.4, 3.03, 1.82, 4.12], [5.5, 2.25, 3.1, 2.0, 3.16]], panes: ['screen', 'post', 'pane', 'post', 'pane', 'solid', 'rear'] };
     hull(b, s, near); cabin(b, s);
     if (near) trim(b, s, { doors: [-2.35, 1.28, 4.0], handles: [0.7, 3.3], mirror: -1.9, mirrorY: 3.12, wiper: [-2.85, 2.98], pipes: [-1.6, 1.6] });
+    return s;
+  },
+  cop(b, near) { // the same car with white doors, a bar of lights on the roof and one to push with in front
+    const s = MODELS.sedan(b, near, skin => (part, row, z, across) => { const m = skin(part, row, z, across); return m === PAINT && part === 'side' && z > -2.35 && z < 4 ? WHITE : m; });
+    block(b, 3.1, 0.1, 0.5, 0, 4.32, 0.5, PLASTIC);
+    for (const x of [1, -1]) for (const k of near ? [0.28, 0.72, 1.16] : [0.72]) block(b, near ? 0.4 : 1.3, 0.27, 0.62, x * k, 4.5, 0.5, x > 0 ? FLASH_BLUE : FLASH_RED);
+    block(b, 0.16, 0.24, 0.5, 0, 4.48, 0.5, CHROME);
+    for (const x of [1, -1]) block(b, 0.16, 1.5, 0.2, x * 0.75, 1.55, -7.72, PLASTIC);
+    for (const y of [1.0, 1.6, 2.2]) block(b, y > 2 ? 1.7 : 3.4, 0.14, 0.14, 0, y, -7.76, PLASTIC);
+    if (near) { // the word on its doors, a dot at a time
+      const LETTERS = ['111101111100100', '111101101101111', '100100100100111', '010010010010010', '111100100100111', '111100111100111'];
+      LETTERS.forEach((l, i) => [...l].forEach((on, k) => { if (+on) for (const x of [1, -1]) block(b, 0.03, 0.17, 0.16, x * 2.79, 2.35 - (k / 3 | 0) * 0.165, 0.82 + (x > 0 ? -1 : 1) * ((i - 2.5) * 0.66 + (k % 3 - 1) * 0.155), GAP); }));
+    }
     return s;
   },
   hatch(b, near) {
@@ -386,6 +399,8 @@ const paintwork = () => {
       else if(lamp==2) totalEmissiveRadiance+=vec3(1.,.34,.015)*4.*vLamps.y;
       else if(lamp==3) totalEmissiveRadiance+=vec3(1.,.34,.015)*4.*vLamps.z;
       else if(lamp==4) totalEmissiveRadiance+=mix(vec3(1.,.95,.86),vec3(.94,.97,1.),night)*(.05+1.7*bulb)*(.1+2.6*vLamps.w+(4.+6.*vLamps.w)*max(night,dusk_));
+      else if(lamp==7) totalEmissiveRadiance+=vec3(1.,.02,.02)*9.*vLamps.y;
+      else if(lamp==8) totalEmissiveRadiance+=vec3(.03,.16,1.)*11.*vLamps.z;
       else if(lamp==5) totalEmissiveRadiance+=vec3(1.,.012,.012)*(.35+.5*night);
       else if(lamp==6) totalEmissiveRadiance+=vec3(1.,.38,.03)*.9;`);
   };
@@ -417,11 +432,11 @@ function ahead() {
   t.needsUpdate = true;
   return t;
 }
-const LAMPS = { sedan: 2.1, hatch: 2.2, suv: 2.7, pickup: 3, van: 2.7, box: 2.9, semi: 3.4, trailer: 3.2 }; // how high they sit
+const LAMPS = { sedan: 2.1, cop: 2.1, hatch: 2.2, suv: 2.7, pickup: 3, van: 2.7, box: 2.9, semi: 3.4, trailer: 3.2 }; // how high they sit
 
 // Colours as they turn up on a real road: mostly white, black, grey and silver.
 export const COLOURS = ['#e9e8e4', '#e4e4e0', '#0d0e10', '#121316', '#3a3d42', '#55585c', '#9fa3a6', '#8b9094', '#1b2c4a', '#6e1216', '#24447a', '#c9c7bf', '#4b4a42', '#17191c', '#a8221c', '#2f4238'];
-const FLEET = { van: ['#e9e8e4', '#e9e8e4', '#dcdcd8', '#23262b'], box: ['#e9e8e4', '#d8a21c', '#e9e8e4'], semi: ['#8f1418', '#14264c', '#e4e4e0', '#1a1b1e'] };
+const FLEET = { cop: ['#0b0c0e'], van: ['#e9e8e4', '#e9e8e4', '#dcdcd8', '#23262b'], box: ['#e9e8e4', '#d8a21c', '#e9e8e4'], semi: ['#8f1418', '#14264c', '#e4e4e0', '#1a1b1e'] };
 const NEAR = 150; // units; the simpler models take over past this
 
 export class Fleet {
@@ -466,6 +481,7 @@ export class Fleet {
       ease('brake', c.brake ? 1 : 0, 26);
       ease('left', blink && (c.hazard > 0 || side < 0) ? 1 : 0, 22);
       ease('right', blink && (c.hazard > 0 || side > 0) ? 1 : 0, 22);
+      if (c.siren) { const t = this.clock * 2.6 % 1; look.left = t < 0.5 && t * 8 % 1 < 0.6 ? 1 : 0; look.right = t >= 0.5 && t * 8 % 1 < 0.6 ? 1 : 0; }
       const across = (c.x - look.old) / Math.max(dt, 1e-3); look.old = c.x;
       ease('roll', clamp(across * 0.0022, -0.02, 0.02) * c.dir, 3);
       const beam = c.flash > 0 ? (this.clock * 7 % 1 < 0.6 ? 1 : 0.05) : 0.18;
@@ -498,6 +514,8 @@ export class Fleet {
     a.lamps.array.set(lamps, i * 4);
     a.motion.array.set(motion, i * 4);
     this.shade.setMatrixAt(this.shade.count++, AT.copy(M).scale(S.set(wide * 3, 1, len * 2 + wide * 1.1)));
+    if (c.siren) for (const [on, s, r, g, k] of [[look.left, -1, 1, 0.03, 0.04], [look.right, 1, 0.05, 0.2, 1]]) if (on) for (const f of [1, -1])
+      this.glows.add(M.elements[12] - fz * s * 0.8, 4.6, M.elements[14] + fx * s * 0.8, fx * f, 0, fz * f, r * 1.3, g * 1.3, k * 1.3, night.value || dusk.value ? 11 : 6);
     if (!night.value && !dusk.value) return;
     const x = M.elements[12], z = M.elements[14], y = LAMPS[kind];
     if (kind !== 'trailer') {

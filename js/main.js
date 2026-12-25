@@ -24,9 +24,9 @@ import { Fleet } from './vehicles.js';
 import { People } from './people.js';
 import { CROWD } from './town.js';
 import { Rigid, Ragdoll, setOpen } from './bodies.js';
-import { startAudio, updateAudio, thud, chime, whoosh, knock, surge, horn, setMuted, pauseAudio, setMusic, nextTrack, around, cheer, crashed, surface, cash as kaching, click, whistle, prime } from './audio.js';
+import { startAudio, updateAudio, thud, chime, whoosh, knock, surge, horn, setMuted, pauseAudio, setMusic, nextTrack, around, pour, siren, thunder, cheer, crashed, surface, cash as kaching, click, whistle, prime } from './audio.js';
 import { Lens } from './post.js';
-import { rain } from './nature.js';
+import { rain, storm, flash as bolt, Shower } from './nature.js';
 import { Tape } from './tape.js';
 import { record, recording, stop as cut, keep, canRecord } from './clip.js';
 import { SOUTH, NORTH, SIDE as EDGE_OF_TOWN } from './town.js';
@@ -41,7 +41,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway'; // the game's first name; changing it would lose everyone's progress
-const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], bikes: [0, 1], fit: {}, own: {}, fender: 100, fenders: {}, music: true, slowmo: true, looks: 'auto', level: 3, traffic: true, crew: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {}, name: '' };
+const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], bikes: [0, 1], fit: {}, own: {}, fender: 100, fenders: {}, music: true, slowmo: true, looks: 'auto', level: 3, traffic: true, police: true, crew: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {}, name: '' };
 // Inside the iPhone and iPad app (ios/) this hands saves, vibration and the screen lock to iOS.
 const native = window.webkit?.messageHandlers?.game;
 try { Object.assign(save, JSON.parse(window.savedGame || localStorage.getItem(KEY)) || {}); } catch {}
@@ -99,7 +99,7 @@ scene.add(underBike, underWheel);
 const gang = new Gang(scene, clothes, wheelOut, PHONE); // his crew
 fit(save.bike, save.tune);
 
-const HOURS = [['dusk', 'Sunset'], ['day', 'Day'], ['night', 'Night'], ['rain', 'After rain']];
+const HOURS = [['dusk', 'Sunset'], ['day', 'Day'], ['night', 'Night'], ['rain', 'After rain'], ['storm', 'Storm']];
 const hour = i => { world.time(HOURS[i][0]); document.body.classList.toggle('night', i === 2); };
 hour(save.time = HOURS[save.time] ? save.time : 0);
 const studio = buildStudio(renderer, scene, world.light);
@@ -116,7 +116,7 @@ const paint = () => {
   camera.updateMatrixWorld();
   mirror.draw(scene, camera, wheel.setFromMatrixPosition(bike.root.matrixWorld), free ? 99 : mode === 'crash' ? 0 : (ride.height - UP + 0.24) * UNITS);
   const [glow_, floor_] = night.value ? [0.75, 0.62] : dusk.value ? [0.36, 0.86] : [0.26, 0.93];
-  lens.draw(scene, camera, { bike: V(0, 2.4, -1.6).applyMatrix4(mode === 'crash' && !tape.on ? new THREE.Matrix4().setPosition(doll.now.pelvis) : bike.root.matrixWorld), sun: free || Math.abs(onRoad().x) > EDGE || d < TUNNEL.from || d > TUNNEL.to ? world.sun() : null, rain: rain.value, night: night.value, dt: paused ? 0 : clock - drawn, focus: orbit ? orbit.away : tape.on ? seenFrom : 0, rush: calm || mode !== 'ride' ? 0 : clamp((ride.speed - 60) / 90, 0, 0.6) + rush * 0.7 + (1 - bullet) * 0.6, clock, glow: glow_, floor: floor_, warm: night.value ? 0.4 : 1 });
+  lens.draw(scene, camera, { bike: V(0, 2.4, -1.6).applyMatrix4(mode === 'crash' && !tape.on ? new THREE.Matrix4().setPosition(doll.now.pelvis) : bike.root.matrixWorld), sun: free || Math.abs(onRoad().x) > EDGE || d < TUNNEL.from || d > TUNNEL.to ? world.sun() : null, rain: rain.value, drops: storm.value * (view === EYES || tape.on ? 0.5 : 1) * shower.uniforms.much.value, flash: bolt.value, alarm: alarm(), night: night.value, dt: paused ? 0 : clock - drawn, focus: orbit ? orbit.away : tape.on ? seenFrom : 0, rush: calm || mode !== 'ride' ? 0 : clamp((ride.speed - 60) / 90, 0, 0.6) + rush * 0.7 + (1 - bullet) * 0.6, clock, glow: glow_, floor: floor_, warm: night.value ? 0.4 : 1 });
   drawn = clock;
 };
 
@@ -152,7 +152,7 @@ $('view').addEventListener('webglcontextlost', () => {
   const wait = () => { if (lost) document.hidden ? setTimeout(wait, 1000) : loading.restart(); };
   setTimeout(wait, 2500);
 });
-$('view').addEventListener('webglcontextrestored', () => { lost = false; if (window.game) resize(); });
+$('view').addEventListener('webglcontextrestored', () => { lost = false; if (!window.game) return; world.again(); studio.again(); resize(); });
 
 // ---------------------------------------------------------------- game state
 let mode = 'menu'; // menu, ride, crash
@@ -293,6 +293,7 @@ const smoke = new THREE.Points(puffGeo, new THREE.ShaderMaterial({
 }));
 smoke.frustumCulled = false;
 scene.add(smoke);
+const shower = new Shower(scene, PHONE);
 let nextPuff = 0, puffDebt = 0;
 function puff(at, velocity, amount, size = 1) {
   if (!tape.on) { const a = at.clone(), v = velocity.clone(); tape.note(() => puff(a, v, amount, size)); }
@@ -840,8 +841,10 @@ function drive(dt) {
     if (mode !== 'crash') { if (!ride.air || ride.height * UNITS < 5) seen.push({ d: wrap(at.d + span() / 2), x: at.x, v: at.v, len: 2.8, wide: 0.6 }); }
     else for (const p of [bikeHolder.position, doll.now.pelvis]) { const spot = locate(p.x, p.z); seen.push({ ...spot, v: 0, len: 3, wide: 1.6, wreck: true }); }
     seen.push(...gang.seen());
-    traffic.step(dt, at, seen);
-    for (const e of traffic.events) horn(e.car.dir < 0, clamp(1.5 - Math.abs(gap(at.d, e.car.d)) / 130, 0, 1) * clamp(1.6 - Math.abs(at.x) / 160, 0, 1) * (e.hard ? 1.3 : 0.9), e.car.heavy, e.hard ? 0.8 : 0.3);
+    traffic.police = save.police;
+    traffic.step(dt, { ...at, up: mode === 'ride' && up(ride, score) }, seen);
+    { const c = traffic.cop, far = Math.hypot(gap(at.d, c.d), at.x - c.x); siren(c.siren ? clamp(1.15 - far / 190, 0.05, 1) : 0, 1 + clamp((c.v - at.v) * Math.sign(gap(c.d, at.d)) / 1020, -0.1, 0.1)); }
+    for (const e of traffic.events) if (e.what !== 'horn') police(e); else horn(e.car.dir < 0, clamp(1.5 - Math.abs(gap(at.d, e.car.d)) / 130, 0, 1) * clamp(1.6 - Math.abs(at.x) / 160, 0, 1) * (e.hard ? 1.3 : 0.9), e.car.heavy, e.hard ? 0.8 : 0.3);
     traffic.events.length = 0;
   }
   fleet.draw(dt, at.d, show);
@@ -1175,6 +1178,7 @@ function draw() {
   if (recording()) write('tape', `0:${String(Math.floor(recording())).padStart(2, '0')}`);
   drawMate();
   write('cash', `$${save.cash.toLocaleString('en-US')}`);
+  { const c = traffic.cop, on = c.siren && mode !== 'menu'; write('cops', on ? `Police ${Math.max(0, Math.round(Math.hypot(gap(onRoad().d, c.d), onRoad().x - c.x) / UNITS - 3))} m` : ''); }
   write('speed', `${mph(mode === 'ride' ? shown : ride.speed)}`);
   write('fender', save.fender >= 40 ? '' : save.fender ? `Fender ${save.fender}%` : 'No fender');
   const angle = ride.rel * 180 / Math.PI, flying = mode === 'ride' && ride.air > 0.35, m = multiplier(score);
@@ -1248,6 +1252,7 @@ function drawPage() {
   $('looks').lastElementChild.textContent = LOOKS[save.looks] || LOOKS.auto;
   $('slowmo').setAttribute('aria-checked', save.slowmo);
   $('traffic').setAttribute('aria-checked', save.traffic);
+  $('police').setAttribute('aria-checked', save.police);
   $('crew').setAttribute('aria-checked', save.crew);
   $('help').setAttribute('aria-checked', save.help);
   $('hour').querySelector('span').textContent = HOURS[save.time][1];
@@ -1348,6 +1353,7 @@ $('menus').addEventListener('click', e => {
   else if (b.id === 'hour') { save.time = (save.time + 1) % HOURS.length; hour(save.time); follow(); fleet.draw(0, onRoad().d, save.traffic && save.learned); aside(); }
   else if (b.id === 'cam') look((view + 1) % (EYES + 1));
   else if (b.id === 'traffic') { save.traffic = !save.traffic; if (save.traffic) fillTraffic(); }
+  else if (b.id === 'police') { save.police = !save.police; }
   else if (b.id === 'crew') { save.crew = !save.crew; gather(); }
   else return;
   store();
@@ -1357,6 +1363,20 @@ $('menus').addEventListener('click', e => {
   $(b.id)?.focus({ preventScroll: true });
   $(page).scrollTop = at;
 });
+// How strongly the patrol car's lamps light up the picture: x red, y blue.
+const cast = new THREE.Vector2();
+function alarm() {
+  const c = traffic.cop, look = fleet.looks[c.id], at = onRoad();
+  if (!c.siren || mode === 'menu' || !save.traffic) return cast.set(0, 0);
+  const near = clamp(1.15 - Math.hypot(gap(at.d, c.d), at.x - c.x) / 110, 0, 1) * (night.value ? 0.8 : dusk.value ? 0.6 : 0.16) * (calm ? 0.4 : 1);
+  return cast.set(0.12 + 0.88 * look.left, 0.12 + 0.88 * look.right).multiplyScalar(near);
+}
+function police(e) {
+  const paid = Math.round((60 + e.time * 5) / 10) * 10;
+  if (e.what === 'chase') { toast('Police! Get away', 'hot', 2600); buzz([40, 60, 40]); }
+  else if (e.what === 'busted') { const lost = Math.floor(score.cash); score = newScore(); toast(lost ? `Busted. Lost $${lost}` : 'Busted', 'hot', 2600); buzz([120, 60, 120]); }
+  else { save.cash += paid; store(); toast(`${e.what === 'wreck' ? 'They crashed' : 'Lost them'}  +$${paid}`, 'good', 2600); kaching(0.5); if (e.what === 'wreck') { const p = place(e.car.d); thud(clamp(1.3 - Math.abs(gap(onRoad().d, e.car.d)) / 160, 0, 1), 190, 0.6); emit(V(p.x + e.car.x * Math.cos(p.yaw), 2, p.z - e.car.x * Math.sin(p.yaw)), V(0, 6, 0), 40, 20); } }
+}
 function pause(stop) {
   paused = stop;
   release();
@@ -1572,6 +1592,11 @@ function surroundings() {
 let cheered = false;
 let last = performance.now(), spare = 0, slow = 0;
 
+function weather(dt) {
+  const at = onRoad(), dry = Math.abs(at.x) < EDGE && at.d > TUNNEL.from && at.d < TUNNEL.to, strike = shower.update(dt, camera, dry, !free || Math.abs(at.x) < EDGE + 4, renderer.domElement.height);
+  if (strike) thunder(strike, 0.4 + (1 - strike) * 3);
+  pour(storm.value && mode !== 'menu' ? dry ? 0.12 : 0.75 + clamp(ride.speed / 300, 0, 0.25) : 0);
+}
 function tick(dt) {
   clock += dt;
   if (mode === 'ride') {
@@ -1588,10 +1613,12 @@ function tick(dt) {
   drawBike(dt);
   rideAlong(dt);
   people.update(dt, clock, { x: bike.root.matrixWorld.elements[12], y: bike.root.matrixWorld.elements[13], z: bike.root.matrixWorld.elements[14], up: mode === 'ride' && (ride.air > 0.3 || up(ride, score)) });
+  if (rain.value && mode === 'ride' && !ride.air && ride.speed > 22 && !(free && Math.abs(onRoad().x) > EDGE)) puff(axle(0.3), velocity().multiplyScalar(0.55).add(V(0, 3 + ride.speed * 0.05, 0)), dt * ride.speed * (storm.value ? 0.5 : 0.28), 0.5);
   moveSparks(dt);
   movePuffs(dt);
   blow(dt);
   placeCamera(dt);
+  weather(dt);
   trace(dt);
   follow(dt);
   surroundings();
@@ -1614,6 +1641,7 @@ function again(real) {
   fleet.draw(o.dt, o.d, save.traffic && save.learned);
   people.update(o.dt, clock, { x: o.middle.x, y: o.middle.y, z: o.middle.z, up: true });
   moveSparks(o.dt); movePuffs(o.dt);
+  weather(o.dt);
   wind.material.opacity = 0;
   paint();
 }

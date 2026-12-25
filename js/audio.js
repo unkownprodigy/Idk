@@ -128,6 +128,41 @@ export function around({ sea = 0, city = 0, country = 0, crowd = 0, tunnel = 0 }
   hold('crowd', crowd * 0.5, 1, master, 0.4);
   echo(tunnel);
 }
+// Rain: hiss for the air, and a lower rattle for whatever it falls on. A siren: one tone swept up and down, in two voices. Both only run while heard.
+const beds = {};
+function bed(name, level, make) {
+  if (!ctx) return;
+  let b = beds[name];
+  const t = ctx.currentTime;
+  if (!b) { if (level < 0.004) return; const gain = vol(0, master); b = beds[name] = { gain, ...make(gain) }; }
+  if (level >= 0.004) b.last = t;
+  else if (t > b.last + 1.5) { b.stop.forEach(s => s.stop()); b.gain.disconnect(); delete beds[name]; return; }
+  set(b.gain.gain, level, 0.12);
+  return b;
+}
+export function pour(level) {
+  bed('rain', level * 0.34, to => { const a = white(), b = white(); a.connect(sieve('highpass', 2600, 0.4, vol(0.3, to))); b.connect(sieve('bandpass', 640, 0.5, vol(0.55, to))); a.start(0, 0.3); b.start(0, 1.1); return { stop: [a, b] }; });
+}
+export function siren(level, pitch = 1) {
+  const b = bed('siren', level * 0.2, to => {
+    const tone = sieve('bandpass', 1300, 0.7, to), sweep = ctx.createOscillator(), depth = vol(340, tone.detune), voices = [1, 1.007].map(k => { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.k = k; o.frequency.value = 980 * k; o.connect(tone); o.start(); return o; });
+    depth.disconnect(); for (const o of voices) depth.connect(o.frequency);
+    sweep.type = 'triangle'; sweep.frequency.value = 0.42; sweep.connect(depth); sweep.start();
+    return { voices, sweep, stop: [...voices, sweep] };
+  });
+  if (!b) return;
+  for (const o of b.voices) set(o.frequency, 980 * o.k * pitch, 0.1);
+  set(b.sweep.frequency, Math.floor(ctx.currentTime / 5) % 2 ? 3.1 : 0.42, 0.01); // a long wail, then a quick yelp
+}
+export function thunder(power, wait) {
+  if (!ctx) return;
+  const t = ctx.currentTime + wait, s = white(), f = sieve('lowpass', 500, 0.6, vol(1, master)), g = vol(0, f);
+  s.loop = true; s.connect(g); s.start(t); s.stop(t + 6);
+  f.frequency.setValueAtTime(300 + power * 1500, t); f.frequency.exponentialRampToValueAtTime(70, t + 2.4);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2 + power * 0.55, t + 0.05);
+  for (let i = 1; i < 7; i++) g.gain.linearRampToValueAtTime((0.12 + Math.random() * 0.4) * (0.3 + power * 0.7) * (1 - i / 8), t + i * 0.42 + Math.random() * 0.2);
+  g.gain.linearRampToValueAtTime(0, t + 5.6);
+}
 let hall;
 // A tunnel's walls: noise that dies away in 1.6 s, duller as it goes. It is only wired in while there is a tunnel.
 function echo(amount) {

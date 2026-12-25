@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 
 export const rain = { value: 0 }; // 1 when it has just stopped raining
+export const storm = { value: 0 }, flash = { value: 0 }; // while it is pouring; and a lightning bolt, as it fades
 export const gust = { value: 0 }; // the wind's clock, seconds
 // Where water stands on the road, 0..1. The road and its reflections both ask here, so that they agree.
 export const POOL = `
@@ -94,5 +95,52 @@ export class Field {
     const e = camera.matrixWorld.elements, u = this.uniforms, far = this.side * 0.36;
     u.middle.value.set(e[12] - e[8] * far, e[14] - e[10] * far); // most of it in front
     if (bike) u.rider.value.copy(bike);
+  }
+}
+
+// Falling rain, in a box that goes along with the camera. Every drop is a streak as long as it moves, seen from him, while a shutter is open.
+// Where it meets the road it jumps back up.
+const BOX = [70, 40, 70];
+export class Shower {
+  constructor(scene, phone) {
+    const n = phone ? 1500 : 3200, seed = new Float32Array(n * 6), end = new Float32Array(n * 2), s = phone ? 260 : 620;
+    for (let i = 0; i < n; i++) { const v = [Math.random(), Math.random(), Math.random()]; seed.set([...v, ...v], i * 6); end.set([0, 1], i * 2); }
+    this.uniforms = { t: { value: 0 }, eye: { value: new THREE.Vector3() }, go: { value: new THREE.Vector3() }, much: { value: 0 }, flash, high: { value: 800 } };
+    const head = `uniform float t, much, high; uniform vec3 eye, go; const vec3 BOX=vec3(${BOX.map(v => v.toFixed(1)).join()});`;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(seed, 3)); g.setAttribute('end', new THREE.BufferAttribute(end, 1));
+    const make = (vertexShader, fragmentShader) => new THREE.ShaderMaterial({ uniforms: this.uniforms, transparent: true, depthWrite: false, vertexShader: head + vertexShader, fragmentShader: 'uniform float flash, much;' + fragmentShader });
+    this.fall = new THREE.LineSegments(g, make(`attribute float end; varying float a;
+      void main(){ vec3 way=vec3(4.+position.x*2.,-29.-position.z*6.,2.), p=mod(position*BOX+way*t-eye,BOX)-BOX*.5+eye;
+        p+=(way-go)*end*.026; vec4 m=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*m; float far=-m.z; a=(.22+.34*position.y)*smoothstep(1.2,5.,far)*smoothstep(35.,20.,far)*(1.-end*.6)*much; if(p.y<0.) a=0.; }`,
+    'varying float a; void main(){ gl_FragColor=vec4(vec3(.74,.79,.85)+flash,a*(1.+flash)); }'));
+    const dots = new Float32Array(s * 3);
+    for (let i = 0; i < dots.length; i++) dots[i] = Math.random();
+    const d = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(dots, 3));
+    this.splash = new THREE.Points(d, make(`varying float age;
+      void main(){ float turn=t*4.6+position.y*9., n=floor(turn); age=fract(turn);
+        vec2 q=fract(position.xz+vec2(n*.618,n*.367)); vec3 p=vec3(mod(q.x*50.-eye.x,50.)-25.+eye.x,.05+age*(1.-age)*.9,mod(q.y*50.-eye.z,50.)-25.+eye.z);
+        vec4 m=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*m; gl_PointSize=clamp((.1+age*.3)*high*projectionMatrix[1][1]*.5/-m.z,1.,40.); if(much<.01) gl_Position=vec4(9.); }`,
+    `varying float age; void main(){ vec2 q=gl_PointCoord*2.-1.; float r=length(q), crown=smoothstep(.35,.1,abs(r-.6))*step(-.25,-q.y); if(r>1.) discard; gl_FragColor=vec4(vec3(.7,.75,.8)+flash,crown*(1.-age)*.4*much); }`));
+    for (const o of [this.fall, this.splash]) { o.frustumCulled = false; o.visible = false; o.renderOrder = 5; scene.add(o); }
+    this.was = new THREE.Vector3(1e9, 0, 0); this.next = 6; this.bolt = 0;
+  }
+  // dry: under a roof. ground: is there road all round him? Gives back 'thunder' and how near, when lightning strikes.
+  update(dt, camera, dry, ground, high) {
+    const u = this.uniforms, on = storm.value > 0;
+    this.fall.visible = on; this.splash.visible = on && ground;
+    flash.value = 0;
+    if (!on) return null;
+    u.high.value = high;
+    u.t.value = (u.t.value + dt) % 700;
+    u.much.value += ((dry ? 0 : 1) - u.much.value) * Math.min(1, dt * 6);
+    u.eye.value.setFromMatrixPosition(camera.matrixWorld);
+    if (dt > 0 && this.was.distanceTo(u.eye.value) < 12) u.go.value.lerp(this.was.sub(u.eye.value).divideScalar(-dt), 0.3);
+    this.was.copy(u.eye.value);
+    this.bolt = Math.max(0, this.bolt - dt);
+    if (this.bolt > 0) { const t = 0.55 - this.bolt; flash.value = this.power * (Math.exp(-t * 16) + (t > 0.16 ? 0.8 * Math.exp(-(t - 0.16) * 9) : 0)); }
+    if ((this.next -= dt) > 0) return null;
+    this.next = 9 + Math.random() * 17; this.bolt = 0.55; this.power = 0.3 + Math.random() * 0.7;
+    return this.power;
   }
 }

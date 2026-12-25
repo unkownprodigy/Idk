@@ -11,17 +11,20 @@ const { LOOKS, SHOP, KERB, HALF_STREET, WALK, PITCH, CROSS, SIDE, SOUTH, NORTH }
 
 // Eight photographed fronts in one texture, each on a layer of its own so that it can repeat. Their windows are marked in the alpha.
 export function facades(picture, panes, size) {
-  const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }), all = new Uint8Array(size * size * 4 * 8);
-  c.width = c.height = size;
-  g.imageSmoothingQuality = 'high';
-  for (let i = 0; i < 8; i++) {
-    const read = im => { const w = im.width / 4, h = im.height / 2; g.drawImage(im, i % 4 * w, (i >> 2) * h, w, h, 0, 0, size, size); return g.getImageData(0, 0, size, size).data; };
-    const out = all.subarray(i * size * size * 4, (i + 1) * size * size * 4);
-    out.set(read(picture));
-    const glass = read(panes);
-    for (let k = 0; k < glass.length; k += 4) out[k + 3] = glass[k];
-  }
-  const t = new THREE.DataArrayTexture(all, size, size, 8);
+  const paint = () => {
+    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }), all = new Uint8Array(size * size * 4 * 8);
+    c.width = c.height = size;
+    g.imageSmoothingQuality = 'high';
+    for (let i = 0; i < 8; i++) {
+      const read = im => { const w = im.width / 4, h = im.height / 2; g.drawImage(im, i % 4 * w, (i >> 2) * h, w, h, 0, 0, size, size); return g.getImageData(0, 0, size, size).data; };
+      const out = all.subarray(i * size * size * 4, (i + 1) * size * size * 4);
+      out.set(read(picture));
+      const glass = read(panes);
+      for (let k = 0; k < glass.length; k += 4) out[k + 3] = glass[k];
+    }
+    return all;
+  };
+  const t = new THREE.DataArrayTexture(paint(), size, size, 8);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
@@ -29,6 +32,7 @@ export function facades(picture, panes, size) {
   t.anisotropy = 8;
   t.needsUpdate = true;
   t.onUpdate = () => { t.image.data = null; }; // the graphics chip has it now
+  t.again = () => { t.image.data = paint(); t.needsUpdate = true; }; // and lost it
   return t;
 }
 export const lamps = { value: 0 }; // the share of windows with a light on
