@@ -1,4 +1,4 @@
-"""Sculpts the rider and writes assets/rider.glb (rigged, skinned, textured).
+"""Sculpts the rider and writes tools/rider.glb (rigged, skinned, textured).
    pip install numpy scipy scikit-image fast-simplification opencv-python-headless
 Units: 3 = 1 metre. Standing A-pose, +y up, facing -z, +x is the rider's right."""
 import json, os, pickle, struct, sys
@@ -11,7 +11,7 @@ from scipy.spatial import cKDTree
 from scipy.interpolate import RBFInterpolator
 from skimage import measure
 
-OUT = sys.argv[1] if len(sys.argv) > 1 else 'assets/rider.glb'
+OUT = sys.argv[1] if len(sys.argv) > 1 else 'tools/rider.glb'
 A = lambda *v: np.array(v, float)
 lin = lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
 srgb = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1 / 2.4) - .055)

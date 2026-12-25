@@ -75,7 +75,7 @@ export const WHEELIE = {
 export const COMBO = {
   link: 1.3, cashPerSecond: 8, stepEvery: 6, most: 20, scrapeBonus: 1.5,
   fresh: 4, stale: 0.4, // a move among the last few again pays this share and doesn't raise the multiplier
-  close: 15, inches: 35, swerve: 8, jumpCar: 40, knock: 4, trickPerSecond: 14,
+  close: 15, inches: 35, swerve: 8, jumpCar: 40, crew: 12, knock: 4, trickPerSecond: 14,
   // Airtime per second, then each flip and full turn. Landing in a wheelie pays double.
   airtime: 12, backflip: 60, frontflip: 85, spin: 55,
 };

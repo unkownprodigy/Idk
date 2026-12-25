@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import DATA from '../assets/people.js';
 import { night as dark, lit as streetlit } from './night.js';
 
-const NEAR = 140, GONE = 1100; // up to where a crowd is drawn in full, and where it is too small to see
+const NEAR = 140, GONE = 900; // up to where a crowd is drawn in full, and where it is too small to see
 const CHUNK = 20, SPREAD = 280; // most people in one draw call, and how far apart they may be
 const POSES = DATA.poses.length, row = name => DATA.poses.indexOf(name).toFixed(1), v3 = a => `vec3(${a.map(v => v.toFixed(4))})`;
 const REACT = { none: 0, film: 1, clap: 2, cheer: 3, filming: 4, walk: 5 }; // what someone does when he sees a wheelie. filming: has the phone up as soon as he comes near
@@ -197,20 +197,20 @@ function materials(uniforms, lit) {
 }
 
 // ---------------------------------------------------------------- who they are
-const SKIN = ['#e3b697', '#d9a683', '#cf9a73', '#c18a61', '#ab744c', '#91603d', '#76492e', '#5d3823', '#482b1c'];
+const SKIN = ['#e3b697', '#d9a683', '#cf9a73', '#c18a61', '#ab744c', '#93633f', '#7b4d31', '#674029', '#543220'];
 const HAIR = ['#14100e', '#1d1512', '#2e1e15', '#4a3020', '#6b482c', '#8f6b41', '#b8935c', '#87431f', '#8b8782'];
 const TOPS = ['#f2f0eb', '#17181b', '#8f9499', '#22304d', '#7fa8cc', '#d8c7a6', '#66714a', '#b23a36', '#d9a441', '#2f6f73', '#e3a9ae', '#a99bc9', '#d9713f', '#2f5a3c', '#5b7ba3', '#e9dfc9', '#7a2f3d', '#c9d3c0'];
 const JEANS = ['#33476b', '#4d678f', '#6f8bad', '#1b1c20', '#2a3447', '#8b8f93', '#a58c66', '#5a5f48', '#d9d2c3'], SHORTS = ['#b9a47e', '#24304a', '#1d1e22', '#66704f', '#7d9abb', '#e6e0d2', '#a85a43', '#8a8d90', '#3f6d74'];
 const DRESSES = ['#e0a93a', '#f1eee6', '#b8403c', '#26365a', '#4f8069', '#d98f94', '#7e93c4', '#1a1b1f', '#d6783f', '#93b7a6'], CAPS = ['#efece4', '#18191c', '#223353', '#a93430', '#c6b48f', '#4a6350', '#5f7fa6'];
 const SHOES = ['#eeece6', '#eeece6', '#1c1d20', '#8d9094', '#c9b896', '#a63a36', '#3a4d70'], LENSES = ['#0c0d10', '#1c130e', '#20262e'];
 const dice = seed => { let s = (Math.abs(seed) * 1e4 | 0) * 2654435761 >>> 0 || 1; return () => { s = s + 0x6d2b79f5 >>> 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
-const mix = new THREE.Color(), hex = c => mix.set(c).getHex(THREE.SRGBColorSpace);
+const at = new THREE.Vector3(), mix = new THREE.Color(), hex = c => mix.set(c).getHex(THREE.SRGBColorSpace);
 
 // Colours for the sixteen parts, in the order of the regions in the data. The last 8 bits: 0 leaves the part out, 255 is plain, and every
 // 10 below that is another kind: a pattern on a top, a beard on a face, how short the shorts are, 9 for bare skin.
-function outfit(rnd, react) {
+function outfit(rnd, react, i) {
   const pick = list => list[Math.floor(rnd() * list.length)], often = p => rnd() < p, kind = k => 255 - k * 10;
-  const body = [0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3][Math.floor(rnd() * 11)], man = body < 2, tone = Math.min(8, Math.floor(rnd() ** 1.25 * 9.5)), skin = SKIN[tone];
+  const body = [0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3][Math.floor(rnd() * 11)], man = body < 2, tone = Math.min(8, Math.floor(((i * 0.618 + rnd() * 0.3) % 1) ** 1.25 * 9.5)), skin = SKIN[tone]; // spread out, so that people side by side differ
   const hair = tone > 5 ? HAIR[Math.floor(rnd() * 2)] : pick(tone > 3 ? HAIR.slice(0, 4) : HAIR), top = pick(body === 3 ? DRESSES : TOPS);
   let second = pick(TOPS); while (second === top) second = pick(TOPS);
   const bare = [skin, kind(9)], legs = pick(body === 1 && often(0.75) ? SHORTS : JEANS), cap = often([0.22, 0.45, 0.14, 0.12][body]), tied = man ? often(0.07) : true;
@@ -225,7 +225,7 @@ function outfit(rnd, react) {
   ];
   // How far the hair stands out: flat under a cap, and round if it is tightly curled
   const puff = cap ? -0.035 : tone > 4 && often(0.35) ? 0.08 + rnd() * 0.1 : (rnd() - 0.4) * 0.03;
-  return { body, parts, puff, tall: (man ? 0.95 : 0.93) + rnd() * 0.11, wide: 0.96 + rnd() * 0.09, look: [body, top, legs] };
+  return { body, parts, puff, tall: (man ? 0.95 : 0.93) + rnd() * 0.11, wide: 0.96 + rnd() * 0.09, look: [body, top, legs, print === 3 ? 1 : print % 6] };
 }
 
 export class People {
@@ -243,8 +243,8 @@ export class People {
     const folk = spots.map((s, i) => {
       const seed = s.seed ?? (Math.sin(s.x * 12.9898 + s.z * 78.233 + i * 3.7) * 43758.5453 % 1 + 1) % 1, rnd = dice(seed + 0.0137 * i);
       const react = { film: REACT.filming, cheer: REACT.cheer, walk: REACT.walk }[s.act] ?? [REACT.none, REACT.film, REACT.clap, REACT.cheer, REACT.clap][Math.floor(rnd() * 5)];
-      // Nobody has the body, the top or the trousers of the last few beside him, as far as it goes.
-      let o; for (let n = 0; n < 24; n++) { o = outfit(rnd, react); if (last.every((l, k) => l[1] !== o.look[1] && l[2] !== o.look[2] && (k > 1 || l[0] !== o.look[0]))) break; }
+      // Nobody has the colours of the last few beside him, or the body and the pattern of the last two, as far as it goes.
+      let o; for (let n = 0; n < 24; n++) { o = outfit(rnd, react, i); if (last.every((l, k) => l[1] !== o.look[1] && l[2] !== o.look[2] && (k > 1 || l[0] !== o.look[0] && !(l[3] && l[3] === o.look[3])))) break; }
       last.unshift(o.look); last.length = Math.min(last.length, 5);
       o.parts.forEach(([c, a], k) => { const h = hex(c), at = (i * 16 + k) * 4; wear[at] = h >> 16; wear[at + 1] = h >> 8 & 255; wear[at + 2] = h & 255; wear[at + 3] = a; });
       const phoned = o.parts[11][1] && rnd() < 0.8;
@@ -266,11 +266,13 @@ export class People {
       for (const k of ['spot', 'self', 'mood']) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(f => f[k])), 4));
       g.instanceCount = list.length;
       const box = new THREE.Box3().setFromPoints(list.map(f => new THREE.Vector3(f.spot[0], f.spot[1] + 3, f.spot[2])));
+      if (list.some(f => f.mood[1] === REACT.walk)) box.expandByScalar(12);
       g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-      g.boundingSphere.radius += list.some(f => f.mood[1] === REACT.walk) ? 16 : 6.5; // arms, jumps and steps back
+      g.boundingSphere.radius += 6.5; // arms, jumps and steps back
       const mesh = new THREE.Mesh(g, cloth);
       mesh.customDepthMaterial = depth;
       mesh.receiveShadow = true;
+      mesh.userData.box = box;
       // Shadows are cast by the light version.
       mesh.onBeforeShadow = () => g.setDrawRange(DATA.near, DATA.far);
       mesh.onAfterShadow = () => this.show(mesh);
@@ -291,7 +293,7 @@ export class People {
     if (Math.hypot(x - t.x, z - t.z) > 80) t.set(x, y, z, 0); // he was put somewhere else
     t.lerp(rider.value, 1 - Math.exp(-dt * 4));
     for (const mesh of this.chunks) {
-      const { center, radius } = mesh.geometry.boundingSphere, far = Math.hypot(center.x - x, center.z - z) - radius;
+      const far = mesh.userData.box.distanceToPoint(at.set(x, y, z));
       mesh.visible = far < GONE;
       this.show(mesh, far < this.near);
     }

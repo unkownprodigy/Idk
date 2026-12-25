@@ -7,7 +7,9 @@ import { TOTAL, RADIUS, EDGE, wrap, gap, rampNear, locate } from './track.js';
 import * as road from './track.js';
 import * as land from './land.js';
 import { RAMPS } from './ramps.js';
-import { buildBike, buildRider } from './bike.js';
+import { buildBike } from './bike.js';
+import { loadRider, Figure, pose } from './figure.js';
+import { Gang } from './mates.js';
 import { buildSurron } from './surron.js';
 import { buildWorld, groundShadow } from './world.js';
 import { buildStudio } from './studio.js';
@@ -28,7 +30,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway'; // the game's first name; changing it would lose everyone's progress
-const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, fenders: {}, traffic: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {} };
+const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, fenders: {}, traffic: true, crew: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {} };
 // Inside the iPhone and iPad app (ios/) this hands saves, vibration and the screen lock to iOS.
 const native = window.webkit?.messageHandlers?.game;
 try { Object.assign(save, JSON.parse(window.savedGame || localStorage.getItem(KEY)) || {}); } catch {}
@@ -55,7 +57,8 @@ renderer.toneMappingExposure = 0.95;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 2600);
 const mirror = new Mirror(renderer);
-const [world, rider] = await Promise.all([buildWorld(renderer, scene, PHONE, mirror), buildRider(e => loading.part('rider.glb', e.loaded / 1000))]).catch(e => { loading.fail(); throw e; });
+const [world, clothes] = await Promise.all([buildWorld(renderer, scene, PHONE, mirror), loadRider(PHONE)]).catch(e => { loading.fail(); throw e; });
+const rider = new Figure(clothes);
 const BUILD = { varg: buildBike, surron: buildSurron }, shed = [];
 // Each bike is built the first time it is wanted.
 function wheelOut(i) {
@@ -73,6 +76,9 @@ const underBike = groundShadow(2.4, 8, 0.6), underWheel = groundShadow(1.1, 2.6,
 underBike.matrixAutoUpdate = underWheel.matrixAutoUpdate = false;
 scene.add(underBike, underWheel);
 
+const gang = new Gang(scene, clothes, wheelOut, PHONE); // his crew
+fit(save.bike, save.tune);
+
 const HOURS = [['dusk', 'Sunset'], ['day', 'Day'], ['night', 'Night']];
 const hour = i => { world.time(HOURS[i][0]); document.body.classList.toggle('night', i === 2); };
 hour(save.time = HOURS[save.time] ? save.time : 0);
@@ -81,7 +87,7 @@ studio.show(bike);
 let showroom = false; // the garage is open
 const wheel = V(0, 0, 0);
 const paint = () => {
-  flash.value = showroom ? 0 : night.value * (0.4 + 0.6 * Math.max(cine, rush)) + dusk.value * 0.3;
+  flash.value = showroom ? 0 : night.value * (0.4 + 0.6 * Math.max(cine, rush)) + dusk.value * 0.4;
   if (showroom) return studio.draw(clock, tall, 1 - save.fender / 100, calm);
   camera.updateMatrixWorld();
   mirror.draw(scene, camera, wheel.setFromMatrixPosition(bike.root.matrixWorld), free ? 99 : mode === 'crash' ? 0 : (ride.height - UP + 0.24) * UNITS);
@@ -160,6 +166,33 @@ function onRoad() {
   return { d: wrap(at.d - span() / 2), x: at.x, v: ride.speed * Math.cos(here.yaw - road.place(at.d).yaw) };
 }
 fillTraffic();
+
+// ---------------------------------------------------------------- the crew
+const been = []; // where he has been in the open world: that way they come after him
+const behind = back => { const p = been[been.length - 1 - Math.round(back / 6)]; return p && land.roomy(p[0], p[1]) ? p : null; };
+const him = () => ({ free, d, x, speed: mode === 'ride' ? ride.speed : 0, up: mode === 'ride' && up(ride, score), px: here.x, pz: here.z, yaw: here.yaw, trail: behind, motor: save.map });
+const riding = () => save.crew && save.learned; // alone until the first wheelie is learned
+const gather = far => { been.length = 0; if (riding()) gang.gather(him(), far); else gang.send(); fit(save.bike, save.tune); };
+let joined = 0, bumped = 0;
+function rideAlong(dt) {
+  if (!riding()) return;
+  const me = him(), last = been[been.length - 1];
+  if (free && (!last || Math.hypot(here.x - last[0], here.z - last[1]) > 6)) { been.push([here.x, here.z, here.yaw]); if (been.length > 45) been.shift(); }
+  gang.update(dt, me, cars, camera, clock);
+  fit(save.bike, save.tune);
+  if (mode !== 'ride') return;
+  const side = gang.touch(me, ride.height * UNITS);
+  bumped -= dt;
+  if (side && bumped < 0) { // handlebar to handlebar
+    bumped = 0.6;
+    if (!free) x = clamp(x - side * 0.3, -EDGE, EDGE);
+    ride.speed *= 0.985;
+    scuff();
+  }
+  const n = me.up && !ride.air ? gang.together(me) : 0;
+  joined = n ? joined + dt : Math.min(joined, 0);
+  if (joined > 1.6) { joined = -3.4; move('Crew wheelie', COMBO.crew * n, n > 1 ? ` x${n + 1}` : ''); }
+}
 
 // ---------------------------------------------------------------- sparks and debris
 function glowDot() {
@@ -380,6 +413,7 @@ function recover() {
   const [wide, long] = free ? [Math.abs(at.x) < 100 ? 99 : 0, 110] : [3, 45];
   for (const c of cars) if (c.on && Math.abs(c.x - at.x) < c.wide + wide && Math.abs(gap(at.d, c.d)) < c.len + long) traffic.send(c, { ...at, v: 60 });
   mode = 'ride';
+  gather(50); // they waited for him
 }
 
 // ---------------------------------------------------------------- input
@@ -747,6 +781,7 @@ function drive(dt) {
     const seen = [];
     if (mode !== 'crash') { if (!ride.air || ride.height * UNITS < 5) seen.push({ d: wrap(at.d + span() / 2), x: at.x, v: at.v, len: 2.8, wide: 0.6 }); }
     else for (const p of [bikeHolder.position, doll.now.pelvis]) { const spot = locate(p.x, p.z); seen.push({ ...spot, v: 0, len: 3, wide: 1.6, wreck: true }); }
+    if (riding()) seen.push(...gang.seen());
     traffic.step(dt, at, seen);
     for (const e of traffic.events) horn(e.car.dir < 0, clamp(1.5 - Math.abs(gap(at.d, e.car.d)) / 130, 0, 1) * clamp(1.6 - Math.abs(at.x) / 160, 0, 1) * (e.hard ? 1.3 : 0.9), e.car.heavy, e.hard ? 0.8 : 0.3);
     traffic.events.length = 0;
@@ -846,7 +881,7 @@ function drawBike(dt) {
     rider.draw(doll.now, 0, 0, 0, FLUNG);
   } else if (dt > 0 || !doll) {
     const grips = bike.grips.map(g => bike.root.worldToLocal(g.getWorldPosition(V(0, 0, 0))));
-    const p = body.step({ ride, crouch, slide, sink, tricks, grips, clock, road: roadside, fit: bike.fit }, dt), want = rider.pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees, p.trunk);
+    const p = body.step({ ride, crouch, slide, sink, tricks, grips, clock, road: roadside, fit: bike.fit }, dt), want = pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees, p.trunk);
     for (const k in want) want[k].applyMatrix4(bike.root.matrixWorld);
     headAim.copy(want.head);
     doll ||= new Ragdoll(want);
@@ -1125,6 +1160,7 @@ function drawPage() {
   $('repair').lastElementChild.innerHTML = save.fender >= 100 ? '' : save.cash >= FENDER.cost ? `<span class="buy">Replace, ${dollars(FENDER.cost)}</span>` : `Replace, ${dollars(FENDER.cost)}`;
   $('mute').setAttribute('aria-checked', !save.muted);
   $('traffic').setAttribute('aria-checked', save.traffic);
+  $('crew').setAttribute('aria-checked', save.crew);
   $('help').setAttribute('aria-checked', save.help);
   $('hour').querySelector('span').textContent = HOURS[save.time][1];
   $('cam').lastElementChild.textContent = NAMES[view];
@@ -1168,6 +1204,7 @@ $('menus').addEventListener('click', e => {
   else if (b.id === 'hour') { save.time = (save.time + 1) % HOURS.length; hour(save.time); follow(); fleet.draw(0, onRoad().d, save.traffic && save.learned); aside(); }
   else if (b.id === 'cam') look((view + 1) % (EYES + 1));
   else if (b.id === 'traffic') { save.traffic = !save.traffic; if (save.traffic) fillTraffic(); }
+  else if (b.id === 'crew') { save.crew = !save.crew; gather(); }
   else if (b.dataset.kind === 'bike') swap(+b.dataset.i);
   else if (b.dataset.kind) {
     const i = +b.dataset.i, map = b.dataset.kind === 'map', owned = map ? save.maps : save.colors, item = (map ? motors() : COLORS)[i];
@@ -1238,6 +1275,7 @@ function quit() {
   swerve = newSwerve();
   tricks.forEach(k => { k.on = false; });
   mode = 'menu';
+  gang.send();
   settle();
   if (!free && (rampNear(d, 14, 60, 30) || rampNear(d, 0, 60, 30))) d = START;
   fillTraffic();
@@ -1271,6 +1309,7 @@ function begin(open = false) {
   startAudio();
   if (PHONE && !native) { try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch {} stayAwake(); }
   mode = 'ride';
+  gather();
   document.body.classList.add('riding');
   show(null);
   camX = x;
@@ -1293,6 +1332,7 @@ function tick(dt) {
   drive(dt);
   tumble(dt);
   drawBike(dt);
+  rideAlong(dt);
   people.update(dt, clock, { x: bike.root.matrixWorld.elements[12], y: bike.root.matrixWorld.elements[13], z: bike.root.matrixWorld.elements[14], up: mode === 'ride' && (ride.air > 0.3 || up(ride, score)) });
   moveSparks(dt);
   movePuffs(dt);
@@ -1327,11 +1367,11 @@ function loop(now) {
 }
 // Prepare every material and draw one frame behind the loading screen, so the first second is smooth. A few at a time:
 // all at once can keep a slow graphics chip busy for so long that the phone takes it away.
-loading.part('build', 500);
+loading.part('build', 900);
 tick(1 / 60);
 world.tick(1, camera);
 const looks = new Map(), batches = [];
-scene.traverse(o => { if (o.material) looks.set([[o.material].flat().map(m => m.uuid), o.isInstancedMesh, !!o.instanceColor, o.isSkinnedMesh, mirror.shows(o)].join(), o); });
+scene.traverse(o => { if (o.material) looks.set([[o.material].flat().map(m => m.userData.same || m.uuid), o.isInstancedMesh, !!o.instanceColor, o.isSkinnedMesh, mirror.shows(o)].join(), o); });
 for (const [target, list] of [[null, [...looks.values()]], [mirror.target, [...looks.values()].filter(o => night.value && mirror.shows(o))]]) while (list.length) batches.push([target, list.splice(0, 6)]);
 for (const [i, [target, list]] of batches.entries()) {
   renderer.setRenderTarget(target); // the reflection on the road needs its own version of a material
@@ -1341,7 +1381,9 @@ for (const [i, [target, list]] of batches.entries()) {
   renderer.getContext().getError(); // waits for the chip to catch up
   loading.part('warm', 700 * (i + 1) / batches.length);
 }
+gang.rehearse(true);
 paint();
+gang.rehearse(false);
 show('title');
 ready = true;
 $('start').disabled = false;
@@ -1367,7 +1409,7 @@ setTimeout(function next() {
 }, 1500);
 
 // Used by tests/browser.js
-window.game = { get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt) { world.tick(dt, camera); tick(dt); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
+window.game = { rider, gang, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt) { world.tick(dt, camera); tick(dt); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === top && 'serviceWorker' in navigator && location.protocol === 'https:') {

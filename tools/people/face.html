@@ -1,0 +1,34 @@
+<!doctype html>
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.min.js","three/addons/":"/vendor/three/addons/"}}</script>
+<script type="module">
+// Unrolls the rider's painted face: 160 columns from -100 to 100 degrees round the head, 128 rows from -9.4 to 8.6 cm above the head joint.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const { scene } = await new GLTFLoader().loadAsync('/s/rider-original.glb');
+let head; scene.traverse(o => { if (o.isSkinnedMesh && o.userData.name === 'head') head = o; });
+const { position: P, uv: U, color: K } = head.geometry.attributes, I = head.geometry.index.array, img = head.material.map.image;
+const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0); const px = x.getImageData(0, 0, c.width, c.height).data;
+const N = 160, M = 128, C = 0.034, out = new Uint8Array(N * M * 3), depth = [];
+const lin = v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4, srgb = v => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+const p = Array.from(P.array);
+for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) {
+  const a = ((i + 0.5) / N * 200 - 100) * Math.PI / 180, y = 4.84 + (-9.4 + (j + 0.5) / M * 18) * C, oz = -0.08 + C, dx = Math.sin(a), dz = -Math.cos(a);
+  let best = 0, hit = null;
+  for (let t = 0; t < I.length; t += 3) {
+    const A = I[t] * 3, B = I[t + 1] * 3, D = I[t + 2] * 3;
+    if (Math.min(p[A + 1], p[B + 1], p[D + 1]) > y || Math.max(p[A + 1], p[B + 1], p[D + 1]) < y) continue;
+    const e1x = p[B] - p[A], e1y = p[B + 1] - p[A + 1], e1z = p[B + 2] - p[A + 2], e2x = p[D] - p[A], e2y = p[D + 1] - p[A + 1], e2z = p[D + 2] - p[A + 2];
+    const qx = -dz * e2y, qy = dz * e2x - dx * e2z, qz = dx * e2y, det = e1x * qx + e1y * qy + e1z * qz; if (Math.abs(det) < 1e-12) continue;
+    const tx = -p[A], ty = y - p[A + 1], tz = oz - p[A + 2], u = (tx * qx + ty * qy + tz * qz) / det; if (u < 0 || u > 1) continue;
+    const rx = ty * e1z - tz * e1y, ry = tz * e1x - tx * e1z, rz = tx * e1y - ty * e1x, v = (dx * rx + dz * rz) / det; if (v < 0 || u + v > 1) continue;
+    const s = (e2x * rx + e2y * ry + e2z * rz) / det; if (s > best) { best = s; hit = [t, u, v]; }
+  }
+  depth.push(+(best / C).toFixed(2));
+  if (!hit) continue;
+  const [t, u, v] = hit, w = 1 - u - v, at = [I[t], I[t + 1], I[t + 2]], mix = (g, k) => w * g(at[0], k) + u * g(at[1], k) + v * g(at[2], k);
+  const uu = mix((n, k) => U.getComponent(n, k), 0), vv = mix((n, k) => U.getComponent(n, k), 1), q = ((Math.floor(vv * c.height) % c.height) * c.width + Math.floor(uu * c.width) % c.width) * 4;
+  for (let k = 0; k < 3; k++) out[(j * N + i) * 3 + k] = Math.round(Math.min(255, srgb(lin(px[q + k]) * mix((n, m) => K.getComponent(n, m), k))));
+}
+let s = ''; for (const b of out) s += String.fromCharCode(b);
+window.result = 'FACE' + btoa(s); window.done = true;
+</script>

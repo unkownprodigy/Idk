@@ -103,7 +103,11 @@ export function buildCoast({ scene, sandMap, sandN, rock, green, asphalt, square
   lit(post[1], 0.6);
   for (let z = -HALF; z <= HALF; z += 7.5) posts.push(at(356.6, 0, z));
   group.add(scatter(...post, posts, !phone, 10, { until: 500 }));
-  for (const y of [3.4, 1.9, 0.7]) add(box(0.3, y > 3 ? 0.3 : 0.16, 2 * HALF).translate(356.6, y, 0), post[1]);
+  // Its bars in short lengths: one a kilometre long and as thin as this shows through whatever is in front of it.
+  const bars = new Mesher(), LONG = 50, along = [];
+  for (const y of [3.4, 1.9, 0.7]) bars.add('bar', box(0.3, y > 3 ? 0.3 : 0.16, LONG), '#fff', at(0, y, 0));
+  for (let z = -HALF + LONG / 2; z < HALF; z += LONG) along.push(at(356.6, 0, z));
+  group.add(scatter(bars.geometry('bar'), post[1], along, false, 6));
   const seats = new Mesher(), kiosks = new Mesher(), stall = new Mesher();
   for (let z = -1440; z < 1460; z += 58) if (Math.abs(z - CROSS[0]) > 24) bench(seats, 353.4, z, -Math.PI / 2);
   add(seats.geometry('trim'), trims);

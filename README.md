@@ -79,15 +79,18 @@ manufacturer's data.
 
 - `js/config.js`: the bikes, power, suspension, tyres, steering, the ramps' boost, payouts, prices, colours, how much riding help does
 - `js/ramps.js`: ramp shapes and where they stand round the loop
-- `js/land.js`: the open world: hills, trail, ramps, trees and rocks
+- `js/land.js`: the open world: hills, trail, ramps, trees and rocks; `js/town.js`: the plan of the city: streets, blocks, who stands where
 - `js/physics.js`: riding model; `js/score.js`: tricks and combos (`npm test` checks all of these)
 - `js/rider.js`: how his body moves on the bike, and the shape of each trick
 - `js/bodies.js`: crash physics: rigid-body bike and fender, ragdoll rider (he is one while riding too, holding on by his hands and feet)
+- `js/figure.js`: the rider on screen, near and far; `js/wardrobe.js`: helmets, masks, hats and clothes in other colours
+- `js/crew.js`: how the riders who come along think and ride (the same physics as his); `js/mates.js`: what they look like
 - `tools/make-rider.py`: sculpts the rider (skin, hair, clothes) from the character sheet in
-  `tools/rider-ref.png` and `tools/rider-body.png` and writes
-  `assets/rider.glb`, a standard rigged model
-- `js/bike.js`: the Stark VARG, and posing the rider; `js/surron.js`: the Surron; `js/parts.js`: wheels, mudguards and paint they share
-- `js/world.js`: sky, road, scenery
+  `tools/rider-ref.png` and `tools/rider-body.png` and writes `tools/rider.glb`, a standard rigged model.
+  `tools/pack-rider.mjs` then turns that into what the game loads: `assets/rider.js` and the pictures beside it
+- `js/bike.js`: the Stark VARG; `js/surron.js`: the Surron; `js/parts.js`: wheels, mudguards and paint they share
+- `js/world.js`: sky, road, scenery; `js/city.js` and `js/signs.js`: downtown; `js/coast.js`: beach, pier, sea and tunnel; `js/kit.js`: what they are built with
+- `js/people.js`: the crowd that stops to watch and film; `tools/people/` makes `assets/people.js`
 - `js/traffic.js`: how the other drivers behave (`npm test` checks it); `js/vehicles.js`: what they drive
 - `js/night.js`: night and day: the switch, street lights, the glow round lamps and its reflections
 - `js/studio.js`: the garage: lights and the mirror floor
