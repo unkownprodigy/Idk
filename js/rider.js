@@ -119,6 +119,52 @@ export const POSES = [
       return { hip: V(0, 2.6, -1.2), bend: -0.04, hands: [1, -1].map(s => V(s * 2.12, 4.55 + beat * s, -0.85)) };
     },
   },
+  { // Seat stand: both feet up on the seat, crouched over the bars and rising with every breath
+    ground(t) {
+      const rise = 0.1 * Math.sin(t * 2.6);
+      return { hip: V(0, 3.75 + rise, -0.75), bend: 1.02 - rise, feet: [1, -1].map(s => V(s * 0.24, 2.28, -0.95)), knees: [1, -1].map(s => V(s * 0.75, 0.3, -1)), free: [1, 1], head: -0.25 };
+    },
+    // Tsunami: nearly a handstand on the bars, legs whipping over
+    air(t) {
+      const kick = Math.sin(t * 6) * 0.12;
+      return { hip: V(0, 4.55, -1.25), bend: 1.95, feet: [V(0.28, 6.3 + kick, 0.2), V(-0.28, 6.3 - kick, 0.2)], knees: [V(0.3, 0.6, -1), V(-0.3, 0.6, -1)], free: [0, 0], head: -0.6 };
+    },
+  },
+  { // High chair: sat up on the front of the seat with both legs over the bars
+    ground(t) {
+      const beat = Math.sin(t * 5) * 0.09;
+      return { hip: V(0, 2.5, -1.6), bend: -0.02, feet: [V(0.55, 3.1 + beat, -3.9), V(-0.55, 3.1 - beat, -3.9)], knees: [1, -1].map(s => V(s * 0.35, 1, -0.2)), free: [0, 0] };
+    },
+    // Cliffhanger: hung from the bars by the tops of his feet, arms thrown up
+    air(t) {
+      const beat = Math.sin(t * 8) * 0.1;
+      return { hip: V(0, 4.25, -1.5), bend: -0.1, feet: [1, -1].map(s => V(s * 0.6, 2.95, -2.75)), knees: [1, -1].map(s => V(s * 0.6, 0.4, -1)), free: [0.4, 0.4], hands: [1, -1].map(s => V(s * 0.95, 7.2 + beat * s, -1.5)) };
+    },
+  },
+  { // Side saddle: both legs hanging down one side, as if it were a bench
+    ground(t, side) {
+      const beat = Math.sin(t * 4) * 0.16;
+      return {
+        hip: V(side * 0.3, 2.42, -1.1), bend: 0.5, tip: side * 0.1, twist: side * 0.35, rock: -side * 0.1,
+        feet: [V(side * 1.3, 0.9 + beat, -1.35), V(side * 1.3, 0.9 - beat, -0.95)], knees: [V(side, 0.5, -0.5), V(side, 0.5, -0.4)], free: [0, 0], over: swap(side, 0, 1),
+      };
+    },
+    // Nac-nac: one leg over the back of the seat and kicked out behind him, looking back at it
+    air(t, side) {
+      return {
+        hip: V(side * 0.75, 2.75, -0.95), bend: 0.7, tip: side * 0.32, twist: side * 0.45,
+        feet: swap(side, V(side * 0.62, 0.25, -1.5), V(side * 2.1, 2.1, 0.75)), knees: swap(side, V(side * 0.8, 0.2, -0.9), V(side * 0.8, 0.3, -0.5)), free: swap(side, 1, 0), over: swap(side, 0, 1),
+      };
+    },
+  },
+  { // Lay back: flat out along the rear fender, arms wherever the wind takes them
+    ground: (t, side, { ride }) => ({ hip: V(0, 2.32, -1.25), bend: -1.2 + clamp(ride.rel, 0, 1.2) * 0.5, arms: [0, 0], knees: [1, -1].map(s => V(s * 0.9, 0.6, -1)), head: 0.3 }),
+    // Rock solid: a Superman who has let go of the bars as well
+    air(t) {
+      const kick = Math.sin(t * 7) * 0.1;
+      return { hip: V(0, 3.6, -0.5), bend: 1.45, feet: [V(0.35, 3.45 + kick, 1.8), V(-0.35, 3.45 - kick, 1.8)], knees: [V(0.3, -1, 0.2), V(-0.3, -1, 0.2)], free: [0, 0], head: 0.7, hands: [1, -1].map(s => V(s * 2, 4 - kick * s, -1.9)) };
+    },
+  },
 ];
 
 export class Body {

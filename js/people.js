@@ -236,6 +236,7 @@ export class People {
     this.group = new THREE.Group();
     this.chunks = [];
     this.up = 0;
+    this.nearest = 999; // how far off the nearest of them are
     this.near = phone ? NEAR * 0.75 : NEAR;
     const wear = new Uint8Array(16 * 4 * Math.max(1, spots.length)), texture = new THREE.DataTexture(wear, 16, Math.max(1, spots.length));
     this.uniforms = { poses: { value: poses }, face: { value: face }, folds: { value: folds }, wear: { value: texture }, rider: { value: new THREE.Vector4(0, 0, 1e5, 0) }, trail: { value: new THREE.Vector4(0, 0, 1e5, 0) }, clock: { value: 0 }, dark: night };
@@ -292,8 +293,10 @@ export class People {
     rider.value.set(x, y, z, this.up);
     if (Math.hypot(x - t.x, z - t.z) > 80) t.set(x, y, z, 0); // he was put somewhere else
     t.lerp(rider.value, 1 - Math.exp(-dt * 4));
+    this.nearest = 999;
     for (const mesh of this.chunks) {
       const far = mesh.userData.box.distanceToPoint(at.set(x, y, z));
+      this.nearest = Math.min(this.nearest, far);
       mesh.visible = far < GONE;
       this.show(mesh, far < this.near);
     }

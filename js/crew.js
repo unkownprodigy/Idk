@@ -3,7 +3,7 @@
 import { PHYSICS as P, UNITS, WHEELIE } from './config.js';
 import { newRide, stepRide, STAND, UP, wrapAngle } from './physics.js';
 import { EDGE, RADIUS, RAMPS, wrap, gap, place, ground, rampNear } from './ramps.js';
-import { KNEES, HANDS, DRAG } from './score.js';
+import { TRICKS, KNEES, HANDS, DRAG, CHAIR, SADDLE, LAY } from './score.js';
 import * as land from './land.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), DEG = 180 / Math.PI;
@@ -16,7 +16,7 @@ export class Mate {
   constructor(id, random = Math.random) {
     Object.assign(this, { id, random, on: false, down: 0, fell: '', d: 0, x: 0, heading: 0, px: 0, pz: 0, yaw: 0, line: 0, want: 0, spot: 0, time: random() * 40, think: 0 });
     this.input = { throttle: 0, brake: 0, steer: 0, weight: 0, trick: 0, free: 0, hang: 0, palm: 0 };
-    this.tricks = [0, 1, 2, 3].map(i => ({ i, on: false, air: false, t: 0, side: 1 }));
+    this.tricks = TRICKS.map((_, i) => ({ i, on: false, air: false, t: 0, side: 1 }));
     this.plan = { up: false, left: 1 + random() * 3, tries: 0, trick: -1, wait: 2, flip: 0 };
     this.ride = newRide();
   }
@@ -114,7 +114,7 @@ export class Mate {
     // Tricks, once he has it steady.
     const steady = this.lifted && ride.rel > ride.balance * 0.7;
     if (plan.trick < 0 && steady && (plan.wait -= dt) < 0 && plan.left > 2.5) {
-      plan.trick = [KNEES, KNEES, 1, HANDS, DRAG][Math.floor(this.random() * 5)];
+      plan.trick = [KNEES, KNEES, 1, HANDS, DRAG, 4, CHAIR, SADDLE][Math.floor(this.random() * 8)];
       plan.hold = Math.min(plan.left - 1, this.between(2.5, 6));
       Object.assign(tricks[plan.trick], { on: true, air: false, t: 0, side: plan.trick === DRAG ? (this.random() < 0.5 ? -1 : 1) : -1 });
     }

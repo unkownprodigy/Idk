@@ -16,7 +16,9 @@ const steerSpace = slope(HEAD, RAKE);
 const X = x => px(x, 0)[0];
 const steerOutline = text => outline(text).map(steerSpace);
 
-export function buildBike() {
+const STREET = { slick: true, wall: 0.13, rimColor: '#c0161e' };
+// road: the supermoto, on smooth tyres and bigger rims.
+export function buildBike(road = false) {
   const root = new THREE.Group();
   const part = (mesher, parent = root) => { const g = mesher.group(materials()); parent.add(g); return g; };
   const b = new Mesher(), arm = new Mesher(); // arm: everything that moves with the swingarm
@@ -98,7 +100,7 @@ export function buildBike() {
   carried.position.set(0, -py, -pz);
   root.add(swing.add(carried));
   part(arm, carried);
-  const rear = part(wheel({ radius: 1, width: 0.44, disc: [0.29, 0.19], sprocket: [0.33, -0.2] }), carried);
+  const rear = part(wheel({ radius: 1, width: road ? 0.5 : 0.44, ...road && STREET, disc: [0.29, 0.19], sprocket: [0.33, -0.2] }), carried);
 
   // Rear mudguard on its own hinge, so it can bend and snap. Drawn slightly longer than
   // the photo so that it meets the road at the angle the physics expects.
@@ -149,7 +151,7 @@ export function buildBike() {
   const slider = new THREE.Group();
   turn.add(slider);
   part(low, slider);
-  const front = part(wheel({ radius: 1.03, width: 0.34, disc: [0.27, 0.19] }), slider);
+  const front = part(wheel({ radius: 1.03, width: road ? 0.4 : 0.34, ...road && STREET, disc: [0.27, 0.19] }), slider);
   front.position.y = -FORK;
 
   const hold = S(1184, 163);

@@ -3,6 +3,7 @@
 import { BIKES } from './config.js';
 import { newRide, wrapAngle } from './physics.js';
 import { wrap, gap, ground } from './ramps.js';
+import { TRICKS } from './score.js';
 import * as land from './land.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -19,6 +20,7 @@ function checked(card) {
   for (const k of ['paint', 'top', 'legs', 'shoes', 'gloves']) if (colour(l[k])) out[k] = l[k];
   return { name: plain(name) || 'Rider', bike: BIKES[bike] ? +bike : 0, paint: colour(paint) || '#e9e7e2', look: out, wrap: Number.isInteger(wrap) && wrap > 0 && wrap < 10 ? wrap : 0, rim: colour(rim), glow: glow === 'rainbow' ? glow : colour(glow) };
 }
+const bit = i => i < 4 ? i : i + 11; // three rows of four bits, the crash, then the other three rows
 const short = n => Math.round(n * 1000) / 1000;
 
 // Somebody else, seen a moment late. The same things to draw as one of the crew (crew.js).
@@ -26,7 +28,7 @@ export class Friend {
   constructor(peer) {
     Object.assign(this, { peer, id: 0, card: checked(), told: null, on: false, down: 0, fell: '', free: false, d: 0, x: 0, heading: 0, px: 0, pz: 0, yaw: 0, lag: null, line: 0 });
     this.ride = newRide();
-    this.tricks = [0, 1, 2, 3].map(i => ({ i, on: false, air: false, t: 0, side: 1 }));
+    this.tricks = TRICKS.map((_, i) => ({ i, on: false, air: false, t: 0, side: 1 }));
     this.past = [];
   }
   hear({ card, at }, now) {
@@ -62,9 +64,9 @@ export class Friend {
       Object.assign(this, { heading: yaw, d: wrap(a.a + run2 * u + run * Math.cos(yaw)), x: clamp(a.b + (b.b - a.b) * w + run * Math.sin(yaw), -31, 31) });
     }
     for (const k of this.tricks) {
-      const on = !!(near.flags >> k.i & 1);
+      const at = bit(k.i), on = !!(near.flags >> at & 1);
       k.t = on ? k.on ? k.t + dt : 0 : k.t;
-      Object.assign(k, { on, side: near.flags >> 4 + k.i & 1 ? 1 : -1, air: !!(near.flags >> 8 + k.i & 1) });
+      Object.assign(k, { on, side: near.flags >> 4 + at & 1 ? 1 : -1, air: !!(near.flags >> 8 + at & 1) });
     }
     ride.landing = this.flew && !ride.air ? 4 : 0;
     this.flew = ride.air > 0.3;
@@ -123,7 +125,7 @@ export class Friends {
     this.sent = now;
     this.silent = false;
     let flags = him.down ? 1 << 12 | (/car/.test(him.fell) ? 1 : /Into|Hit/.test(him.fell) ? 2 : 0) << 13 : 0;
-    for (const k of him.tricks) flags |= (k.on ? 1 : 0) << k.i | (k.side > 0 ? 1 : 0) << 4 + k.i | (k.air ? 1 : 0) << 8 + k.i;
+    for (const k of him.tricks) flags |= (k.on ? 1 : 0) << bit(k.i) | (k.side > 0 ? 1 : 0) << 4 + bit(k.i) | (k.air ? 1 : 0) << 8 + bit(k.i);
     const at = [Math.round(now), him.free ? 1 : 0, ...(him.free ? [him.px, him.pz, him.yaw] : [him.d, him.x, him.heading]).map(short), flags, ...NAMES.map(k => short(clamp(him.ride[k] || 0, ...FIELDS[k])))];
     this.room.presence({ at }).catch(() => {});
   }

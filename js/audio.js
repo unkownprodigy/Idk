@@ -1,5 +1,48 @@
-// All sound is synthesised, so there are no audio files.
-let ctx, master, motor, low, tone, motorGain, windGain, scrapeGain, skidGain, palmGain, noise, muted = false;
+// Real recordings and music (assets/sound, credits in licenses.txt), loaded in the background.
+// Until a file has arrived, or if it never does, the synthesised sound at the end of this file plays instead.
+let ctx, out, tapped, master, fx, motor, standIn, voices = 0, muted = false, ground = 'road';
+
+// Loops, and their length in seconds. The files hold a little more at both ends, because an MP3 never starts or stops exactly where it should.
+const LOOPS = { 'motor-low': 3.555125, 'motor-high': 3.555125, road: 4, dirt: 5, wind: 6, skid: 2.4, scrape: 1.9, palm: 2.4, crowd: 14, city: 16, sea: 16, country: 16 };
+// Single sounds: how many takes a file holds, and the seconds from one to the next.
+const SHOTS = { crash: [3, 2.2], thump: [3, 0.7], tap: [5, 0.4], whoosh: [3, 0.85], pass: [4, 1.2], boost: [1, 1.55], horn: [3, 1.1], cheer: [5, 2.5], woo: [3, 1.05], cash: [2, 1.3], bell: [1, 1.2], click: [2, 0.2] };
+const SONGS = { sunset: 80.84213, phonk: 84.3956, trap: 93.91306 };
+// What a ride needs first is fetched first.
+const ORDER = 'motor-low motor-high tap thump whoosh bell click road crash skid wind scrape palm boost horn cash woo dirt pass cheer crowd city sea country'.split(' ');
+const LEVEL = 0.62, MUSIC = 0.42, START = 0.1; // START: where a loop begins in its file
+
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const vol = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
+// Glides to a value. Changes too small to hear are skipped: that saves a phone hundreds of calls a second.
+const set = (p, v, ease = 0.05) => { if (Math.abs(v - p.goal) < 0.002 + Math.abs(v) * 0.005) return; p.goal = v; p.setTargetAtTime(v, ctx.currentTime, ease); };
+
+// ---- Loading
+const clips = {};
+let decoder, loading;
+const get = async name => {
+  const r = await fetch(new URL(`../assets/sound/${name}.mp3`, import.meta.url));
+  if (!r.ok) throw new Error(`${name}: ${r.status}`);
+  return r.arrayBuffer();
+};
+const decode = bytes => new Promise((ok, no) => {
+  const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  // 32 kHz takes a third less memory than 48, and these files hold nothing higher. Old iPhones only know 44.1.
+  if (!decoder) try { decoder = new Offline(1, 1, 32000); } catch { decoder = new Offline(1, 1, 44100); }
+  decoder.decodeAudioData(bytes, ok, no)?.catch(no); // with callbacks, for old iPhones too
+});
+// Where the sound really begins: some browsers leave an MP3's silent start in, others cut it off.
+const lead = b => { const d = b.getChannelData(0), n = b.sampleRate * 0.09; let i = 0; while (i < n && Math.abs(d[i]) < 0.02) i++; return i < n ? Math.max(0, i / b.sampleRate - 0.003) : 0; };
+// Fetches all but the music. May be called before the first ride. What fails is tried again at the next start.
+export function prime() {
+  return loading ||= (async () => {
+    const todo = ORDER.filter(name => !clips[name]);
+    const lane = async () => { for (let name; (name = todo.shift());) try { const b = await decode(await get(name)); if (SHOTS[name]) b.lead = lead(b); clips[name] = b; } catch { /* the synthesised sound stays */ } };
+    await Promise.all([lane(), lane(), lane()]); // three at a time, so the pictures get through as well
+    if (musicOn && !song && !cued) cue();
+    loading = null;
+  })();
+}
+const fetchAll = () => prime().then(() => song || nextTrack());
 
 let hushed = false; // paused on purpose
 // A phone call or another app can hold on to the sound. It then comes back at the next touch.
@@ -7,100 +50,247 @@ const wake = () => { if (ctx && !hushed && ctx.state !== 'running') ctx.resume()
 for (const e of ['touchend', 'pointerup', 'keydown']) addEventListener(e, wake, { passive: true });
 export function startAudio() {
   hushed = false;
-  if (ctx) return wake();
-  const Audio = window.AudioContext || window.webkitAudioContext;
-  if (!Audio) return;
-  ctx = new Audio();
-  master = ctx.createGain();
-  master.gain.value = muted ? 0 : 0.6;
-  master.connect(ctx.destination);
-  noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-  const data = noise.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  if (!ctx) {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
+    ctx = new Audio();
+    // A crash, a crowd and the music at once are too much for a speaker. This holds them down before they crackle.
+    const limit = ctx.createDynamicsCompressor();
+    for (const [k, v] of Object.entries({ threshold: -9, knee: 6, ratio: 20, attack: 0.002, release: 0.16 })) limit[k].value = v;
+    limit.connect(ctx.destination);
+    out = limit;
+    master = vol(muted ? 0 : LEVEL, limit);
+    fx = vol(1, master);
+    motor = ctx.createBiquadFilter();
+    motor.type = 'lowpass'; motor.connect(fx);
+    standIn = synth();
+  }
+  wake();
+  if (!muted) fetchAll(); // someone who plays without sound downloads none
+}
+export function setMuted(m) {
+  muted = m;
+  if (!ctx) return;
+  master.gain.setTargetAtTime(m ? 0 : LEVEL, ctx.currentTime, 0.02);
+  if (!m) fetchAll();
+}
+// The whole sound as a stream, for a clip.
+export function tap() { if (!ctx) return null; if (!tapped) { tapped = ctx.createMediaStreamDestination(); out.connect(tapped); } return tapped.stream; }
+export function pauseAudio(p) { hushed = p; if (ctx) p ? ctx.suspend().catch(() => {}) : wake(); }
 
-  const gain = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
-  motorGain = gain(0);
-  tone = ctx.createBiquadFilter();
-  tone.type = 'lowpass';
-  tone.connect(motorGain).connect(master);
-  const wire = (type, v) => { const o = ctx.createOscillator(), g = gain(v); o.type = type; o.connect(g); g.connect(tone); o.start(); return o; };
-  motor = [wire('sawtooth', 0.16), wire('triangle', 0.4), wire('sine', 0.14)];
-  low = wire('square', 0.05);
-  const hiss = (type, f, q) => {
-    const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = gain(0);
-    s.buffer = noise; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q;
-    s.connect(b); b.connect(g); g.connect(master); s.start();
-    return g;
-  };
-  windGain = hiss('bandpass', 500, 0.5);
-  scrapeGain = hiss('bandpass', 2600, 1.6);
-  skidGain = hiss('bandpass', 950, 5);
-  palmGain = hiss('bandpass', 1500, 0.8);
+// ---- Loops
+const looped = (buffer, seconds, to) => { const s = ctx.createBufferSource(); s.buffer = buffer; s.loop = true; s.loopStart = START; s.loopEnd = START + seconds; s.connect(to); return s; };
+const live = {};
+// Keeps a loop at this level and speed. It only runs while it can be heard, so there is little for a phone to do.
+function hold(name, level, rate = 1, to = fx, ease = 0.05) {
+  const t = ctx.currentTime, heard = level > 0.003;
+  let l = live[name];
+  if (!l) {
+    if (!heard || !clips[name]) return;
+    const gain = vol(0, to), src = looped(clips[name], LOOPS[name], gain);
+    src.playbackRate.value = rate;
+    src.start(t, START + Math.random() * LOOPS[name]);
+    l = live[name] = { gain, src };
+  }
+  if (heard) l.last = t;
+  else if (t > l.last + ease * 12) { l.src.stop(); l.src.disconnect(); l.gain.disconnect(); delete live[name]; return; }
+  set(l.gain.gain, level, ease);
+  set(l.src.playbackRate, rate, ease);
 }
 export function updateAudio(speed, throttle, scraping, riding, sliding = 0, turning = speed, palm = 0, whine = 1) { // turning: how fast the motor spins the back wheel. palm: a hand on the road. whine: how high this motor sings
   if (!ctx) return;
-  const t = ctx.currentTime, f = 70 + turning * 6.5 * whine;
-  const set = (p, v) => p.setTargetAtTime(v, t, 0.05);
-  [1, 2, 5.02].forEach((k, i) => set(motor[i].frequency, f * k));
-  set(low.frequency, 38 + turning * 0.9);
-  set(tone.frequency, 500 + throttle * 1800 + turning * 14);
-  set(motorGain.gain, riding ? 0.07 + throttle * 0.2 : 0);
-  set(windGain.gain, riding ? Math.min(0.3, (speed / 110) ** 2 * 0.35) : 0);
-  set(scrapeGain.gain, scraping ? 0.32 : 0);
-  set(palmGain.gain, palm * (0.1 + Math.min(0.2, speed / 400)) * (0.75 + Math.random() * 0.5));
-  set(skidGain.gain, riding && speed > 3 ? Math.min(0.9, sliding) : 0);
+  const on = riding ? 1 : 0, spin = Math.abs(turning), dirt = ground === 'dirt', skid = riding && speed > 3 ? Math.min(0.9, sliding) : 0;
+  // Two recordings of the motor, exactly an octave apart in pitch, change places on the way up. Throttle opens it up.
+  const rate = (6 + spin * whine ** 0.6) / 26, mix = clamp((spin - 22) / 26) * Math.PI / 2, load = on * (0.3 + 0.54 * throttle) * Math.min(1, 0.25 + spin / 10 + throttle);
+  set(motor.frequency, 400 + spin * 8 + throttle * (1300 + spin * 9));
+  hold('motor-low', load * Math.cos(mix), rate, motor);
+  hold('motor-high', load * Math.sin(mix), rate / 2, motor);
+  hold('road', ground === 'road' ? on * 0.3 * clamp(speed / 75) : 0, 0.75 + speed / 170);
+  hold('dirt', dirt ? on * (0.45 * clamp(speed / 45) + skid * 0.45) : 0, 0.7 + speed / 130);
+  hold('wind', on * 0.62 * clamp((speed / 105) ** 2), 0.8 + speed / 350);
+  hold('skid', dirt ? 0 : skid * 0.8, 0.88 + speed / 500);
+  hold('scrape', scraping ? 0.35 + Math.min(0.35, speed / 140) : 0, 0.82 + speed / 220);
+  hold('palm', palm * (0.28 + Math.min(0.35, speed / 170)), 0.75 + speed / 160);
+  if (standIn) standIn(speed, throttle, scraping, riding, sliding, spin, palm, whine);
+  // Each track plays twice through. The next one is fetched just in time.
+  if (song && ctx.currentTime > song.end - 25 && !cued) cue();
+  if (song && ctx.currentTime > song.end) nextTrack();
 }
-export function thud(volume = 0.5, freq = 260, length = 0.35) {
+// What the tyres roll on: 'road' or 'dirt'. Anything else, such as null in the air, is silent.
+export function surface(kind) { ground = kind; }
+
+// The world around the bike. Every value is 0 to 1.
+export function around({ sea = 0, city = 0, country = 0, crowd = 0, tunnel = 0 } = {}) {
   if (!ctx) return;
-  const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime;
-  s.buffer = noise; b.type = 'lowpass'; b.frequency.value = freq;
-  g.gain.setValueAtTime(volume, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + length);
-  s.connect(b); b.connect(g); g.connect(master);
-  s.start(t, Math.random()); s.stop(t + length);
+  hold('sea', sea * 0.5, 1, master, 0.4);
+  hold('city', city * 0.44, 1, master, 0.4);
+  hold('country', country * 0.28, 1, master, 0.4);
+  hold('crowd', crowd * 0.5, 1, master, 0.4);
+  echo(tunnel);
+}
+let hall;
+// A tunnel's walls: noise that dies away in 1.6 s, duller as it goes. It is only wired in while there is a tunnel.
+function echo(amount) {
+  const t = ctx.currentTime, heard = amount > 0.01;
+  if (heard && !hall) {
+    const n = Math.round(ctx.sampleRate * 1.6), b = ctx.createBuffer(2, n, ctx.sampleRate), walls = ctx.createConvolver();
+    for (const c of [0, 1]) { const d = b.getChannelData(c); for (let i = 0, y = 0; i < n; i++) { y += (Math.random() * 2 - 1 - y) * (0.5 - 0.38 * i / n); d[i] = y * Math.exp(-6 * i / n); } }
+    walls.buffer = b; walls.connect(master);
+    hall = { send: vol(0, walls), last: t };
+  }
+  if (!hall) return;
+  if (heard) { hall.last = t; if (!hall.on) { hall.on = true; fx.connect(hall.send); } }
+  else if (hall.on && t > hall.last + 2.5) { hall.on = false; fx.disconnect(hall.send); }
+  set(hall.send.gain, amount * 1.7, 0.15);
+}
+
+// ---- Single sounds
+// Plays one take of a recording, never the same one twice running. False means there is no recording yet.
+function shot(name, volume, { rate = 1, loose = 0.04, first = 0, last = SHOTS[name][0] - 1, wait = 0, length = 9, fade = 0.03, bend = 1, dull = 0 } = {}) {
+  const b = clips[name], slot = SHOTS[name][1];
+  if (!b) return false;
+  if (voices > 22 || volume < 0.01) return true;
+  let i; do i = first + Math.floor(Math.random() * (last - first + 1)); while (i === b.take && last > first);
+  b.take = i;
+  const s = ctx.createBufferSource(), g = vol(volume, fx), t = ctx.currentTime + wait;
+  rate *= 1 + (Math.random() * 2 - 1) * loose;
+  length = Math.min(length, (slot - 0.05) / rate);
+  s.buffer = b;
+  s.playbackRate.setValueAtTime(rate, t);
+  if (bend !== 1) s.playbackRate.exponentialRampToValueAtTime(rate * bend, t + length);
+  g.gain.setTargetAtTime(0, t + length, fade);
+  let to = g;
+  if (dull) { to = ctx.createBiquadFilter(); to.type = 'lowpass'; to.frequency.value = dull; to.connect(g); }
+  s.connect(to);
+  s.start(t, b.lead + i * slot, slot - 0.03); s.stop(t + length + fade * 6);
+  voices++;
+  s.onended = () => { voices--; g.disconnect(); };
+  return true;
+}
+export function thud(volume = 0.5, freq = 260, length = 0.35) { // low: something heavy. High: a scuff, a slap
+  if (!ctx) return;
+  if (freq < 400 ? shot('thump', volume * 1.3, { rate: (freq / 240) ** 0.5, length: length * 0.7, fade: length * 0.25 })
+    : shot('tap', volume * 2, { first: 3, rate: (freq / 700) ** 0.4, length: length * 0.8, fade: length * 0.25 })) return;
+  puff(volume, freq, length);
 }
 export function chime(notes) {
   if (!ctx) return;
   notes.forEach((f, i) => {
-    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * 0.08;
-    o.type = 'triangle'; o.frequency.value = f;
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.18, t + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
-    o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.32);
+    while (f > 2100) f /= 2; // a long combo climbs until it would hurt
+    shot('bell', 0.42 * Math.min(1, (900 / f) ** 0.5), { rate: f / 659.25, loose: 0, wait: i * 0.085 }) || beep('triangle', f, 0.18, i * 0.08, 0.3);
   });
+  if (notes.length > 2) cash(0.45);
 }
-// Air rushing past: a swerve, a car, a leg.
-export function whoosh(volume = 0.4, freq = 600) {
+// Air rushing past: a swerve, a leg.
+export function whoosh(volume = 0.4, freq = 600) { if (ctx) shot('whoosh', volume * 1.6, { rate: clamp((freq / 700) ** 0.7, 0.6, 1.4) }) || rush(volume, freq * 0.6, freq * 1.5, freq * 0.45); }
+// A car going by. coming: towards you, so it is quicker.
+export function passBy(volume = 0.5, coming = false, heavy = false) { if (ctx) shot('pass', volume, { rate: (coming ? 1.2 : 0.92) * (heavy ? 0.68 : 1), loose: 0.07 }) || whoosh(volume, (coming ? 900 : 600) * (heavy ? 0.6 : 1)); }
+// A ramp's booster.
+export function surge() { if (ctx) shot('boost', 0.95) || howl(); }
+export function knock(n = 1) { if (ctx) shot('tap', 1, { last: 2, rate: 0.9 + Math.min(n, 12) * 0.035, loose: 0.01 }) || (beep('sine', 210 + Math.min(n, 12) * 14, 0.5, 0, 0.09, 0.5), puff(0.35, 1400, 0.05)); }
+export function horn(coming, volume = 1, lorry = false, length = 0.38) {
+  if (!ctx || volume <= 0.03) return;
+  length *= lorry ? 1.5 : 1;
+  // Far away it is duller, and its pitch drops as it goes by.
+  if (shot('horn', volume * (lorry ? 0.48 : 0.5), { first: lorry ? 2 : 0, last: lorry ? 2 : 1, rate: coming ? 1.08 : 1, loose: 0.02, wait: 0.04, length, bend: coming ? 0.84 : 0.94, dull: 900 + 4500 * Math.min(1, volume) })) return;
+  for (const f of lorry ? [147, 185, 220] : [370, 466]) beep('sawtooth', f * (coming ? 1.08 : 1), 0.05 * volume, 0.04, length, coming ? 0.84 : 0.94);
+}
+let cheered = -9;
+export function cheer(volume = 0.6) { // a crowd draws breath: once in two seconds at most
+  if (!ctx || ctx.currentTime < cheered + 2) return;
+  if (shot('cheer', volume * 0.8, { loose: 0.05 })) cheered = ctx.currentTime;
+}
+export function whistle(volume = 0.5) { if (ctx) shot('woo', volume); }
+export function cash(volume = 0.6) { if (ctx) shot('cash', volume, { loose: 0.02 }); }
+export function click(volume = 0.5) { if (ctx) shot('click', volume); }
+export function crashed(speed = 40) { // speed in game units, 0 to about 120
   if (!ctx) return;
-  const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime;
-  s.buffer = noise; b.type = 'bandpass'; b.Q.value = 1.4;
-  b.frequency.setValueAtTime(freq * 0.6, t);
-  b.frequency.linearRampToValueAtTime(freq * 1.5, t + 0.1);
-  b.frequency.exponentialRampToValueAtTime(freq * 0.45, t + 0.34);
-  g.gain.setValueAtTime(0.001, t);
-  g.gain.linearRampToValueAtTime(volume, t + 0.1);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
-  s.connect(b); b.connect(g); g.connect(master);
-  s.start(t, Math.random()); s.stop(t + 0.38);
+  const hard = clamp(speed / 80);
+  shot('crash', 0.4 + 0.6 * hard, { rate: 1.12 - 0.2 * hard }) || puff(0.8, 1400, 0.3);
+  if (!song) return;
+  const g = song.gain.gain, t = ctx.currentTime; // the music ducks, then comes back
+  g.cancelScheduledValues(t); g.setTargetAtTime(MUSIC * 0.3, t, 0.04); g.setTargetAtTime(MUSIC, t + 1.4, 0.7);
 }
-// A ramp's booster: a howl that climbs all the way to the lip.
-export function surge() {
+
+// ---- Music. Not an <audio> element: that would stop the music already playing on a phone, ignore its silent switch and leave a gap at the loop.
+let musicOn = true, song = null, cued = null, changing = false, last, list = [];
+// Draws the next track and starts its download.
+function cue() {
+  if (!list.length) list = Object.keys(SONGS).filter(name => name !== last);
+  last = list.splice(Math.floor(Math.random() * list.length), 1)[0];
+  return cued = { name: last, bytes: get(last).catch(() => null) };
+}
+function endSong(seconds) {
+  const g = song.gain.gain, t = ctx.currentTime;
+  g.cancelScheduledValues(t); g.setTargetAtTime(0, t, seconds / 5); song.src.stop(t + seconds);
+  song = null;
+}
+export async function nextTrack() {
+  if (!ctx || !musicOn || changing) return;
+  changing = true;
+  if (song) { endSong(1.4); await new Promise(done => setTimeout(done, 1400)); } // a track takes 25 MB, so the old one goes before the new one comes
+  const { name, bytes } = cued || cue();
+  cued = null;
+  const buffer = await bytes.then(b => b && decode(b)).catch(() => null);
+  changing = false;
+  if (!musicOn) return;
+  if (!buffer) { setTimeout(() => song || nextTrack(), 20000); return; } // no connection, perhaps
+  const gain = vol(0, master), src = looped(buffer, SONGS[name], gain), t = ctx.currentTime;
+  src.start(t, START);
+  gain.gain.setTargetAtTime(MUSIC, t, 0.3);
+  song = { gain, src, end: t + SONGS[name] * 2 - 1 };
+}
+export function setMusic(on) {
+  musicOn = on;
   if (!ctx) return;
-  const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime;
-  s.buffer = noise; b.type = 'bandpass'; b.Q.value = 2.2;
-  b.frequency.setValueAtTime(260, t);
-  b.frequency.exponentialRampToValueAtTime(2600, t + 0.7);
-  g.gain.setValueAtTime(0.001, t);
-  g.gain.linearRampToValueAtTime(0.7, t + 0.45);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 1.1);
-  s.connect(b); b.connect(g); g.connect(master);
-  s.start(t, Math.random()); s.stop(t + 1.1);
-  beep('triangle', 105, 0.34, 0, 0.9, 4.2);
-  beep('sawtooth', 52, 0.1, 0, 0.9, 4.2);
+  if (!on && song) endSong(0.5);
+  else if (on && !song && !muted) fetchAll();
 }
+
+// ---- The synthesised sounds
+let hiss;
+const white = () => { if (!hiss) { hiss = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } const s = ctx.createBufferSource(); s.buffer = hiss; s.loop = true; return s; };
+const sieve = (type, f, q, to) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };
+// The whole ride. Each part goes quiet once its recording is there, and with the last one all of it is taken away.
+function synth() {
+  const box = vol(1, fx), hum = vol(0, box), tone = sieve('lowpass', 500, 1, hum), runs = [];
+  const wire = (type, v) => { const o = ctx.createOscillator(); o.type = type; o.connect(vol(v, tone)); o.start(); runs.push(o); return o; };
+  const notes = [wire('sawtooth', 0.16), wire('triangle', 0.4), wire('sine', 0.14)], low = wire('square', 0.05);
+  const air = (f, q) => { const g = vol(0, box), s = white(); s.connect(sieve('bandpass', f, q, g)); s.start(); runs.push(s); return g; };
+  const wind = air(500, 0.5), scrape = air(2600, 1.6), skid = air(950, 5), hand = air(1500, 0.8);
+  return (speed, throttle, scraping, riding, sliding, spin, palm, whine) => {
+    const real = clips['motor-low'] && clips['motor-high'];
+    if (real && clips.wind && clips.scrape && clips.skid && clips.palm) { standIn = null; box.gain.setTargetAtTime(0, ctx.currentTime, 0.05); for (const o of runs) o.stop(ctx.currentTime + 0.4); runs[0].onended = () => box.disconnect(); return; }
+    [1, 2, 5.02].forEach((k, i) => set(notes[i].frequency, (70 + spin * 6.5 * whine) * k));
+    set(low.frequency, 38 + spin * 0.9);
+    set(tone.frequency, 500 + throttle * 1800 + spin * 14);
+    set(hum.gain, riding && !real ? 0.07 + throttle * 0.2 : 0);
+    set(wind.gain, riding && !clips.wind ? Math.min(0.3, (speed / 110) ** 2 * 0.35) : 0);
+    set(scrape.gain, scraping && !clips.scrape ? 0.32 : 0);
+    set(hand.gain, clips.palm ? 0 : palm * (0.1 + Math.min(0.2, speed / 400)) * (0.75 + Math.random() * 0.5));
+    set(skid.gain, riding && speed > 3 && !clips.skid ? Math.min(0.9, sliding) : 0);
+  };
+}
+const puff = (volume, freq, length) => {
+  const s = white(), g = vol(volume, fx), t = ctx.currentTime;
+  g.gain.setValueAtTime(volume, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + length);
+  s.connect(sieve('lowpass', freq, 1, g));
+  s.start(t, Math.random()); s.stop(t + length);
+};
+const rush = (volume, from, top, end, q = 1.4, rise = 0.1, length = 0.36) => {
+  const g = vol(0.001, fx), t = ctx.currentTime, b = sieve('bandpass', from, q, g), s = white();
+  b.frequency.setValueAtTime(from, t);
+  b.frequency.linearRampToValueAtTime(top, t + rise);
+  b.frequency.exponentialRampToValueAtTime(end, t + length);
+  g.gain.setValueAtTime(0.001, t);
+  g.gain.linearRampToValueAtTime(volume, t + rise);
+  g.gain.exponentialRampToValueAtTime(0.001, t + length);
+  s.connect(b); s.start(t, Math.random()); s.stop(t + length);
+};
+const howl = () => { rush(0.7, 260, 2600, 2600, 2.2, 0.6, 1.1); beep('triangle', 105, 0.34, 0, 0.9, 4.2); beep('sawtooth', 52, 0.1, 0, 0.9, 4.2); };
 const beep = (type, f, volume, from, length, bend = 1) => {
-  const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + from;
+  const o = ctx.createOscillator(), g = vol(0.001, fx), t = ctx.currentTime + from;
   o.type = type;
   o.frequency.setValueAtTime(f, t);
   o.frequency.exponentialRampToValueAtTime(f * bend, t + length);
@@ -108,11 +298,5 @@ const beep = (type, f, volume, from, length, bend = 1) => {
   g.gain.linearRampToValueAtTime(volume, t + 0.006);
   g.gain.setValueAtTime(volume, t + length * 0.5);
   g.gain.exponentialRampToValueAtTime(0.001, t + length);
-  o.connect(g); g.connect(master); o.start(t); o.stop(t + length + 0.02);
+  o.connect(g); o.start(t); o.stop(t + length + 0.02);
 };
-export function knock(n = 1) { if (ctx) { beep('sine', 210 + Math.min(n, 12) * 14, 0.5, 0, 0.09, 0.5); thud(0.35, 1400, 0.05); } }
-export function horn(coming, volume = 1, lorry = false, length = 0.38) {
-  if (ctx && volume > 0.03) for (const f of lorry ? [147, 185, 220] : [370, 466]) beep('sawtooth', f * (coming ? 1.08 : 1), 0.05 * volume, 0.04, length * (lorry ? 1.5 : 1), coming ? 0.84 : 0.94);
-}
-export function setMuted(m) { muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.6, ctx.currentTime, 0.02); }
-export function pauseAudio(p) { hushed = p; if (ctx) p ? ctx.suspend().catch(() => {}) : wake(); }

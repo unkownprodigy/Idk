@@ -112,6 +112,13 @@ export const BIKES = [
     },
   },
 ];
+// (the bikes, continued: new ones go at the end, saves know them by their place)
+BIKES.push({ // the road version: smooth tyres that grip, stiffer springs, quicker to lean, happier at speed
+  name: 'Stark VARG SM', model: 'supermoto', about: 'Smooth street tires, more grip, faster turns', whine: 1.12, cost: 15000,
+  maps: BIKES[0].maps.map(m => ({ ...m, top: m.top * 1.08 })),
+  own: { bike: 118, grip: 1.42, drag: 0.33, rolling: 32, brakeRear: 1700, brakeFront: 1950,
+    rear: { spring: 9800, rise: 1.2, squash: 1120, rebound: 1950, stop: 0.15, hub: 16, spin: 8 }, front: { spring: 10600, rise: 0.8, squash: 950, rebound: 1680, stop: 0.16, hub: 13, spin: 5, rake: 0.454 } },
+});
 export const COLORS = [
   { name: 'White', hex: '#eceae6', cost: 0 },
   { name: 'Grey', hex: '#59615f', cost: 0 },

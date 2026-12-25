@@ -122,7 +122,7 @@ struct GameView: UIViewRepresentable {
 final class BundledFiles: NSObject, WKURLSchemeHandler {
     private let root = Bundle.main.resourceURL!.appendingPathComponent("www").standardizedFileURL
     private let types = [
-        "html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "txt": "text/plain; charset=utf-8",
+        "html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "txt": "text/plain; charset=utf-8", "mp3": "audio/mpeg",
         "jpg": "image/jpeg", "png": "image/png", "svg": "image/svg+xml", "woff2": "font/woff2", "glb": "model/gltf-binary"
     ]
 
