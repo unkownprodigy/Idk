@@ -69,9 +69,10 @@ export function buildStudio(renderer, scene, light) {
   scene.add(wall, floor);
 
   const eye = new THREE.Vector3(), aim = new THREE.Vector3(), size = new THREE.Vector2(), pose = new THREE.Matrix4(), tilt = new THREE.Matrix4();
-  let bike, kept = null, turn = 0;
+  let bike, kept = null, turn = 0, near = 0, before = 0; // near: how far the camera has gone up to the rider
   return {
     show(next) { bike = next; bike.root.traverse(o => o.layers.enable(LAYER)); }, // while closed
+    light(node) { node.traverse(o => o.layers.enable(LAYER)); }, // something else to be seen in here
     open(clock, again) { // again: carries on turning where it was
       if (kept) return;
       const { root } = bike;
@@ -100,8 +101,10 @@ export function buildStudio(renderer, scene, light) {
       light.intensity = kept.power;
       kept = null;
     },
-    // tall: the panel covers the bottom of the screen instead of the left.
-    draw(clock, tall, wear, still) {
+    // tall: the panel covers the bottom of the screen instead of the left. sit: puts the rider on the bike, when it is him we look at.
+    draw(clock, tall, wear, still, sit) {
+      near += (!!sit - near) * (still ? 1 : 1 - Math.exp(-Math.max(0, clock - before) * 6));
+      before = clock;
       const s = still ? 0.35 : (clock - turn) * 0.32 + 0.3, w = renderer.getSize(size).x, h = size.y, aspect = w / h;
       pose.makeTranslation(0, bike.radius, 0.23 + 1.77 * bike.near).multiply(tilt.makeRotationX(POSE));
       bike.root.matrix.copy(pose);
@@ -109,13 +112,14 @@ export function buildStudio(renderer, scene, light) {
       bike.suspend(0.06, -0.13);
       bike.fender.rotation.x = -wear * 0.62;
       bike.root.updateMatrixWorld(true);
+      sit?.();
       // Swings gently round from the side, the way the picture on the main menu faces.
-      const a = Math.PI / 2 - 0.06 + Math.sin(s) * 0.62, free = tall ? 1 : 0.58; // share of the width beside the panel
-      const far = Math.max(tall ? 28.5 : 15.5, 8.4 / (Math.tan(camera.fov * Math.PI / 360) * 2 * aspect * free)) * bike.near, up = 2.55 * bike.near;
-      eye.set(Math.sin(a) * far, 0.95 + 0.25 * Math.sin(s * 0.7), Math.cos(a) * far);
+      const a = Math.PI / 2 - 0.06 + 0.72 * near + Math.sin(s) * 0.62, free = tall ? 1 : 0.58; // share of the width beside the panel
+      const far = Math.max(tall ? 28.5 : 15.5, 8.4 / (Math.tan(camera.fov * Math.PI / 360) * 2 * aspect * free)) * bike.near * (1 - 0.4 * near), up = 2.55 * bike.near + 1.75 * near, z = 1.1 * near;
+      eye.set(Math.sin(a) * far, 0.95 + 0.25 * Math.sin(s * 0.7) + 2.2 * near, Math.cos(a) * far + z);
       camera.aspect = under.aspect = aspect;
       camera.position.copy(eye);
-      camera.lookAt(aim.set(0, up, 0));
+      camera.lookAt(aim.set(0, up, z));
       if (tall) camera.setViewOffset(w, h, 0, h * 0.29, w, h); else camera.setViewOffset(w, h, w * -0.215, h * 0.02, w, h);
       camera.updateMatrixWorld();
       face.value = Math.atan2(-eye.x, eye.z) + Math.sin(s) * 0.1;
@@ -125,7 +129,7 @@ export function buildStudio(renderer, scene, light) {
 
       under.position.set(eye.x, -eye.y, eye.z);
       under.up.set(0, -1, 0);
-      under.lookAt(aim.set(0, -up, 0));
+      under.lookAt(aim.set(0, -up, z));
       under.updateMatrixWorld();
       under.projectionMatrix.copy(camera.projectionMatrix);
       under.projectionMatrixInverse.copy(camera.projectionMatrixInverse);

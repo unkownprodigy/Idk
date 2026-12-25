@@ -6,6 +6,8 @@ import { Body } from './rider.js';
 import { Rigid, Ragdoll } from './bodies.js';
 import { Figure, pose } from './figure.js';
 import { finish, thin } from './wardrobe.js';
+import { materials } from './parts.js';
+import { dress, glint } from './livery.js';
 import { place, gap, RADIUS } from './track.js';
 import { DRAG, HANDS } from './score.js';
 import { Crew } from './crew.js';
@@ -17,16 +19,16 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.min
 function weld(node, paint, apart = []) {
   const out = { position: [], normal: [], color: [], finish: [] }, back = node.matrixWorld.clone().invert(), m = new THREE.Matrix4(), v = V(0, 0, 0), white = new THREE.Color(1, 1, 1);
   (function walk(o) {
-    if (apart.includes(o)) return;
+    if (apart.includes(o) || o.userData.apart) return;
     if (o.isMesh) {
-      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, { position: P, normal: N, color: C } = g.attributes, { material: s } = o, coat = s === paint, tone = coat ? white : s.color || white;
-      const rough = (s.roughness ?? 1) * 255, metal = (s.metalness || 0) * 255, own = C && s.vertexColors;
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, { position: P, normal: N, color: C } = g.attributes, { material: s } = o, coat = s === paint, { rim, led } = materials(), kind = s === rim ? 128 : s === led ? 255 : 0, tone = coat || kind ? white : s.color || white;
+      const rough = (coat ? 0.38 : kind ? 0.36 : s.roughness ?? 1) * 255, metal = (coat ? 0 : kind ? 0.7 : s.metalness || 0) * 255, own = C && s.vertexColors;
       m.multiplyMatrices(back, o.matrixWorld);
       for (let i = 0; i < P.count; i++) {
         v.fromBufferAttribute(P, i).applyMatrix4(m); out.position.push(v.x, v.y, v.z);
         v.fromBufferAttribute(N, i).transformDirection(m); out.normal.push(v.x, v.y, v.z);
         out.color.push(tone.r * (own ? C.getX(i) : 1), tone.g * (own ? C.getY(i) : 1), tone.b * (own ? C.getZ(i) : 1));
-        out.finish.push(rough, metal, coat ? 255 : 0, 0);
+        out.finish.push(rough, metal, coat ? 255 : 0, kind);
       }
     }
     o.children.forEach(walk);
@@ -56,8 +58,8 @@ export function shapesOf(bike) {
 
 const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 class Copy {
-  constructor(shapes, colour) {
-    const paint = finish(colour), mesh = (g, to) => { const m = new THREE.Mesh(g, paint); m.receiveShadow = true; m.frustumCulled = false; to.add(m); return m; };
+  constructor(shapes, who) {
+    const paint = finish(who.paint), mesh = (g, to) => { const m = new THREE.Mesh(g, paint); m.receiveShadow = true; m.frustumCulled = false; to.add(m); return m; };
     Object.assign(this, { shapes, paint, root: new THREE.Group(), rear: new THREE.Group(), turn: new THREE.Group(), slider: new THREE.Group(), front: new THREE.Group() });
     const steer = new THREE.Group();
     this.root.matrixAutoUpdate = steer.matrixAutoUpdate = false;
@@ -78,6 +80,7 @@ class Copy {
     dark.onBeforeShadow = () => again.setDrawRange(0, Infinity);
     dark.onAfterShadow = () => again.setDrawRange(0, 0);
     this.root.add(dark);
+    dress(paint, who);
   }
   detail(close) { for (const m of this.near) m.visible = close; this.far.visible = !close; }
 }
@@ -102,10 +105,10 @@ function tag(name) {
 
 const m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), q = new THREE.Quaternion(), ONE = V(1, 1, 1), at = V(0, 0, 0);
 export class Puppet {
-  // who: { name, look, paint }
+  // who: { name, look, paint, wrap, rim, glow }: the rider and what he wears, and what his bike does
   constructor(scene, clothes, bike, who) {
     Object.assign(this, { scene, who, shapes: shapesOf(bike) });
-    this.bike = new Copy(this.shapes, who.paint);
+    this.bike = new Copy(this.shapes, who);
     this.figure = new Figure(clothes, who.look, true);
     this.tag = tag(who.name);
     this.blot = groundShadow(2.4, 8, 0.6); // under the frame, wherever the sun's own shadows don't reach
@@ -119,8 +122,8 @@ export class Puppet {
   // Another bike, or other clothes.
   change(bike, who) {
     const shapes = shapesOf(bike);
-    if (shapes !== this.shapes) { this.bike.root.removeFromParent(); this.shapes = shapes; this.bike = new Copy(shapes, who.paint); this.group.add(this.bike.root); }
-    this.bike.paint.userData.coat.value.set(who.paint);
+    if (shapes !== this.shapes) { this.bike.root.removeFromParent(); this.shapes = shapes; this.bike = new Copy(shapes, who); this.group.add(this.bike.root); }
+    dress(this.bike.paint, who);
     if (JSON.stringify(who.look) !== JSON.stringify(this.who.look)) this.figure.wear(who.look);
     if (who.name !== this.who.name) { this.tag.removeFromParent(); this.tag = tag(who.name); this.group.add(this.tag); }
     this.who = who;
@@ -137,6 +140,7 @@ export class Puppet {
     if (!m.on) { if (this.group.visible) { this.hide(); this.reset(); } return; }
     if (m.down) return this.tumble(m, dt, eye, near);
     if (this.wreck) this.reset();
+    if (this.who.glow === 'rainbow') glint(this.bike.paint, clock);
     const { ride, tricks } = m, { bike, body, shapes: { fit } } = this, p = m.free ? { x: m.px, z: m.pz, yaw: m.yaw } : place(m.d), across = m.free ? 0 : m.x, yaw = p.yaw - (m.free ? 0 : m.heading);
     at.set(p.x + across * Math.cos(p.yaw), 0, p.z - across * Math.sin(p.yaw));
     if (this.was && this.was.distanceTo(at) > 25) this.reset(); // put somewhere new
@@ -234,9 +238,9 @@ const spot = {}, FLUNG = [{ open: 0 }, { open: 0 }];
 
 // The three who ride with him. bike: which of BIKES. paint: its colour, and in look the colour of what is on his head.
 const THREE_OF_THEM = [
-  { name: 'Ace', bike: 0, paint: '#b3121f', look: { head: 'helmet', paint: '#e8e6e1', top: '#c9cbd0', legs: '#22262e', shoes: '#c62a30', gloves: '#17181b' } },
-  { name: 'Rico', bike: 1, paint: '#2a62a8', look: { head: 'cross', paint: '#24569c', top: '#23262d', legs: '#5f7596', gloves: '#17181b' } },
-  { name: 'Jay', bike: 0, paint: '#e8e6e1', look: { head: 'mask', top: '#2c5a3c', legs: '#8d8674', shoes: '#2a2c30' } },
+  { name: 'Ace', wrap: 1, bike: 0, paint: '#b3121f', look: { head: 'helmet', paint: '#e8e6e1', top: '#c9cbd0', legs: '#22262e', shoes: '#c62a30', gloves: '#17181b' } },
+  { name: 'Rico', glow: '#19d8ff', bike: 1, paint: '#2a62a8', look: { head: 'cross', paint: '#24569c', top: '#23262d', legs: '#5f7596', gloves: '#17181b' } },
+  { name: 'Jay', wrap: 3, rim: '#c0161e', bike: 0, paint: '#e8e6e1', look: { head: 'mask', top: '#2c5a3c', legs: '#8d8674', shoes: '#2a2c30' } },
 ];
 const STEP = 1 / 120;
 export const away = (him, m) => him.free ? Math.hypot(m.px - him.px, m.pz - him.pz) : Math.abs(gap(him.d, m.d));

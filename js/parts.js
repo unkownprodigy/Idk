@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Mesher, at, box, tube } from './mesher.js';
 import { lit } from './night.js';
+import { wrapped, tinted, halo } from './livery.js';
 
 export const BLACK = '#17181a', METAL = '#a9adb2', GOLD = '#94701a';
 
@@ -67,24 +68,28 @@ export function soft(geometry, most = 0.9) {
 
 export const ring = (r, thick, wide, x, sides = 6) => new THREE.TorusGeometry(r, thick, sides, 44).scale(1, 1, wide / thick).rotateY(Math.PI / 2).translate(x, 0, 0);
 
-// A knobbly tyre on a spoked rim. wall: how thick the tyre is, half of it. rows: of knobs. disc, sprocket: [radius, x].
-export function wheel({ radius, width, wall = 0.155, rim = radius - 0.315, rimColor = '#1c1d1f', hub = 0.1, hubColor = ['#8d1418', '#a5161b'], knob = 1, disc, reach = 0.27, discColor = '#55585c', sprocket, sprocketColor = '#303236' }) {
+// A knobbly tyre on a spoked rim, or a smooth one for the road (slick). wall: how thick the tyre is, half of it. disc, sprocket: [radius, x].
+export function wheel({ radius, width, wall = 0.155, rim = radius - 0.315, rimColor = '#1c1d1f', hub = 0.1, hubColor = ['#8d1418', '#a5161b'], knob = 1, disc, reach = 0.27, discColor = '#55585c', sprocket, sprocketColor = '#303236', slick = false }) {
   const m = new Mesher();
   m.add('rubber', new THREE.TorusGeometry(radius - wall - 0.02, wall, 14, 48).scale(1, 1, width / 2 / wall).rotateY(Math.PI / 2), '#141415');
-  const n = 38;
+  if (slick) for (const s of [1, -1]) m.add('rubber', ring(radius - wall * 1.55, 0.012, 0.02, s * width * 0.485), '#2a2b2d'); // the line round its side
+  const n = slick ? 0 : 38;
   for (let i = 0; i < n; i++) {
     const spin = new THREE.Matrix4().makeRotationX(i / n * Math.PI * 2);
     const row = i % 2 ? [-0.055, 0.055] : [0];
     for (const x of row) m.add('rubber', box((i % 2 ? 0.085 : 0.12) * knob, 0.085, 0.085), '#1a1a1b', spin.clone().multiply(at(x * knob, radius - 0.02, 0)));
     for (const s of [1, -1]) m.add('rubber', box(0.08 * knob, 0.1, 0.09), '#1a1a1b', spin.clone().multiply(at(s * width * 0.41, radius - 0.075, 0, 0, 0, -s * 0.6)));
   }
-  m.add('metal', ring(rim, 0.032, 0.1, 0), rimColor);
+  m.add('rim', ring(rim, 0.032, slick ? 0.17 : 0.1, 0), rimColor);
+  if (slick) for (const s of [1, -1]) m.add('rim', ring(rim + 0.02, 0.03, 0.022, s * 0.17), rimColor);
+  for (const s of [1, -1]) m.add('led', ring(rim - 0.045, 0.014, 0.012, s * 0.06, 5), '#fff');
   for (let i = 0; i < 36; i++) {
     const a = i / 36 * Math.PI * 2, b = a + (i % 4 < 2 ? 0.42 : -0.42), x = i % 2 ? 0.12 : -0.12;
     m.add('metal', tube([x, Math.cos(a) * 0.13, Math.sin(a) * 0.13], [0, Math.cos(b) * rim, Math.sin(b) * rim], 0.009, 0.009, 4), '#c9ccd0');
   }
   m.add('metal', tube([-0.19, 0, 0], [0.19, 0, 0], hub, hub, 20), hubColor[0]);
   for (const s of [1, -1]) m.add('metal', tube([s * 0.11, 0, 0], [s * 0.17, 0, 0], 0.155, 0.13, 20), hubColor[1]);
+  m.extra = () => halo(rim - 0.045);
   if (disc) { // with cut-outs
     const [r, x] = disc, inner = 0.12;
     m.add('metal', ring(r, 0.035, 0.012, x, 4), discColor);
@@ -101,10 +106,12 @@ export function wheel({ radius, width, wall = 0.155, rim = radius - 0.315, rimCo
   return m;
 }
 
-// What the bikes are made from. One paint for both, so a colour is picked once.
+// What the bikes are made from. One set for all of them, so a colour is picked once.
 let set;
 export const materials = () => set ||= {
-  paint: lit(new THREE.MeshPhysicalMaterial({ color: '#eceae6', roughness: 0.38, clearcoat: 0.4, side: THREE.DoubleSide }), 0, 0.3),
+  paint: lit(wrapped(new THREE.MeshPhysicalMaterial({ color: '#eceae6', roughness: 0.38, clearcoat: 0.4, side: THREE.DoubleSide })), 0, 0.3),
+  rim: lit(tinted(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.7 })), 0, 0.3),
+  led: new THREE.MeshBasicMaterial({ color: '#fff', visible: false, toneMapped: false }),
   plastic: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), 0, 0.3),
   metal: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.7 }), 0, 0.3),
   rubber: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), 0, 0.22),

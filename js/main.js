@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BIKES, TUNING, COLORS, FENDER, WHEELIE, COMBO, PHYSICS, UNITS, mph } from './config.js';
+import { BIKES, TUNING, FENDER, WHEELIE, COMBO, PHYSICS, UNITS, mph } from './config.js';
 import { newRide, stepRide, room, fit, tune, TUNE, STAND, UP, wrapAngle, fenderWear } from './physics.js';
 import { TRICKS, HOLD, HANDS, DRAG, newScore, stepScore, addMove, multiplier, judge, up, newSwerve, stepSwerve } from './score.js';
 import { Body, KNOCK, GIVE } from './rider.js';
@@ -11,6 +11,9 @@ import { buildBike } from './bike.js';
 import { loadRider, Figure, pose } from './figure.js';
 import { Gang, away } from './mates.js';
 import { Friends, plain } from './friends.js';
+import { drawGarage, outfit, owned, putOn, list } from './garage.js';
+import { dressUp, lightUp } from './livery.js';
+import { materials } from './parts.js';
 import { buildSurron } from './surron.js';
 import { buildWorld, groundShadow } from './world.js';
 import { buildStudio } from './studio.js';
@@ -31,7 +34,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway'; // the game's first name; changing it would lose everyone's progress
-const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], fender: 100, fenders: {}, traffic: true, crew: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {}, name: '' };
+const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], bikes: [0, 1], fit: {}, own: {}, fender: 100, fenders: {}, traffic: true, crew: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {}, name: '' };
 // Inside the iPhone and iPad app (ios/) this hands saves, vibration and the screen lock to iOS.
 const native = window.webkit?.messageHandlers?.game;
 try { Object.assign(save, JSON.parse(window.savedGame || localStorage.getItem(KEY)) || {}); } catch {}
@@ -73,7 +76,15 @@ function wheelOut(i) {
 let bike = wheelOut(save.bike); // the one he is on
 scene.add(bike.root, rider.group);
 mirror.show(rider.group, world.light);
-bike.paint.color.set(COLORS[save.color].hex); // they share their materials
+// Puts on what he has, or what he is trying on. The bikes share their materials.
+let glow, wornBefore = '';
+function dressAll(trying) {
+  const o = outfit(save, trying), look = JSON.stringify(o.look);
+  dressUp(materials(), o);
+  glow = o.glow;
+  if (look !== wornBefore) { wornBefore = look; rider.wear(o.look); }
+}
+dressAll();
 const underBike = groundShadow(2.4, 8, 0.6), underWheel = groundShadow(1.1, 2.6, 0.9);
 underBike.matrixAutoUpdate = underWheel.matrixAutoUpdate = false;
 scene.add(underBike, underWheel);
@@ -86,11 +97,14 @@ const hour = i => { world.time(HOURS[i][0]); document.body.classList.toggle('nig
 hour(save.time = HOURS[save.time] ? save.time : 0);
 const studio = buildStudio(renderer, scene, world.light);
 studio.show(bike);
-let showroom = false; // the garage is open
+studio.light(rider.group);
+let showroom = false, tab = 0, trying = null; // the garage is open, which of its pages, and what he is trying on: { kind, i }
 const wheel = V(0, 0, 0);
 const paint = () => {
   flash.value = showroom ? 0 : night.value * (0.4 + 0.6 * Math.max(cine, rush)) + dusk.value * 0.4;
-  if (showroom) return studio.draw(clock, tall, 1 - save.fender / 100, calm);
+  lightUp(materials(), glow, clock, showroom ? 1 : Math.max(night.value, dusk.value * 0.5));
+  rider.group.visible = !showroom || tab === 2;
+  if (showroom) return studio.draw(clock, tall, 1 - save.fender / 100, calm, tab === 2 ? sit : null);
   camera.updateMatrixWorld();
   mirror.draw(scene, camera, wheel.setFromMatrixPosition(bike.root.matrixWorld), free ? 99 : mode === 'crash' ? 0 : (ride.height - UP + 0.24) * UNITS);
   renderer.render(scene, camera);
@@ -177,7 +191,7 @@ const riding = () => save.crew && save.learned; // alone until the first wheelie
 const gather = far => { been.length = 0; if (riding()) gang.gather(him(), far); else gang.send(); fit(save.bike, save.tune); };
 // Friends who have the game open now, where it can find them.
 const friends = new Friends(() => { if (page) drawPage(); });
-const card = () => ({ name: save.name, bike: save.bike, paint: COLORS[save.color].hex, look: {} });
+const card = () => ({ name: save.name, bike: save.bike, ...outfit(save) });
 const share = () => friends.send(mode === 'menu' || paused ? null : { ...him(), heading, ride, tricks, down: mode === 'crash', fell: why });
 let joined = 0, bumped = 0, why = '';
 function rideAlong(dt) {
@@ -1148,7 +1162,7 @@ function show(name) {
   if (showroom !== (name === 'garage')) {
     showroom = !showroom;
     list.toggle('studio', showroom);
-    if (showroom) studio.open(clock); else { studio.close(); follow(); }
+    if (showroom) { tab = 0; studio.open(clock); } else { tryOn(null); studio.close(); follow(); drawBike(1e-3); }
   }
   native?.postMessage({ awake: !name });
   if (name) share();
@@ -1173,14 +1187,7 @@ function drawPage() {
     ['Ridden', `${((n.far || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['On one wheel', `${((n.up || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['Top speed', `${mph(n.fast || 0)} mph`], ['Longest air', `${(n.air || 0).toFixed(1)}s`], ['Highest jump', `${n.high || 0} ft`], ['Flips landed', n.flips || 0], ['360s landed', n.spins || 0], ['Crashes', n.crashes || 0]].map(([k, v]) => `<li><b>${v}</b>${k}</li>`).join('');
   $('prices').innerHTML = [['Wheelie', `$${COMBO.cashPerSecond} a second`], ['Holding a trick', `+$${COMBO.trickPerSecond} a second`], ['Swerve', `from $${COMBO.swerve + 2}`], ['Close pass', `$${COMBO.close}`], ['Inches away', `$${COMBO.inches}`], ['Over a car', `$${COMBO.jumpCar}`], ['360 spin', `$${COMBO.spin}`], ['Backflip', `$${COMBO.backflip}`], ['Frontflip', `$${COMBO.frontflip}`], ['Landing on one wheel', 'pays double']].map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('');
   $('stake').textContent = score.cash >= 1 ? `Loses ${dollars(Math.floor(score.cash))}` : '';
-  const price = (item, owned, on) => on ? 'Fitted' : owned ? 'Fit' : save.cash >= item.cost ? `<span class="buy">${dollars(item.cost)}</span>` : dollars(item.cost);
-  const button = (kind, i, item, owned, look, inside) => `<button class="${look}" id="${kind}-${i}" data-kind="${kind}" data-i="${i}" aria-pressed="${save[kind] === i}" ${!owned && save.cash < item.cost ? 'disabled' : ''}>${inside}</button>`;
-  $('bikes').innerHTML = BIKES.map((b, i) => button('bike', i, b, true, 'row bike', `<div><b>${b.name}</b><small>${b.about}</small></div><span>${save.bike === i ? 'Riding' : 'Ride'}</span>`)).join('');
-  $('maps').innerHTML = motors().map((m, i) => { const owned = save.maps.includes(i); return button('map', i, m, owned, 'row hp', `<b>${m.hp}<small>hp</small></b><div><b>${m.name}</b><small>${mph(m.top)} mph</small><i style="--w:${m.hp / 0.8}%"></i></div><span>${price(m, owned, save.map === i)}</span>`); }).join('');
-  $('colors').innerHTML = COLORS.map((c, i) => { const owned = save.colors.includes(i); return button('color', i, c, owned, 'tile', `<i style="background:${c.hex}"></i>${c.name}<span>${price(c, owned, save.color === i)}</span>`); }).join('');
-  $('repair').disabled = save.fender >= 100 || save.cash < FENDER.cost;
-  $('wear').textContent = save.fender >= 100 ? 'Like new' : save.fender ? `${save.fender}% left` : 'Worn away';
-  $('repair').lastElementChild.innerHTML = save.fender >= 100 ? '' : save.cash >= FENDER.cost ? `<span class="buy">Replace, ${dollars(FENDER.cost)}</span>` : `Replace, ${dollars(FENDER.cost)}`;
+  if (page === 'garage') drawGarage($, save, tab, trying);
   $('mute').setAttribute('aria-checked', !save.muted);
   $('traffic').setAttribute('aria-checked', save.traffic);
   $('crew').setAttribute('aria-checked', save.crew);
@@ -1244,7 +1251,18 @@ $('menus').addEventListener('click', e => {
   if (b.id === 'resume') return pause(false);
   if (b.id === 'quit') return quit();
   if (b.id === 'legal') return fetch('licenses.txt').then(r => r.text()).then(t => { $('licenses').textContent = t; $('licenses').hidden = !$('licenses').hidden; });
-  if (b.id === 'repair') { save.cash -= FENDER.cost; save.fender = 100; bike.fender.visible = true; chime([392, 523]); }
+  if (b.dataset.tab) { tryOn(null); tab = +b.dataset.tab; $('garage').scrollTop = 0; }
+  else if (b.dataset.kind) {
+    const { kind } = b.dataset, i = +b.dataset.i;
+    if (owned(save, kind).includes(i)) take(kind, i); else tryOn(trying?.kind === kind && trying.i === i ? null : { kind, i });
+  } else if (b.id === 'buy') {
+    const { kind, i } = trying, { cost } = list(save, kind)[i];
+    if (save.cash < cost) return;
+    save.cash -= cost;
+    owned(save, kind).push(i);
+    chime([523, 659, 784]);
+    take(kind, i);
+  } else if (b.id === 'repair') { save.cash -= FENDER.cost; save.fender = 100; bike.fender.visible = true; chime([392, 523]); }
   else if (b.id === 'mute') mute();
   else if (b.id === 'normal') save.tune = {};
   else if (b.id === 'help') save.help = !save.help;
@@ -1252,15 +1270,9 @@ $('menus').addEventListener('click', e => {
   else if (b.id === 'cam') look((view + 1) % (EYES + 1));
   else if (b.id === 'traffic') { save.traffic = !save.traffic; if (save.traffic) fillTraffic(); }
   else if (b.id === 'crew') { save.crew = !save.crew; gather(); }
-  else if (b.dataset.kind === 'bike') swap(+b.dataset.i);
-  else if (b.dataset.kind) {
-    const i = +b.dataset.i, map = b.dataset.kind === 'map', owned = map ? save.maps : save.colors, item = (map ? motors() : COLORS)[i];
-    if (!owned.includes(i)) { if (save.cash < item.cost) return; save.cash -= item.cost; owned.push(i); chime([523, 659, 784]); }
-    if (map) save.map = i;
-    else { save.color = i; bike.paint.color.set(item.hex); }
-  } else return;
+  else return;
   store();
-  if (b.dataset.kind) friends.tell(card());
+  if (b.dataset.kind || b.id === 'buy') friends.tell(card());
   const at = $(page).scrollTop;
   drawPage();
   $(b.id)?.focus({ preventScroll: true });
@@ -1273,7 +1285,40 @@ function pause(stop) {
   show(stop ? 'pause' : null);
   if (!stop) document.activeElement?.blur();
 }
-// On to the other bike, in the garage. Each keeps the wear on its own fender. Out on the road he sets off again from where he was.
+// In the garage: something he doesn't own yet, to see how it looks, or nothing.
+let guest = null; // another bike standing where his was
+function tryOn(what) {
+  trying = what;
+  const other = what?.kind === 'bike' ? wheelOut(what.i) : null;
+  if (other !== guest) {
+    if (showroom) studio.close();
+    guest?.root.removeFromParent();
+    if (other) scene.add(other.root);
+    bike.root.visible = !other;
+    guest = other;
+    studio.show(other || bike);
+    if (showroom) studio.open(clock, true);
+  }
+  dressAll(what);
+}
+// Something of his own.
+function take(kind, i) {
+  tryOn(null);
+  if (kind === 'bike') swap(i); else putOn(save, kind, i);
+  dressAll();
+}
+// Him on the bike in there, up on the back wheel like it, to see what he wears.
+const seated2 = { body: new Body(), last: 0 };
+function sit() {
+  const b = guest || bike, dt = clamp(clock - seated2.last, 0, 0.05), { body } = seated2, still = { ...stand(), rel: 0.52, pitch: 0.52, body: 0.4, speed: 0 };
+  seated2.last = clock;
+  const grips = b.grips.map(g => b.root.worldToLocal(g.getWorldPosition(V(0, 0, 0)))), none = tricks.map(k => ({ ...k, on: false }));
+  const p = body.step({ ride: still, crouch: 0.3, slide: 0.2, sink: 0, tricks: none, grips, clock, road: () => null, fit: b.fit }, dt || 1 / 60), want = pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees, p.trunk);
+  for (const k in want) want[k].applyMatrix4(b.root.matrixWorld);
+  const turnedTo = Math.sin(clock * 0.32 + 0.6);
+  rider.draw(want, -0.2 + 0.05 * Math.sin(clock * 0.9), 0.35 + 0.25 * turnedTo, 0);
+}
+// On to another bike. Each keeps the wear on its own fender. Out on the road he sets off again from where he was.
 function swap(i) {
   if (i === save.bike) return;
   save.fenders[save.bike] = save.fender;

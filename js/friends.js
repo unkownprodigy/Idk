@@ -14,10 +14,10 @@ const NAMES = Object.keys(FIELDS), HEADS = ['helmet', 'cross', 'mask', 'beanie',
 export const plain = s => typeof s === 'string' ? s.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 12) : '';
 const colour = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : undefined;
 function checked(card) {
-  const { name, bike, paint, look } = card || {}, l = look || {}, out = {};
+  const { name, bike, paint, look, wrap, rim, glow } = card || {}, l = look || {}, out = {};
   if (HEADS.includes(l.head)) out.head = l.head;
   for (const k of ['paint', 'top', 'legs', 'shoes', 'gloves']) if (colour(l[k])) out[k] = l[k];
-  return { name: plain(name) || 'Rider', bike: BIKES[bike] ? +bike : 0, paint: colour(paint) || '#e9e7e2', look: out };
+  return { name: plain(name) || 'Rider', bike: BIKES[bike] ? +bike : 0, paint: colour(paint) || '#e9e7e2', look: out, wrap: Number.isInteger(wrap) && wrap > 0 && wrap < 10 ? wrap : 0, rim: colour(rim), glow: glow === 'rainbow' ? glow : colour(glow) };
 }
 const short = n => Math.round(n * 1000) / 1000;
 

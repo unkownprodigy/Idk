@@ -1,0 +1,69 @@
+// Everything his money buys besides motors, and the garage page that sells it. A tap tries a thing on; what he doesn't own yet he can then buy.
+// Saves remember things by their place in these lists, so new ones go at the end.
+import { BIKES, COLORS, FENDER, mph } from './config.js';
+
+const shades = (own, cost, list) => [{ name: own, cost: 0 }, ...list.map(([name, hex, price = cost]) => ({ name, hex, cost: price }))];
+export const SHOP = {
+  bike: BIKES, color: COLORS,
+  wrap: [['None', 0], ['Stripes', 900], ['Checkers', 1400], ['Camo', 2200], ['Tiger', 3000], ['Retro', 3500], ['Carbon', 4500], ['Flames', 6000], ['Splash', 8000], ['Galaxy', 14000]].map(([name, cost]) => ({ name, cost })),
+  rim: shades('Stock', 500, [['Silver', '#b9bec4', 300], ['White', '#ecebe7', 300], ['Red', '#c0161e'], ['Blue', '#1f5fd0'], ['Orange', '#ee6a1a', 800], ['Volt', '#c3ea2c', 1200], ['Purple', '#7a35d6', 1200], ['Chrome', '#dfe3e8', 4000], ['Gold', '#d9a62e', 7000]]),
+  glow: shades('Off', 2500, [['White', '#e8f0ff', 2000], ['Red', '#ff1a12'], ['Amber', '#ff8a00'], ['Green', '#25ff3a'], ['Ice', '#19d8ff'], ['Blue', '#1a3cff'], ['Purple', '#8c1aff'], ['Pink', '#ff1a9c'], ['Rainbow', 'rainbow', 12000]]),
+  head: [['Hair', 0], ['Beanie', 250, 'beanie'], ['Cap', 300, 'cap'], ['Ski mask', 500, 'mask'], ['Helmet', 1200, 'helmet'], ['Motocross', 2500, 'cross']].map(([name, cost, kind]) => ({ name, cost, kind })),
+  shell: [{ name: 'White', hex: '#e9e7e2', cost: 0 }, ...shades('', 300, [['Black', '#17181b'], ['Grey', '#6b6f75'], ['Red', '#c01a20'], ['Blue', '#1c56c4'], ['Orange', '#ee6a1a'], ['Volt', '#c3ea2c', 600], ['Purple', '#6a33c4', 600], ['Pink', '#e8408f', 600], ['Gold', '#c9962a', 3000]]).slice(1)],
+  top: shades('Black', 350, [['White', '#d9d8d4'], ['Grey', '#7c8187'], ['Red', '#b3161c'], ['Navy', '#1b2b55'], ['Forest', '#1f4a31'], ['Sand', '#b79a6d'], ['Orange', '#e2611c', 600], ['Purple', '#5b2fae', 600], ['Volt', '#b9e02a', 900]]),
+  legs: shades('Black', 300, [['Denim', '#33507f'], ['Grey', '#8a8d92'], ['Sand', '#a88f66'], ['White', '#d6d5d0', 500]]),
+  shoes: shades('White', 400, [['Black', '#141517'], ['Red', '#c0161e'], ['Blue', '#1f5fd0'], ['Volt', '#c3ea2c', 700]]),
+  gloves: shades('None', 200, [['Black', '#141517'], ['White', '#dcdbd7'], ['Red', '#b3161c'], ['Volt', '#b9e02a', 400]]),
+};
+const TABS = [
+  ['Bike', [['bike', 'Bike'], ['map', 'Power']]],
+  ['Style', [['color', 'Paint'], ['wrap', 'Wrap'], ['rim', 'Rims'], ['glow', 'Wheel lights']]],
+  ['Rider', [['head', 'On his head'], ['shell', 'Its color'], ['top', 'Hoodie'], ['legs', 'Pants'], ['shoes', 'Shoes'], ['gloves', 'Gloves']]],
+];
+const LISTS = { color: 'colors', map: 'maps', bike: 'bikes' }; // the first things there were to buy keep their own places in a save
+
+export const list = (save, kind) => kind === 'map' ? BIKES[save.bike].maps : SHOP[kind];
+export const owned = (save, kind) => LISTS[kind] ? save[LISTS[kind]] : save.own[kind] ||= [0];
+export const fitted = (save, kind) => (LISTS[kind] ? save[kind] : save.fit[kind]) || 0;
+export const putOn = (save, kind, i) => { if (LISTS[kind]) save[kind] = i; else save.fit[kind] = i; };
+// What he and his bike look like now. trying: { kind, i } he has not paid for.
+export function outfit(save, trying) {
+  const at = k => trying?.kind === k ? trying.i : fitted(save, k), pick = k => SHOP[k][at(k)] || SHOP[k][0], { hex: paint } = pick('color');
+  return { paint, wrap: at('wrap'), rim: pick('rim').hex, glow: pick('glow').hex, look: { head: pick('head').kind, paint: pick('shell').hex, top: pick('top').hex, legs: pick('legs').hex, shoes: pick('shoes').hex, gloves: pick('gloves').hex } };
+}
+
+const dollars = n => `$${n.toLocaleString('en-US')}`;
+const WRAP = ['#e9e7e2', 'linear-gradient(115deg,#e2e0da 26%,#111 27% 50%,#e2e0da 51% 58%,#111 59% 69%,#e2e0da 70%)', 'conic-gradient(#111 25%,#e2e0da 0 50%,#111 0 75%,#e2e0da 0) 0 0/16px 16px',
+  'radial-gradient(circle at 28% 30%,#2b2f2c 0 25%,#0000 27%),radial-gradient(circle at 74% 58%,#14171a 0 26%,#0000 28%),radial-gradient(circle at 30% 82%,#59625c 0 22%,#0000 24%),#939c95',
+  'repeating-linear-gradient(104deg,#ef8f2f 0 6px,#111 7px 10px)', 'linear-gradient(160deg,#e9e7e2 30%,#d8501a 31% 43%,#e88a1c 44% 56%,#efbe55 57% 69%,#e9e7e2 70%)', 'conic-gradient(#15171a 25%,#33373c 0 50%,#15171a 0 75%,#33373c 0) 0 0/8px 8px',
+  'linear-gradient(80deg,#ffd23f 12%,#ff7a14 38%,#c21807 60%,#111 66%)', 'radial-gradient(circle at 28% 30%,#f0186b 0 24%,#0000 26%),radial-gradient(circle at 74% 38%,#12b5ea 0 20%,#0000 22%),radial-gradient(circle at 52% 76%,#c3ea2c 0 24%,#0000 26%),#f0efec',
+  'radial-gradient(circle at 70% 26%,#fff 0 4%,#0000 6%),radial-gradient(circle at 30% 34%,#8a35e0,#0000 58%),radial-gradient(circle at 74% 72%,#1f88d2,#0000 55%),#070a1c'];
+const metal = hex => ({ '#dfe3e8': 'linear-gradient(160deg,#fff,#8d949c 45%,#f4f6f8 55%,#a3aab2)', '#d9a62e': 'linear-gradient(160deg,#ffe9a6,#a8741a 45%,#ffdf86 55%,#c08a24)', '#c9962a': 'linear-gradient(160deg,#ffe9a6,#a8741a 45%,#ffdf86 55%,#c08a24)' })[hex] || hex;
+const RAINBOW = 'conic-gradient(#f33,#fb3,#3f4,#3cf,#53f,#f3a,#f33)', OWN = { rim: '#26282b', top: '#17181a', legs: '#17181a', shoes: '#dcdbd7' };
+// The little picture on a tile
+function sample(kind, i, { hex, kind: gear }) {
+  if (kind === 'head') return `<svg class="hat" aria-hidden="true"><use href="#h-${gear || 'hair'}"/></svg>`;
+  if (kind === 'wrap') return `<i style="background:${WRAP[i]}"></i>`;
+  const own = OWN[kind], c = metal(hex || own || '#0000');
+  if (!hex && !own) return '<i class="none"></i>';
+  if (kind === 'rim') return `<i class="ring" style="background:${c}"></i>`;
+  if (kind === 'glow') return `<i class="ring lamp" style="background:${hex === 'rainbow' ? RAINBOW : hex};--c:${hex === 'rainbow' ? '#fff8' : hex}"></i>`;
+  return `<i style="background:${c}"></i>`;
+}
+
+// tab: which of the three. trying: as above.
+export function drawGarage($, save, tab, trying) {
+  const { cash } = save;
+  $('tabs').innerHTML = TABS.map(([name], i) => `<button role="tab" id="tab-${i}" data-tab="${i}" aria-selected="${tab === i}">${name}</button>`).join('');
+  const button = (kind, i, look, inside) => `<button class="${look}${trying?.kind === kind && trying.i === i ? ' try' : ''}" id="${kind}-${i}" data-kind="${kind}" data-i="${i}" aria-pressed="${fitted(save, kind) === i}">${inside}</button>`;
+  const tag = (kind, i, item, on = 'On', off = '') => fitted(save, kind) === i ? on : owned(save, kind).includes(i) ? off : `<span class="${cash >= item.cost ? 'can' : ''}">${dollars(item.cost)}</span>`;
+  const all = kind => list(save, kind).map((item, i) => kind === 'bike' ? button(kind, i, 'row bike', `<div><b>${item.name}</b><small>${item.about}</small></div><span>${tag(kind, i, item, 'Riding', 'Ride')}</span>`)
+    : kind === 'map' ? button(kind, i, 'row hp', `<b>${item.hp}<small>hp</small></b><div><b>${item.name}</b><small>${mph(item.top)} mph</small><i style="--w:${item.hp / 0.8}%"></i></div><span>${tag(kind, i, item, 'Fitted', 'Fit')}</span>`)
+      : button(kind, i, 'tile', `${sample(kind, i, item)}${item.name}<span>${tag(kind, i, item) || '&nbsp;'}</span>`)).join('');
+  $('shelf').innerHTML = TABS[tab][1].map(([kind, title]) => kind === 'shell' && !['beanie', 'cap', 'helmet', 'cross'].includes(outfit(save, trying).look.head) ? '' : `<h3>${title}</h3><div class="${kind === 'bike' || kind === 'map' ? 'rows' : kind === 'head' ? 'tiles few' : 'tiles'}">${all(kind)}</div>`).join('')
+    + (tab ? '' : `<h3>Rear fender</h3><button class="row" id="repair" ${save.fender >= 100 || cash < FENDER.cost ? 'disabled' : ''}><b>${save.fender >= 100 ? 'Like new' : save.fender ? `${save.fender}% left` : 'Worn away'}</b><span>${save.fender >= 100 ? '' : cash >= FENDER.cost ? `<span class="buy">Replace, ${dollars(FENDER.cost)}</span>` : `Replace, ${dollars(FENDER.cost)}`}</span></button>`);
+  $('offer').hidden = !trying;
+  if (!trying) return;
+  const item = list(save, trying.kind)[trying.i], short = item.cost - cash, title = TABS.flatMap(t => t[1]).find(([k]) => k === trying.kind)[1];
+  $('offer').innerHTML = `<div><b>${item.name}</b><small>${trying.kind === 'bike' ? item.about : trying.kind === 'map' ? `${item.hp} hp, ${mph(item.top)} mph` : title}</small></div><button id="buy" ${short > 0 ? 'disabled' : ''}>${short > 0 ? `${dollars(short)} short` : `Buy ${dollars(item.cost)}`}</button>`;
+}

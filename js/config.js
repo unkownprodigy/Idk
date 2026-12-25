@@ -117,5 +117,10 @@ export const COLORS = [
   { name: 'Red', hex: '#c81f27', cost: 800 },
   { name: 'Volt', hex: '#c3ea2c', cost: 2500 },
   { name: 'Sky', hex: '#3f9fe0', cost: 2500 },
+  { name: 'Black', hex: '#1a1b1d', cost: 600 },
+  { name: 'Orange', hex: '#f0641e', cost: 1200 },
+  { name: 'Purple', hex: '#6a33c4', cost: 1800 },
+  { name: 'Chrome', hex: '#dfe3e8', cost: 9000 },
+  { name: 'Gold', hex: '#d9a62e', cost: 16000 },
 ];
 export const mph = v => Math.round(v / 3 * 2.237);

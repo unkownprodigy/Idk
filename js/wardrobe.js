@@ -2,20 +2,27 @@
 // y up, x to his right, forward -z, and the origin at the top of his neck.
 import * as THREE from 'three';
 import { lit } from './night.js';
+import { WRAPS } from './livery.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-// One material for many things: how rough it is, how metallic, and how much it takes the chosen colour are given corner by corner.
+// One material for many things: how rough it is, how metallic, how much it takes the chosen colour, and what else it is (a rim, or a light in
+// a wheel) are given corner by corner. On a bike it wears a wrap as well (livery.js).
 export function finish(colour = '#ffffff') {
-  const m = new THREE.MeshStandardMaterial({ name: 'finish', vertexColors: true, roughness: 1, metalness: 1, side: THREE.DoubleSide }), coat = { value: new THREE.Color(colour) };
+  const m = new THREE.MeshStandardMaterial({ name: 'finish', vertexColors: true, roughness: 1, metalness: 1, side: THREE.DoubleSide });
+  const coat = { value: new THREE.Color(colour) }, rim = { value: new THREE.Vector4(0, 0, 0, 0) }, led = { value: new THREE.Vector4(0, 0, 0, 0) }, feel = { value: new THREE.Vector3(0, 0, 0) }, wrap = { value: 0 }, ink = { value: new THREE.Color('#fff') };
   m.onBeforeCompile = s => {
-    s.uniforms.coat = coat;
-    s.vertexShader = 'attribute vec4 finish;varying vec3 vFinish;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinish=finish.xyz;');
-    s.fragmentShader = 'uniform vec3 coat;varying vec3 vFinish;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=mix(vec3(1.),coat,vFinish.z);')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vFinish.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vFinish.y;');
+    Object.assign(s.uniforms, { coat, rim, led, feel, wrap, ink });
+    s.vertexShader = 'attribute vec4 finish;varying vec4 vFinish;varying vec3 vSpot,vWay;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinish=finish;vSpot=position;vWay=normal;');
+    s.fragmentShader = 'uniform vec3 coat,feel;uniform vec4 rim,led;varying vec4 vFinish;varying vec3 vSpot,vWay;\n' + s.fragmentShader.replace('#include <common>', '#include <common>' + WRAPS).replace('#include <color_fragment>', `#include <color_fragment>
+      float isRim=step(.3,vFinish.w)*step(vFinish.w,.7), isLed=step(.7,vFinish.w);
+      diffuseColor.rgb*=vFinish.z>.5?livery(coat,vSpot,normalize(vWay)):vec3(1.);
+      diffuseColor.rgb=mix(mix(diffuseColor.rgb,rim.rgb,isRim*rim.a),vec3(.01),isLed);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(vFinish.x,feel.x,vFinish.z*feel.z);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=mix(vFinish.y,feel.y,vFinish.z*feel.z);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=led.rgb*isLed*led.a;');
   };
   m.customProgramCacheKey = () => 'finish';
-  Object.assign(m.userData, { coat, same: 'finish' });
+  Object.assign(m.userData, { coat, rim, led, feel, wrap, ink, same: 'finish' });
   return lit(m, 0, 0.3);
 }
 // Cloth in another colour: its folds stay, its own colour goes. plain: how bright its picture is on average, or 0 to only tint the white of it.
@@ -34,7 +41,7 @@ export function thin(g, cell) {
   const { position: p, color: c0, finish: f0 } = g.attributes, near = new Map(), first = [], sum = [], index = [], known = new Set(), of = new Uint32Array(p.count), n = g.attributes.normal;
   for (let i = 0; i < p.count; i++) {
     const tone = Math.round((c0.getX(i) + c0.getY(i) * 7 + c0.getZ(i) * 31) * 40) % 2048;
-    const key = (((Math.round(p.getX(i) / cell) + 512) * 1024 + Math.round(p.getY(i) / cell) + 512) * 1024 + Math.round(p.getZ(i) / cell) + 512) * 4096 + tone * 2 + (f0.getZ(i) > 0);
+    const key = (((Math.round(p.getX(i) / cell) + 512) * 1024 + Math.round(p.getY(i) / cell) + 512) * 1024 + Math.round(p.getZ(i) / cell) + 512) * 4096 + tone * 2 + (f0.getZ(i) > 0 || f0.getW(i) > 0);
     let c = near.get(key);
     if (c === undefined) { near.set(key, c = first.length); first.push(i); sum.push([0, 0, 0, 0, 0, 0, 0]); } // a number each: quicker to look up than words
     of[i] = c;

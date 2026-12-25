@@ -31,9 +31,10 @@ export class Mesher {
     const group = new THREE.Group();
     for (const set in this.sets) {
       const mesh = new THREE.Mesh(this.geometry(set), materials[set]);
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.castShadow = mesh.receiveShadow = !materials[set].isMeshBasicMaterial;
       group.add(mesh);
     }
+    if (this.extra) group.add(this.extra());
     return group;
   }
 }
