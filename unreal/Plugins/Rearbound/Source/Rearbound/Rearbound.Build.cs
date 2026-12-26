@@ -6,6 +6,7 @@ public class Rearbound : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.NoPCHs; // RideCore, RideBodies and RideGame know nothing of Unreal
 		bUseUnity = false;
+		CppStandard = CppStandardVersion.Cpp20;
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore" });
 	}
 }

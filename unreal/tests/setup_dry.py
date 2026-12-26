@@ -24,7 +24,7 @@ class SkeletalMesh(Any): pass
 class Texture2D(Any): pass
 class SoundWave(Any): pass
 class Actor(Any):
-    def get_component_by_class(self, c): return self.p.setdefault('part', Any())
+    def get_component_by_class(self, c): part = self.p.setdefault('part', Any()); part.p['get_owner'] = lambda: self; return part
     def get_path_name(self): return str(id(self))
 slot = lambda n: Any(imported_material_slot_name=n, material_slot_name=n)
 def bring(file, folder):
@@ -35,7 +35,7 @@ def bring(file, folder):
     made[folder] = new; return new
 class Library(Any):
     def connect_material_expressions(self, a, out, b, pin):
-        names = [i.p['input_name'] for i in b.p.get('inputs', [])]; assert not names or pin in names, (pin, names); return True
+        names = [i.p['input_name'] for i in b.p.get('inputs', [])]; assert not names or pin in names, (pin, names); b.p.setdefault('fed', set()).add(pin); return True
     def connect_material_property(self, *a): return True
 class U(ModuleType):
     def __getattr__(self, n):
@@ -45,7 +45,7 @@ u = U('unreal'); sys.modules['unreal'] = u; tmp = tempfile.mkdtemp()
 u.StaticMesh, u.SkeletalMesh, u.Texture2D, u.SoundWave = StaticMesh, SkeletalMesh, Texture2D, SoundWave; u.MaterialEditingLibrary = Library(); u.log = print; u.log_warning = lambda s: print('warning:', s)
 u.MaterialEditingLibrary.p['create_material_expression'] = lambda m, k, x, y: k()
 u.Paths = Any(convert_relative_path_to_full=lambda p: p, project_config_dir=lambda: tmp)
-for e in 'MaterialProperty TextureCompressionSettings BlendMode MaterialSamplerType CustomMaterialOutputType MaterialShadingModel ComponentMobility DynamicGlobalIlluminationMethod ReflectionMethod LightUnits MultiBlockType ToolMenuStringCommandType'.split(): setattr(u, e, Any())
+for e in 'MaterialProperty TextureCompressionSettings BlendMode MaterialSamplerType CustomMaterialOutputType MaterialShadingModel TranslucencyLightingMode ComponentMobility DynamicGlobalIlluminationMethod ReflectionMethod LightUnits MultiBlockType ToolMenuStringCommandType'.split(): setattr(u, e, Any())
 class Spawner(Any):
     def make(self, thing, at, turn): a = Actor(thing=thing); placed.append(a); return a
     spawn_actor_from_class = spawn_actor_from_object = make
@@ -56,6 +56,7 @@ import rearbound_setup as r
 r.assets = Any(does_directory_exist=lambda f: False); r.bring = bring
 for time in r.TIMES:
     del placed[:]; codes.clear(); print(time, r.run(time), len(placed), 'things in the level,', len(codes), 'pieces of HLSL')
+    lamps = [a for a in placed if 'StreetLight' in a.p.get('tags', [])]; assert len(lamps) > 30 and all('Rearbound' in a.p.get('tags', []) for a in placed), len(lamps)
 for c in set(codes): assert c.count('(') == c.count(')') and c.count('{') == c.count('}'), c
 ini = open(tmp + '/DefaultEngine.ini').read(); print(ini); assert ini.count('GameDefaultMap') == 1 and os.path.exists(tmp + '/DefaultEngine.before-rearbound.ini')
 if len(sys.argv) > 1: json.dump(heads, open(sys.argv[1], 'w'))

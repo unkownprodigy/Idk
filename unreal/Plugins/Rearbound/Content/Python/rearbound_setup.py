@@ -1,7 +1,7 @@
 """Builds Rearbound in this project: brings in the shapes, pictures and sounds, makes the materials, and lays out and lights the highway.
 
 From the Rearbound menu, or in the Output Log's Python box:   import rearbound_setup; rearbound_setup.run('sunset')
-The other times are 'day', 'rain' and 'night'. It can be run again at any time: what has been brought in once is kept, the materials and the level are made afresh.
+The other times are 'day', 'rain' and 'night': how it looks in the editor. While playing, the game moves the sun, the haze, the wet and the lamps itself. It can be run again at any time: what has been brought in once is kept, the materials and the level are made afresh.
 """
 import json
 import math
@@ -211,6 +211,12 @@ class Maker:
     def scalar(self, name, value):
         return self.node(unreal.MaterialExpressionScalarParameter, parameter_name=name, default_value=value)
 
+    def weather(self, name, time):
+        """'Wet', 'Dark' or 'Rain', nought to one."""
+        if not weather:
+            return self.scalar(name, TIMES[time].get(name.lower(), 0.0))
+        return self.node(unreal.MaterialExpressionCollectionParameter, collection=weather, parameter_name=name)
+
     def colour(self, name, rgb):
         return self.node(unreal.MaterialExpressionVectorParameter, parameter_name=name, default_value=unreal.LinearColor(rgb[0], rgb[1], rgb[2], rgb[3] if len(rgb) > 3 else 1))
 
@@ -259,6 +265,32 @@ class Maker:
         return self.m
 
 
+weather = None  # the parameter collection, once it is there
+
+
+def make_weather(time):
+    """One small asset that every material reads and the game writes to while playing. It is kept once made: the materials know its numbers by their ids."""
+    global weather
+    path = ROOT + '/Materials/Weather'
+    weather = assets.load_asset(path) if assets.does_asset_exist(path) else None
+    if weather:
+        return weather
+    try:
+        fresh = unreal.AssetToolsHelpers.get_asset_tools().create_asset('Weather', ROOT + '/Materials', unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+        numbers = []
+        for name, value in (('Wet', TIMES[time]['wet']), ('Dark', TIMES[time]['dark']), ('Rain', 0.0)):
+            number = unreal.CollectionScalarParameter()
+            number.set_editor_property('parameter_name', name)
+            number.set_editor_property('default_value', value)
+            numbers.append(number)
+        fresh.set_editor_property('scalar_parameters', numbers)
+        assets.save_loaded_asset(fresh)
+        weather = fresh
+    except Exception as error:
+        warn('no weather in the materials: they keep the look of "%s" (%s)' % (time, str(error)[:120]))
+    return weather
+
+
 def linear(hex_):
     return tuple((v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for v in (int(hex_[i:i + 2], 16) / 255 for i in (1, 3, 5)))
 
@@ -270,20 +302,89 @@ def laid(k, metres, sides=False):
     return k.code('float3 n = abs(Nor); return (n.z > 0.5 ? P.xy : n.x > n.y ? P.yz : P.xz) / (100.0 * Tile);', {'P': k.place(), 'Nor': k.node(unreal.MaterialExpressionVertexNormalWS), 'Tile': k.scalar('Tile', metres)}, 2)
 
 
-def flat_normal(k, texture, uv, strength):
+RINGS = '''
+float2 g = P.xy * 0.028, r = 0;
+for (int i = 0; i < 2; i++) {
+  float2 at = g * (1.0 + i * 0.63) + i * 17.3, cell = floor(at), dice = frac(sin(float2(dot(cell, float2(12.9898, 78.233)), dot(cell, float2(39.346, 11.135)))) * 43758.5453), to = frac(at) - 0.3 - 0.4 * dice;
+  float t = frac(T * 1.3 + dice.x * 7.0 + dice.y), far_ = length(to), x = far_ - t * 0.42; r += to / max(far_, 0.02) * sin(x * 55.0) * exp(-abs(x) * 26.0) * (1.0 - t);
+}
+return r * Rain * Smooth * 0.55 / (1.0 + Depth * 0.0012);
+'''
+
+
+def flat_normal(k, texture, uv, strength, rain):
     """A normal map for something level, turned into the world's directions by hand, so that the mesh's own coordinates do not matter."""
     put(k.m, tangent_space_normal=False)
-    return k.code('return normalize(Nor + float3(Tex.xy * Much * (1.0 - Smooth), 0.0));', {'Nor': k.node(unreal.MaterialExpressionVertexNormalWS), 'Tex': k.picture(texture, uv, normal=True), 'Much': k.scalar('Bumps', strength), 'Smooth': k.wet}, 3)
+    return k.code('return normalize(Nor + float3(Tex.xy * Much * (1.0 - Smooth) + Rings, 0.0));', {'Rings': k.code(RINGS, rain, 2), 'Nor': k.node(unreal.MaterialExpressionVertexNormalWS), 'Tex': k.picture(texture, uv, normal=True), 'Much': k.scalar('Bumps', strength), 'Smooth': k.wet}, 3)
+
+
+WIND = '''
+float high = saturate(P.z * 0.0011), gust = 0.6 + 0.4 * sin(T * 0.37 + P.x * 0.0004) + Rain * 0.9;
+return float3(sin(T * 1.3 + P.x * 0.002 + P.y * 0.003), cos(T * 1.1 + P.y * 0.0025), sin(T * 3.7 + P.x * 0.02 + P.y * 0.017) * 0.6) * gust * (2.0 + 16.0 * high * high);
+'''
+
+
+def effects(time):
+    """What sparks, smoke, rain, tyre marks, coins and the lights to ride through are made of. The game gives each spark and puff its own colour."""
+    out, unlit = {}, unreal.MaterialShadingModel.MSM_UNLIT
+
+    def maker(name, blend, **more):
+        k = Maker(name, two=True)
+        put(k.m, blend_mode=getattr(unreal.BlendMode, blend), **more)
+        return k
+
+    def own(k, count):  # each one's own numbers, carried from its corners to its dots
+        nodes = [k.node(unreal.MaterialExpressionPerInstanceCustomData, data_index=i, const_default_value=1.0) for i in range(count)]
+        carry = k.node(unreal.MaterialExpressionVertexInterpolator)
+        k.join(k.code('return float4(A, B, C1, D);', dict(zip(('A', 'B', 'C1', 'D'), nodes)), 4) if count == 4 else nodes[0], carry)
+        return carry
+    many = dict(used_with_instanced_static_meshes=True)
+
+    k = maker('fx_streak', 'BLEND_ADDITIVE', shading_model=unlit)
+    k.give(k.code('return Own.rgb * Own.a * Glow;', {'Own': own(k, 4), 'Glow': k.scalar('Glow', 45.0)}), 'MP_EMISSIVE_COLOR')
+    out['fx_streak'] = k.done(**many)
+
+    k = maker('fx_puff', 'BLEND_TRANSLUCENT', translucency_lighting_mode=unreal.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL)
+    mine = own(k, 4)
+    k.give(k.code('return Own.rgb;', {'Own': mine}), 'MP_BASE_COLOR')
+    fade = k.node(unreal.MaterialExpressionDepthFade, fade_distance_default=45.0)
+    k.join(k.code(NOISE + 'float2 p = UV - 0.5; float torn = RB_CLOUD(UV * 4.0 + P.xy * 0.004); return saturate(Own.a * smoothstep(0.5, 0.1, length(p) + (torn - 0.5) * 0.35) * (0.55 + 0.7 * torn));', {'UV': k.node(unreal.MaterialExpressionTextureCoordinate), 'P': k.place(), 'Own': mine}, 1), fade, 'Opacity')
+    k.give(fade, 'MP_OPACITY')
+    out['fx_puff'] = k.done(**many)
+
+    k = maker('fx_rain', 'BLEND_TRANSLUCENT', translucency_lighting_mode=unreal.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL)
+    k.give(k.colour('Color', (0.75, 0.8, 0.86)), 'MP_BASE_COLOR')
+    k.give(k.scalar('Opacity', 0.22), 'MP_OPACITY')
+    out['fx_rain'] = k.done(**many)
+
+    k = maker('fx_mark', 'BLEND_TRANSLUCENT', translucency_lighting_mode=unreal.TranslucencyLightingMode.TLM_SURFACE)
+    k.give(k.colour('Color', (0.006, 0.006, 0.007)), 'MP_BASE_COLOR')
+    k.give(k.scalar('Roughness', 0.6), 'MP_ROUGHNESS')
+    k.give(k.code('return saturate(Own * smoothstep(0.5, 0.36, abs(UV.x - 0.5)) * (0.75 + 0.25 * step(0.35, frac(UV.y * 9.0))));', {'Own': own(k, 1), 'UV': k.node(unreal.MaterialExpressionTextureCoordinate)}, 1), 'MP_OPACITY')
+    out['fx_mark'] = k.done(**many)
+
+    k = Maker('fx_coin')
+    gold = k.colour('Color', (1.0, 0.62, 0.16))
+    k.give(gold, 'MP_BASE_COLOR')
+    k.give(k.scalar('Metallic', 1.0), 'MP_METALLIC')
+    k.give(k.scalar('Roughness', 0.22), 'MP_ROUGHNESS')
+    k.give(k.code('return C * (0.25 + 0.9 * Dark);', {'C': gold, 'Dark': k.weather('Dark', time)}), 'MP_EMISSIVE_COLOR')
+    out['fx_coin'] = k.done(**many)
+
+    k = maker('fx_beam', 'BLEND_ADDITIVE', shading_model=unlit)
+    k.give(k.code('float up = saturate(P.z * 0.001); return C * Glow * (pow(1.0 - up, 3.0) + 2.5 * exp(-up * 40.0)) * (0.8 + 0.2 * sin(P.z * 0.03 - T * 6.0));', {'C': k.colour('Light', (0.3, 0.75, 1.0)), 'Glow': k.scalar('Glow', 2.2), 'P': k.place(), 'T': k.node(unreal.MaterialExpressionTime)}), 'MP_EMISSIVE_COLOR')
+    out['fx_beam'] = k.done()
+    return out
 
 
 def make(name, spec, tex, time):
-    kind, wet, dark = spec['kind'], TIMES[time]['wet'], TIMES[time]['dark']
+    kind = spec['kind']
     k = Maker(name, spec.get('two'), spec.get('cut'))
     base, picture = linear(spec['color']), tex.get(spec.get('map'))
     if kind in ('road', 'grass'):
         text = ROAD if kind == 'road' else GROUND
         fine, broad = laid(k, 3.7 if kind == 'road' else 5.7), laid(k, 75 if kind == 'road' else 44)
-        pins = {'P': k.place(), 'Near': k.picture(picture, fine), 'Broad': k.picture(picture, broad), 'Wet': k.scalar('Wet', wet), 'Depth': k.node(unreal.MaterialExpressionPixelDepth)}
+        pins = {'P': k.place(), 'Near': k.picture(picture, fine), 'Broad': k.picture(picture, broad), 'Wet': k.weather('Wet', time), 'Depth': k.node(unreal.MaterialExpressionPixelDepth)}
         if kind == 'grass':
             pins['Dirt'] = (k.node(unreal.MaterialExpressionVertexColor), 'R')
         k.give(k.code(text + WETTING + ' return c;', pins), 'MP_BASE_COLOR')
@@ -291,7 +392,7 @@ def make(name, spec, tex, time):
         k.give(k.code(text + ' return lerp(%s, lerp(0.34, 0.035, stand), Wet);' % smooth, pins, 1), 'MP_ROUGHNESS')
         k.wet = k.code(NOISE + PUDDLE.replace('0.0021', '0.0021' if kind == 'road' else '0.0012') + ' return saturate(Wet * 0.55 + stand);', {'P': pins['P'], 'Wet': pins['Wet']}, 1)
         if tex.get(spec.get('normal')):
-            k.give(flat_normal(k, tex[spec['normal']], fine, 1.1 if kind == 'road' else 1.6), 'MP_NORMAL')
+            k.give(flat_normal(k, tex[spec['normal']], fine, 1.1 if kind == 'road' else 1.6, {'P': pins['P'], 'T': k.node(unreal.MaterialExpressionTime), 'Rain': k.weather('Rain', time), 'Smooth': k.wet, 'Depth': pins['Depth']}), 'MP_NORMAL')
         return k.done()
     if kind == 'water':
         far = k.node(unreal.MaterialExpressionPixelDepth)
@@ -308,10 +409,10 @@ def make(name, spec, tex, time):
         uv, pane = k.node(unreal.MaterialExpressionTextureCoordinate), k.picture(tex[spec['mask']], mask=True)
         glass = (pane, 'R')
         tint = k.node(unreal.MaterialExpressionVertexColor)
-        k.give(k.code('float3 w = Tex * pow(max(Tint, 0.0001), Gamma) * lerp(1.0, 0.72, Wet); return lerp(w, w * 0.08, Pane);', {'Tex': k.picture(picture), 'Tint': tint, 'Gamma': k.scalar('VertexGamma', 2.2), 'Pane': glass, 'Wet': k.scalar('Wet', wet)}), 'MP_BASE_COLOR')
+        k.give(k.code('float3 w = Tex * pow(max(Tint, 0.0001), Gamma) * lerp(1.0, 0.72, Wet); return lerp(w, w * 0.08, Pane);', {'Tex': k.picture(picture), 'Tint': tint, 'Gamma': k.scalar('VertexGamma', 2.2), 'Pane': glass, 'Wet': k.weather('Wet', time)}), 'MP_BASE_COLOR')
         k.give(k.code('return lerp(0.88, 0.05, Pane);', {'Pane': glass}, 1), 'MP_ROUGHNESS')
         k.give(k.code('return Pane * 0.35;', {'Pane': glass}, 1), 'MP_METALLIC')
-        k.give(k.code(FRONT, {'UV': uv, 'P': k.place(), 'Nor': k.node(unreal.MaterialExpressionVertexNormalWS), 'Cam': k.node(unreal.MaterialExpressionCameraVectorWS), 'Size': size4, 'Pane': glass, 'Dark': k.scalar('Dark', dark), 'Rooms': k.scalar('Rooms', 3.0), 'Depth': k.node(unreal.MaterialExpressionPixelDepth)}), 'MP_EMISSIVE_COLOR')
+        k.give(k.code(FRONT, {'UV': uv, 'P': k.place(), 'Nor': k.node(unreal.MaterialExpressionVertexNormalWS), 'Cam': k.node(unreal.MaterialExpressionCameraVectorWS), 'Size': size4, 'Pane': glass, 'Dark': k.weather('Dark', time), 'Rooms': k.scalar('Rooms', 3.0), 'Depth': k.node(unreal.MaterialExpressionPixelDepth)}), 'MP_EMISSIVE_COLOR')
         return k.done()
 
     # Everything else: a colour, times the colours painted on its corners, times a picture.
@@ -329,9 +430,13 @@ def make(name, spec, tex, time):
         pins['Tex'] = sample
         text += ' c *= Tex;'
     outside = kind == 'plain' and '_bike_' not in name and not spec.get('cut') and not spec.get('bike')
-    if outside and wet:
-        pins['Wet'] = k.scalar('Wet', wet)
+    if outside:
+        pins['Wet'] = k.weather('Wet', time)
         text += ' c *= lerp(1.0, 0.68, Wet);'
+    if name in ('RB_rider_hoodie', 'RB_rider_sleeves'):  # dyed, a > 0: its folds stay, its black goes
+        dye = k.colour('Dye', (1, 1, 1, 0))
+        pins.update(Dye=dye, Much=(dye, 'A'))
+        text += ' c = lerp(c, Dye * clamp(dot(c, float3(0.3, 0.6, 0.1)) / 0.016, 0.15, 1.7), Much);'
     text += ' return c;'
     colour = k.code(text, pins)
     k.give(colour, 'MP_BASE_COLOR')
@@ -339,14 +444,17 @@ def make(name, spec, tex, time):
         k.give(sample, 'MP_OPACITY_MASK', 'A')
         put(k.m, shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
         k.give(k.code('return C * float3(0.75, 0.8, 0.4);', {'C': colour}), 'MP_SUBSURFACE_COLOR')
+        k.give(k.code(WIND, {'P': k.place(), 'T': k.node(unreal.MaterialExpressionTime), 'Rain': k.weather('Rain', time)}), 'MP_WORLD_POSITION_OFFSET')
     rough = spec.get('rough', 0.8)
-    k.give(k.scalar('Roughness', rough * (0.55 if outside and wet and rough > 0.4 else 1)), 'MP_ROUGHNESS')
+    dry = k.scalar('Roughness', rough)
+    k.give(k.code('return Dry * lerp(1.0, 0.55, Wet);', {'Dry': dry, 'Wet': pins['Wet']}, 1) if outside and rough > 0.4 else dry, 'MP_ROUGHNESS')
     k.give(k.scalar('Metallic', min(1, spec.get('metal', 0))), 'MP_METALLIC')
     if kind in ('glow', 'lamp'):
-        always = {5: 0.7, 6: 0.9, 1: 1.0, 4: 1 + 11 * dark, 7: 0.0, 8: 0.0, 2: 0.0, 3: 0.0}.get(spec.get('lamp', 0), 1.2 + 6 * dark)
-        lit = {1: (1, 0.012, 0.012), 5: (1, 0.012, 0.012), 6: (1, 0.38, 0.03), 4: (1, 0.94, 0.85)}.get(spec.get('lamp', 0))
+        # Lamps the game switches are what `Glow` says; the rest come up as it gets dark.
+        always, night = {5: (0.7, 0), 6: (0.9, 0), 1: (1, 0), 4: (1, 11), 7: (0, 0), 8: (0, 0), 2: (0, 0), 3: (0, 0)}.get(spec.get('lamp', 0), (1.2, 6))
+        lit = {1: (1, 0.012, 0.012), 5: (1, 0.012, 0.012), 7: (1, 0.01, 0.01), 8: (0.01, 0.06, 1), 6: (1, 0.38, 0.03), 4: (1, 0.94, 0.85)}.get(spec.get('lamp', 0))
         source = k.colour('Light', lit) if lit else colour
-        k.give(k.code('return C * Glow;', {'C': source, 'Glow': k.scalar('Glow', always)}), 'MP_EMISSIVE_COLOR')
+        k.give(k.code('return C * (Glow + Night * Dark);', {'C': source, 'Glow': k.scalar('Glow', always), 'Night': k.scalar('Night', night), 'Dark': k.weather('Dark', time)}), 'MP_EMISSIVE_COLOR')
     if tex.get(spec.get('normal')):
         nuv = k.node(unreal.MaterialExpressionTextureCoordinate, u_tiling=spec['normalTile'][0], v_tiling=spec['normalTile'][1]) if kind == 'rider' and spec.get('normalTile') else uv
         if not spec.get('world'):
@@ -436,21 +544,24 @@ def light_up(time):
     for name, value in look.items():
         put(s, **{'override_' + name: True, name: value})
     lens.set_editor_property('settings', s)
-    if t['lamps']:  # the street lights: real ones, casting shadows, which is what MegaLights is for
-        every = TOTAL / round(TOTAL / 190)
-        for i in range(round(TOTAL / 190)):
-            d = 60 + i * every
-            if TUNNEL[0] - 20 < d < TUNNEL[1] + 20:
-                continue
-            at, _ = spot(d, 25.9, 25.6)
-            c = stand(unreal.SpotLight, at, 'Lamp %d' % i, unreal.Rotator(roll=0, pitch=-90, yaw=0)).get_component_by_class(unreal.SpotLightComponent)
-            c.set_mobility(unreal.ComponentMobility.MOVABLE)
-            put(c, intensity_units=unreal.LightUnits.CANDELAS, intensity=float(t['lamps']), attenuation_radius=3400.0, inner_cone_angle=30.0, outer_cone_angle=72.0, source_radius=18.0, use_temperature=True, temperature=3000.0 if time != 'night' else 4600.0, volumetric_scattering_intensity=2.0)
-        for i in range(12):  # inside the tunnel
-            at, _ = spot(TUNNEL[0] + 20 + i * 40, 0, 24)
-            c = stand(unreal.PointLight, at, 'Tunnel %d' % i).get_component_by_class(unreal.PointLightComponent)
-            c.set_mobility(unreal.ComponentMobility.MOVABLE)
-            put(c, intensity_units=unreal.LightUnits.CANDELAS, intensity=260.0, attenuation_radius=2600.0, source_length=300.0, use_temperature=True, temperature=3400.0)
+    # The street lights: real ones, casting shadows, which is what MegaLights is for. The game turns the tagged ones up as it gets dark.
+    lit = []
+    every = TOTAL / round(TOTAL / 190)
+    for i in range(round(TOTAL / 190)):
+        d = 60 + i * every
+        if TUNNEL[0] - 20 < d < TUNNEL[1] + 20:
+            continue
+        at, _ = spot(d, 25.9, 25.6)
+        c = stand(unreal.SpotLight, at, 'Lamp %d' % i, unreal.Rotator(roll=0, pitch=-90, yaw=0)).get_component_by_class(unreal.SpotLightComponent)
+        c.set_mobility(unreal.ComponentMobility.MOVABLE)
+        put(c, intensity_units=unreal.LightUnits.CANDELAS, intensity=float(t['lamps']), attenuation_radius=3400.0, inner_cone_angle=30.0, outer_cone_angle=72.0, source_radius=18.0, use_temperature=True, temperature=3400.0, volumetric_scattering_intensity=2.0)
+        lit.append(c.get_owner())
+    for i in range(12):  # inside the tunnel
+        at, _ = spot(TUNNEL[0] + 20 + i * 40, 0, 24)
+        c = stand(unreal.PointLight, at, 'Tunnel %d' % i).get_component_by_class(unreal.PointLightComponent)
+        c.set_mobility(unreal.ComponentMobility.MOVABLE)
+        put(c, intensity_units=unreal.LightUnits.CANDELAS, intensity=260.0, attenuation_radius=2600.0, source_length=300.0, use_temperature=True, temperature=3400.0)
+    return lit
 
 
 SETTINGS = {  # what this look needs from the project
@@ -518,7 +629,8 @@ def run(time='sunset'):
         wanted = {m[p] for t in told.values() for m in t['materials'].values() for p in ('map', 'normal', 'mask') if m.get(p)}
         tex, noise = textures(wanted), sounds()
         slow.enter_progress_frame(1, 'Materials')
-        made = {}
+        make_weather(time)
+        made, special = {}, effects(time)
         for n in told:  # the bikes and the world both number theirs from nought
             made[n] = {m: make(m if n != 'bikes' else m.replace('RB_', 'RB_bike_', 1) if 'car_' not in m else m, s, tex, time) for m, s in told[n]['materials'].items()}
         for n in have:
@@ -550,7 +662,7 @@ def run(time='sunset'):
         before = {a.get_path_name() for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()}
         for name, mesh in have['world'].items():
             stand(mesh, name=name)
-        light_up(time)
+        street = {a.get_path_name() for a in light_up(time)}
         at, yaw = spot(700, 7, 4)
         stand(unreal.PlayerStart, at, 'Start', unreal.Rotator(roll=0, pitch=0, yaw=yaw))
         stage = stand(unreal.RearboundStage, name='Rearbound')
@@ -558,10 +670,14 @@ def run(time='sunset'):
             stage.add_mesh(name, mesh)
         for name, sound in noise.items():
             stage.add_sound(name, sound)
-        put(stage, dark=TIMES[time]['dark'], **({'rider': people[0]} if people else {}))
+        for shape in ('Cube', 'Plane', 'Cylinder'):  # Unreal's own, a metre each way
+            stage.add_mesh('shape_' + shape.lower(), assets.load_asset('/Engine/BasicShapes/' + shape))
+        for name, material in special.items():
+            stage.add_material(name, material)
+        put(stage, street_light=1700.0, **({'rider': people[0]} if people else {}), **({'weather': weather} if weather else {}))
         for actor in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
             if actor.get_path_name() not in before:
-                put(actor, tags=['Rearbound'])
+                put(actor, tags=['Rearbound'] + (['StreetLight'] if actor.get_path_name() in street else []))
         world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
         put(world.get_world_settings(), default_game_mode=unreal.RearboundGameMode.static_class())
         level.save_current_level()

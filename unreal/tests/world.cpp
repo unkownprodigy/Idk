@@ -17,6 +17,7 @@ struct Bot { // rides a job as a person would, more or less
 		double x = w.game.x < 0 ? 7 : w.game.x > 24 ? 21 : 14; bool flat = false;
 		if (const Gate* g = w.nextGate()) { x = kind == "race" ? 14 : g->x; flat = true; } if (kind == "escape") flat = true;
 		if (kind == "air" || kind == "flips" || kind == "clean") { flat = true; double close = 1e9; for (const Ramp& ra : ramps()) { const double a = gap(w.game.d, ra.d); if (a > 0 && a < close && (kind == "air" || ra.kind.flat <= 0)) { close = a; x = ra.x; } } }
+		if (kind == "moves" || kind == "each") { static const std::map<std::string, int> Which{ { "Knee knocker", 0 }, { "One leg", 1 }, { "No hands", 2 }, { "Hand drag", 3 }, { "Lay back", 7 } }; for (bool& b : c.trick) b = false; const std::string now = r->names.empty() ? r->job->names.empty() ? "" : r->job->names[0] : r->line(); for (const auto& [n, i] : Which) if (now.find(n) != std::string::npos && std::fmod(t, 2.6) < 1.9) c.trick[i] = true; }
 		if (flat) { c = {}; for (const Car& o : w.game.cars) { const double a = gap(w.game.d, o.d); if (o.on && a > 0 && a < 20 + (s.speed - o.dir * o.v) * 1.1 && std::abs(o.x - w.game.x) < 5) x = o.x > 13 ? x < o.x ? o.x - 7 : o.x + 6.5 : o.x + 7; } c.throttle = 1; c.weight = s.air > 0 ? 0 : -0.6; c.steer = clampd((x - w.game.x) * 0.16 - w.game.heading * 3, -1, 1);
 			if (s.air > 0 && kind != "air") { c.weight = std::abs(s.flip) < 5.1 && s.left > 0.45 ? 1 : 0; } }
 		return c;
@@ -52,6 +53,9 @@ int main() {
 	{ // the run itself
 		const auto& all = jobs(); Run r(all[static_cast<std::size_t>(jobAt("s4"))]); Now now; for (int i = 0; i < 200; i++) r.step(0.02, now); must(r.time > 0.9 && r.time < 1.1, "the start waits three seconds"); now.gone = 445; now.x = 7; r.step(0.02, now); must(r.gate == 1 && !r.missed, "a light"); now.gone = 890; now.x = -10; const double t = r.time; r.step(0.02, now); must(r.gate == 2 && r.missed == 1 && r.time > t + 2.9, "a light missed");
 		Run e(all[static_cast<std::size_t>(jobAt("s2"))]); e.tell("move", "One leg"); e.tell("move", "One leg"); must(e.state == Run::On && e.line() == "Knee knocker", "the same twice"); e.tell("crash"); e.tell("move", "Knee knocker"); must(e.state == Run::Won && !e.stars()[1] && e.stars()[2], "both, with a crash"); Run g(all[static_cast<std::size_t>(jobAt("j10"))]); g.tell("crash"); must(g.state == Run::Lost, "no crashing");
+	}
+	for (const char* id : { "s13", "j12", "j13" }) { // what the bot is not good enough for can still be done
+		Run r(jobs()[static_cast<std::size_t>(jobAt(id))]); Now now; for (int i = 0; i < 60 * 44 && r.state == Run::On; i++) { now.up = true; now.wheel += 1.0 / 60; now.run += 14.0 / 60; now.mult = std::min(12, 1 + i / 180); r.step(1.0 / 60, now); } must(r.state == Run::Won, std::string("cannot be done: ") + id);
 	}
 	{ // the police: caught standing still, away at full speed
 		World w = fresh(); w.ride(); w.game.cash = 1000; w.game.chaseNow(); bool busted = false; for (int i = 0; i < 60 * 40 && !busted; i++) { Controls c; c.brake = 1; w.tick(1.0 / 60, c, {}); for (const Event& e : w.events) busted |= e.what == Happened::Busted; w.events.clear(); } must(busted && w.game.cash >= 890 && w.game.cash < 960 && !w.game.chased(), "busted");
