@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STORY, JOBS, Run, find, opened, after, today, fill, dayOf, total, MOST } from '../js/missions.js';
+import { STORY, JOBS, Run, find, opened, after, today, fill, dayOf, total, MOST, levelOf, rank, rankAt } from '../js/missions.js';
 import * as land from '../js/land.js';
 import { coins } from '../js/tokens.js';
 import { RAMPS, wrap } from '../js/ramps.js';
@@ -86,3 +86,7 @@ test('today is the same all day, fills up, and counts days in a row', () => {
   fill(daily, 20270105, 'paid', 0); assert.equal(daily.row, 0);
 });
 test('a race has a clear start', () => { for (const r of RAMPS) assert.ok(Math.abs(wrap(700) - r.d) > 60); });
+test('levels only go up, and each has a name', () => {
+  assert.equal(levelOf(0), 0); assert.equal(levelOf(rankAt(1) - 1), 0); assert.equal(levelOf(rankAt(1)), 1); assert.equal(levelOf(1e9), 30);
+  for (let n = 1; n <= 30; n++) { assert.ok(rankAt(n) > rankAt(n - 1)); assert.equal(levelOf(rankAt(n)), n); assert.ok(rank(n)); }
+});

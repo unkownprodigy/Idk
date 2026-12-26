@@ -30,7 +30,7 @@ import { Lens } from './post.js';
 import { rain, storm, flash as bolt, grime, soak, Shower } from './nature.js';
 import { Tape } from './tape.js';
 import { record, recording, stop as cut, keep, canRecord } from './clip.js';
-import { Run, FUN as MODES, COINS, find, opened, total, fill, dayOf } from './missions.js';
+import { Run, FUN as MODES, COINS, find, opened, total, fill, dayOf, levelOf, rank, rankAt } from './missions.js';
 import { drawStory, drawJobs, drawBrief, drawResult } from './story.js';
 import { Beacons } from './beacons.js';
 import { SOUTH, NORTH, SIDE as EDGE_OF_TOWN } from './town.js';
@@ -45,7 +45,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway'; // the game's first name; changing it would lose everyone's progress
-const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], bikes: [0, 1], fit: {}, own: {}, fender: 100, fenders: {}, music: true, slowmo: true, looks: 'auto', level: 3, traffic: true, police: true, crew: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {}, name: '', stars: {}, daily: {}, coins: [], fun: {} };
+const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], bikes: [0, 1], fit: {}, own: {}, fender: 100, fenders: {}, music: true, slowmo: true, looks: 'auto', level: 3, traffic: true, police: true, crew: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {}, name: '', stars: {}, daily: {}, coins: [], fun: {}, points: 0 };
 // Inside the iPhone and iPad app (ios/) this hands saves, vibration and the screen lock to iOS.
 const native = window.webkit?.messageHandlers?.game;
 try { Object.assign(save, JSON.parse(window.savedGame || localStorage.getItem(KEY)) || {}); } catch {}
@@ -480,7 +480,7 @@ function recover(lane = 7) {
 }
 
 // ---------------------------------------------------------------- input
-const keys = {}, touch = { throttle: 0, brake: 0, steer: 0, weight: 0, tricks: TRICKS.map(() => 0) };
+const keys = {}, touch = { throttle: 0, brake: 0, steer: 0, weight: 0, nitro: 0, tricks: TRICKS.map(() => 0) };
 const TRICK_KEYS = ['KeyJ', 'KeyK', 'KeyL', 'KeyH', 'KeyU', 'KeyI', 'KeyO', 'KeyY'];
 let deck = 0; // which four tricks the round buttons have
 addEventListener('keydown', e => {
@@ -514,10 +514,13 @@ const stayAwake = () => { try { navigator.wakeLock?.request('screen').catch(() =
 // Left thumb: a joystick that appears where the thumb lands. Sideways steers, back lifts the front,
 // forward drops it, and hard forward brakes. Slide too far and it follows, so turning back is instant.
 const buzz = pattern => {
+  rumble([pattern].flat().filter((_, i) => i % 2 === 0).reduce((a, n) => a + n, 0));
   if (!touching) return;
   if (native) native.postMessage({ buzz: [pattern].flat() });
   else try { navigator.vibrate?.(pattern); } catch {}
 };
+// A gamepad shakes in his hands: longer means harder.
+const rumble = ms => { try { for (const p of navigator.getGamepads?.() || []) p?.vibrationActuator?.playEffect?.('dual-rumble', { duration: Math.min(500, ms * 2), strongMagnitude: Math.min(1, ms / 130), weakMagnitude: Math.min(1, 0.2 + ms / 90) })?.catch?.(() => {}); } catch {} };
 const curve = (t, dead) => Math.sign(t) * clamp((Math.abs(t) - dead) / (0.86 - dead), 0, 1);
 function joystick() {
   const zone = $('steer'), base = zone.querySelector('.stick'), knob = $('knob');
@@ -567,15 +570,18 @@ function buttons() {
   $('flip').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); turn(); });
   const read = () => {
     touch.throttle = thumbs.size ? 1 : 0;
-    const on = circles.map(() => 0);
+    const on = circles.map(() => 0), blue = $('nitro');
+    touch.nitro = 0;
     for (const p of thumbs.values()) {
       let best = -1, near = circles[0].offsetWidth * 0.66;
       circles.forEach((c, i) => { const r = c.getBoundingClientRect(), away = Math.hypot(p.x - r.left - r.width / 2, p.y - r.top - r.height / 2); if (away < near) { near = away; best = i; } });
+      { const r = blue.getBoundingClientRect(); if (r.width && Math.hypot(p.x - r.left - r.width / 2, p.y - r.top - r.height / 2) < Math.min(near, r.width * 0.72)) { best = -1; touch.nitro = 1; } }
       if (best >= 0) on[best] = 1;
     }
     circles.forEach((c, i) => { if (on[i] && !touch.tricks[deck + i]) buzz(10); c.classList.toggle('on', !!on[i]); });
     touch.tricks = TRICKS.map((_, i) => i >= deck && i < deck + 4 ? on[i - deck] : 0);
     $('go').classList.toggle('on', thumbs.size > 0);
+    blue.classList.toggle('on', !!touch.nitro);
   };
   zone.addEventListener('pointerdown', e => {
     e.preventDefault();
@@ -600,13 +606,42 @@ addEventListener('touchstart', showTouch, { once: true, passive: true });
 addEventListener('keydown', () => document.body.classList.add('typing'), true);
 addEventListener('pointerdown', () => document.body.classList.remove('typing'), true);
 
+// Nitro and slow motion run on flow: riding on one wheel and doing tricks fills it.
+const want = { nitro: false, slow: false };
+let flow = 0.6, nitro = 0, moment = 0, calmed = 0, surged = 0; // moment: what is left of a close call in slow motion. calmed: until the next one may come
+function flowing(dt) {
+  if (flow <= 0) want.dry = true; else if (!want.nitro && !want.slow) want.dry = false; // empty: let go before it works again
+  const ready = save.learned && !want.dry && mode === 'ride', push = want.nitro && ready && ride.speed > 6, slowed = want.slow && ready;
+  if (push && nitro < 0.05 && clock - surged > 0.8) { surged = clock; surge(); buzz([30, 30, 40]); }
+  nitro += ((push ? 1 : 0) - nitro) * Math.min(1, dt * 9);
+  if (!push && nitro < 0.02) nitro = 0;
+  if (push && !ride.air) flow -= 0.3 * dt;
+  if (slowed) flow -= 0.2 * dt;
+  if (!push && !slowed) flow += (mode === 'ride' && up(ride, score) ? 0.035 : 0.006) * dt;
+  flow = clamp(flow, 0, 1);
+  want.on = slowed;
+}
+// Points towards his next level, and a present for reaching it.
+function earn(points) {
+  const was = levelOf(save.points);
+  save.points += points;
+  const now = levelOf(save.points);
+  if (now <= was) return;
+  let gift = 0;
+  for (let n = was + 1; n <= now; n++) gift += 100 * n;
+  save.cash += gift;
+  store();
+  setTimeout(() => { toast(`Level ${now}: ${rank(now)}  +$${gift}`, 'good', 3000); chime([523, 659, 784, 1047]); kaching(0.5); }, 2200);
+}
 function readInput(dt) {
+  want.nitro = want.slow = false;
   if (job?.wait > 0) { for (const k of ['throttle', 'steer', 'weight']) input[k] = 0; input.brake = 1; return; }
   const on = (...c) => c.some(k => keys[k]) ? 1 : 0;
   let gas = Math.max(on('KeyW', 'ArrowUp'), touch.throttle), stop = Math.max(on('KeyS', 'ArrowDown'), touch.brake);
   let steer = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + touch.steer;
   let weight = on('Space') - on('ShiftLeft', 'ShiftRight') + touch.weight;
   const held = TRICK_KEYS.map((k, i) => on(k) || touch.tricks[i]);
+  want.nitro = !!on('KeyE') || !!touch.nitro; want.slow = !!on('KeyQ');
   let pads = [];
   try { pads = navigator.getGamepads?.() || []; } catch {}
   for (const p of pads) {
@@ -615,6 +650,7 @@ function readInput(dt) {
     stop = Math.max(stop, p.buttons[6].value);
     steer += curve(p.axes[0], 0.14);
     weight += curve(p.axes[1], 0.18);
+    want.nitro ||= p.buttons[5].pressed; want.slow ||= p.buttons[10].pressed;
     [2, 3, 1, 0].forEach((b, i) => { held[i + (p.buttons[4].pressed ? 4 : 0)] ||= p.buttons[b].pressed; });
   }
   const ease = k => 1 - Math.exp(-k * dt);
@@ -672,6 +708,9 @@ function doTricks(dt) {
 // Scores a move, and shows and sounds it.
 function move(name, cash, times = '') {
   told(name);
+  earn(2);
+  flow = Math.min(1, flow + 0.05);
+  if (name === 'Inches away' && save.slowmo && !calm && !traffic.cop.siren && clock > calmed) { moment = 0.55; calmed = clock + 6; buzz(25); }
   const worth = addMove(score, name, cash), m = multiplier(score);
   label(name + times, worth);
   const scale = [0, 2, 4, 7, 9], n = Math.min(m - 1, 14), f = 392 * 2 ** ((scale[n % 5] + 12 * Math.floor(n / 5)) / 12);
@@ -772,6 +811,7 @@ function step() {
   const near = free || rampNear(d, x, ride.air ? 900 : 420);
   guide();
   stepRide(ride, input, motor(), save.fender, STEP, save.help, near ? (u, o) => ground(d + u * UNITS, x, o) : undefined);
+  if (nitro && !ride.air) { const most = motor().top * TUNE.top * 1.28; if (ride.speed < most) ride.speed = Math.min(most, ride.speed + 17 * nitro * STEP); }
   if (free ? followLand() : followRoad()) return;
 
   // A ramp's booster cuts in, and then throws him off the lip.
@@ -802,6 +842,8 @@ function step() {
   if (!ride.air && wasAir > 0.3 && tricks.some(k => body.amount(k.i, true) > 0.55)) return crash('Landed mid-trick');
   if (ride.trick) {
     const { cash, name } = judge(ride.trick), { clean, flips, spins } = ride.trick;
+    earn(Math.abs(flips) * 25 + Math.abs(spins) * 15 + (clean && (flips || spins) ? 15 : 0));
+    if (flips) flow = Math.min(1, flow + 0.2);
     if (flips) { job?.tell('flips', Math.abs(flips), clean); daily('flips', Math.abs(flips)); count('flips', Math.abs(flips)); save.flipped = true; store(); }
     if (spins) { daily('spins', spins); count('spins', spins); store(); }
     if (cash > 5) {
@@ -827,6 +869,7 @@ function step() {
   if (done) {
     const record = done.longest > save.best;
     save.cash += done.cash;
+    earn(done.cash * 0.2);
     job?.tell('paid', done.cash);
     daily('paid', done.cash); daily('long', done.longest); daily('top', done.mult);
     top('paid', done.cash);
@@ -1238,6 +1281,7 @@ function drawMate() {
   if (pill.lastElementChild.textContent !== far) pill.lastElementChild.textContent = far;
 }
 function draw() {
+  document.body.classList.toggle('learned', !!save.learned);
   drawGoal();
   if (recording()) write('tape', `0:${String(Math.floor(recording())).padStart(2, '0')}`);
   drawMate();
@@ -1260,7 +1304,8 @@ function draw() {
     $('run').style.setProperty('--left', 1 - clamp(score.down / COMBO.link, 0, 1));
   } else if (texts.move !== '') { $('move').textContent = ''; }
   const flips = Math.floor(Math.abs(ride.flip) / (Math.PI * 2) + 0.35), spins = Math.floor(Math.abs(ride.turned) / (Math.PI * 2) + 0.15);
-  write('trick', flying ? [flips && `${flips > 1 ? flips + 'x ' : ''}${ride.flip < 0 ? 'Frontflip' : 'Backflip'}`, spins && spins * 360].filter(Boolean).join('  ') || `${ride.air.toFixed(1)}s  ${feet()} ft` : mode === 'ride' && rush > 0.55 ? 'Boost' : '');
+  write('trick', flying ? [flips && `${flips > 1 ? flips + 'x ' : ''}${ride.flip < 0 ? 'Frontflip' : 'Backflip'}`, spins && spins * 360].filter(Boolean).join('  ') || `${ride.air.toFixed(1)}s  ${feet()} ft` : mode === 'ride' && rush > 0.55 ? nitro > 0.4 ? 'Nitro' : 'Boost' : '');
+  { const n = Math.round(flow * 50) / 50; if (texts.flow !== n) $('wallet').style.setProperty('--flow', texts.flow = n), $('nitro').style.setProperty('--flow', n); }
   if (shownAir !== flying) { shownAir = flying; for (let i = 0; i < 4; i++) $(`t${i}`).textContent = TRICKS[deck + i][flying ? 'air' : 'ground'].short; }
 }
 
@@ -1306,8 +1351,9 @@ function aside() {
 function drawPage() {
   const n = save.stats;
   $('menucash').textContent = $('money').textContent = $('money2').textContent = dollars(save.cash);
+  { const n = levelOf(save.points), from = n && rankAt(n), to = rankAt(n + 1); $('rank').innerHTML = `<b>Level ${n}</b><span>${rank(n)}</span><i style="--done:${n < 30 ? ((save.points - from) / (to - from)).toFixed(3) : 1}"></i><small>${n < 30 ? `${Math.ceil(to - save.points).toLocaleString('en-US')} points to level ${n + 1}: ${dollars(100 * (n + 1))}` : 'As high as it goes'}</small>`; }
   $('numbers').innerHTML = [['Best wheelie', `${save.best.toFixed(1)}s`], ['Best payout', dollars(n.paid || 0)], ['Best combo', `x${n.mult || 1}`], ['Cash', dollars(save.cash)],
-    ['Ridden', `${((n.far || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['On one wheel', `${((n.up || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['Top speed', `${mph(n.fast || 0)} mph`], ['Longest air', `${(n.air || 0).toFixed(1)}s`], ['Highest jump', `${n.high || 0} ft`], ['Flips landed', n.flips || 0], ['360s landed', n.spins || 0], ['Crashes', n.crashes || 0]].map(([k, v]) => `<li><b>${v}</b>${k}</li>`).join('');
+    ['Ridden', `${((n.far || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['On one wheel', `${((n.up || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['Top speed', `${mph(n.fast || 0)} mph`], ['Longest air', `${(n.air || 0).toFixed(1)}s`], ['Highest jump', `${n.high || 0} ft`], ['Flips landed', n.flips || 0], ['360s landed', n.spins || 0], ['Police escaped', n.escapes || 0], ['Crashes', n.crashes || 0]].map(([k, v]) => `<li><b>${v}</b>${k}</li>`).join('');
   $('prices').innerHTML = [['Wheelie', `$${COMBO.cashPerSecond} a second`], ['Holding a trick', `+$${COMBO.trickPerSecond} a second`], ['Swerve', `from $${COMBO.swerve + 2}`], ['Close pass', `$${COMBO.close}`], ['Inches away', `$${COMBO.inches}`], ['Over a car', `$${COMBO.jumpCar}`], ['360 spin', `$${COMBO.spin}`], ['Backflip', `$${COMBO.backflip}`], ['Frontflip', `$${COMBO.frontflip}`], ['Landing on one wheel', 'pays double']].map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('');
   $('stake').textContent = score.cash >= 1 ? `Loses ${dollars(Math.floor(score.cash))}` : '';
   if (page === 'garage') drawGarage($, save, tab, trying); else if (page === 'story') drawStory($, save); else if (page === 'missions') drawJobs($, save); else if (page === 'brief') drawBrief($, save, asked); else if (page === 'result') drawResult($, save, outcome);
@@ -1448,7 +1494,7 @@ function police(e) {
   const paid = Math.round((60 + e.time * 5) / 10) * 10;
   if (e.what === 'chase') { toast('Police! Get away', 'hot', 2600); buzz([40, 60, 40]); }
   else if (e.what === 'busted') { const lost = Math.floor(score.cash); score = newScore(); toast(lost ? `Busted. Lost $${lost}` : 'Busted', 'hot', 2600); buzz([120, 60, 120]); }
-  else { save.cash += paid; store(); toast(`${e.what === 'wreck' ? 'They crashed' : 'Lost them'}  +$${paid}`, 'good', 2600); kaching(0.5); if (e.what === 'wreck') { const p = place(e.car.d); thud(clamp(1.3 - Math.abs(gap(onRoad().d, e.car.d)) / 160, 0, 1), 190, 0.6); emit(V(p.x + e.car.x * Math.cos(p.yaw), 2, p.z - e.car.x * Math.sin(p.yaw)), V(0, 6, 0), 40, 20); } }
+  else { save.cash += paid; earn(60); count('escapes'); store(); toast(`${e.what === 'wreck' ? 'They crashed' : 'Lost them'}  +$${paid}`, 'good', 2600); kaching(0.5); if (e.what === 'wreck') { const p = place(e.car.d); thud(clamp(1.3 - Math.abs(gap(onRoad().d, e.car.d)) / 160, 0, 1), 190, 0.6); emit(V(p.x + e.car.x * Math.cos(p.yaw), 2, p.z - e.car.x * Math.sin(p.yaw)), V(0, 6, 0), 40, 20); } }
 }
 function pause(stop) {
   if (!stop && job?.over === Infinity) drop();
@@ -1833,11 +1879,13 @@ function tick(dt) {
   clock += dt;
   if (mode === 'ride') {
     readInput(dt);
+    flowing(dt);
     spare = Math.min(spare + dt, 0.1);
     while (spare >= STEP && mode === 'ride') { spare -= STEP; step(); }
-  } else if (mode === 'crash' && (crashTimer -= dt) <= 0) recover();
+  } else if (nitro = 0, want.on = false, mode === 'crash' && (crashTimer -= dt) <= 0) recover();
   const pushed = mode === 'ride' && (ride.boost || ride.air && ride.lift > 0.01);
   rush += ((pushed ? 1 : 0) - rush) * Math.min(1, dt * (pushed ? 8 : 1.1));
+  rush = Math.max(rush, 0.75 * nitro);
   dash.value = (dash.value + dt * (0.9 + rush * 3)) % 1000;
   shown += (Math.max(ride.speed, ride.owed * UNITS) - shown) * Math.min(1, dt * 10); // the speed he is being given, not what the climb leaves him
   drive(dt);
@@ -1891,7 +1939,9 @@ function loop(now) {
   world.tick(Math.min(real, 0.05), camera, axle(floor()));
   // Time stretches at the top of a big jump, while he is up to something.
   const apex = save.slowmo && !calm && mode === 'ride' && ride.air > 0.35 && ride.air + ride.left > 1.5 && Math.abs(ride.rise) < 3.4 && (Math.abs(ride.flip) > 1 || Math.abs(ride.turned) > 1 || tricks.some(k => k.on));
-  bullet += ((apex ? 0.42 : 1) - bullet) * Math.min(1, real * (apex ? 9 : 5));
+  moment = mode === 'ride' ? Math.max(0, moment - Math.min(real, 0.05)) : 0;
+  const crawl = want.on ? 0.32 : apex ? 0.42 : moment > 0 ? 0.45 : 1;
+  bullet += (crawl - bullet) * Math.min(1, real * (crawl < 1 ? 9 : 5));
   tick(Math.min(real, 0.05) * (mode === 'crash' ? pace : bullet));
   paint();
   remember(Math.min(real, 0.05) * (mode === 'crash' ? pace : bullet));
@@ -1952,7 +2002,7 @@ setTimeout(function next() {
 }, 1500);
 
 // Used by tests/browser.js
-window.game = { fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt) { world.tick(dt, camera); tick(dt); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
+window.game = { fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt) { world.tick(dt, camera); tick(dt); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === top && 'serviceWorker' in navigator && location.protocol === 'https:') {

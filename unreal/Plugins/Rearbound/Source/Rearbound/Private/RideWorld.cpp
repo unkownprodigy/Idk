@@ -165,7 +165,8 @@ void World::play(double dt, const Controls& c, const Keys& k) {
 	game.cops = demo || rival || !(run ? run->job->cops : get("police", 1) > 0) ? 0 : 2; Controls mine = c; const bool waiting = run && run->wait > 0;
 	if (demo) mine = game.crashed ? Controls{} : Demo.think(dt, game, {}, game.cars, bikesAbout); else game.pilot = false;
 	if (waiting) { mine = {}; mine.brake = 1; }
-	const bool push = !demo && !waiting && k.nitro && flow > 0 && !game.crashed && game.ride.S.speed > 6, slow = !demo && k.slow && flow > 0 && !game.crashed;
+	if (flow <= 0) Dry = true; else if (!k.nitro && !k.slow) Dry = false; // empty: let go before it works again
+	const bool push = !demo && !waiting && k.nitro && !Dry && !game.crashed && game.ride.S.speed > 6, slow = !demo && k.slow && !Dry && !game.crashed;
 	game.nitro += ((push ? 1 : 0) - game.nitro) * std::min(1.0, dt * 9); if (!push && game.nitro < 0.02) game.nitro = 0;
 	moment = std::max(0.0, moment - dt); game.slow = slow ? 0.32 : moment > 0 && !demo ? 0.45 : 1; if (push && game.ride.S.air <= 0) flow = std::max(0.0, flow - 0.3 * dt); if (slow) flow = std::max(0.0, flow - 0.2 * dt); if (!push && !slow) flow = std::min(1.0, flow + (game.wheelie() ? 0.035 : 0.006) * dt);
 	const double before = game.d; const double speed = game.pace(); game.tick(dt, mine); const double then = dt * speed; clock += then;

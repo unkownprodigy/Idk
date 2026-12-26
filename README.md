@@ -6,8 +6,11 @@ boost ramps and a fender you can snap. **Open World** is the country inside that
 more ramps, and nowhere you have to be. Every second on one wheel pays. The menus
 are black and silver, the ride is in full colour, and Settings picks the hour: sunset, after rain, a thunderstorm, day or night.
 
-**Story** is four chapters of missions with the crew and a rival. **Missions** has fourteen more, three challenges that change every day,
+**Story** is four chapters of missions with the crew and a rival. **Missions** has twenty-two more, three challenges that change every day,
 thirty tokens hidden in the open world, and modes just for fun that stars open. They are written in `js/missions.js` and `js/tokens.js`.
+
+**Nitro and levels**: riding on one wheel and doing tricks fills the blue bar that nitro (E) and slow motion (Q) run on. Combos, flips and escapes earn points
+towards levels, and each level pays cash.
 **Garage > Rider** picks a ready-made rider or makes one: skin, hair, beard, glasses, build.
 
 ## Run it

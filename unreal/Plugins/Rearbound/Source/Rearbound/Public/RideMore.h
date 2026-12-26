@@ -141,7 +141,7 @@ public:
 	unsigned colour(const std::vector<Item>& list, const char* kind) const; bool music() const { return get("music", 1) > 0; }
 	bool frozen() const { return at == At::Menu || at == At::Photo || at == At::Replay; } int riders() const { int n = 0; for (const auto& m : mates) n += m->lifted(); return n; }
 private:
-	Brain Demo; Dice Luck; double Was = 0, Miles = 0, Gone = 0, RunFrom = 0, Together = 0, Over = 0, Turn = 0, Tilt = 0.25, Far = 12; bool WasUp = false; int Asked = -1; std::string Before = "main"; At Under = At::Title; struct { bool won = false; std::string why; std::array<bool, 3> stars{}; double cash = 0; std::string gift; int job = -1; } How;
+	Brain Demo; Dice Luck; double Was = 0, Miles = 0, Gone = 0, RunFrom = 0, Together = 0, Over = 0, Turn = 0, Tilt = 0.25, Far = 12; bool WasUp = false, Dry = false; int Asked = -1; std::string Before = "main"; At Under = At::Title; struct { bool won = false; std::string why; std::array<bool, 3> stars{}; double cash = 0; std::string gift; int job = -1; } How;
 	void fit(); void hear(const Event& e); void fill(const char* kind, double amount); void finish(); void show(double dt); void gather(bool beside); void lay(); void pickUp(double dt); void play(double dt, const Controls& c, const Keys& k); void buy(const std::string& key, double cost, const std::function<void()>& then);
 	void shelf(const std::vector<Item>& list, const char* kind); Him him() const; void say(Happened what, const std::string& text, double v = 0) { events.push_back({ what, text, v }); }
 };

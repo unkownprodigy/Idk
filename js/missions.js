@@ -78,6 +78,15 @@ export const JOBS = [
   { id: 'j12', title: 'Half a minute', hour: 4, goal: ['wheelie', 30], text: '30 seconds on one wheel, in the storm', par: 75, cash: 1500 },
   { id: 'j13', title: 'Quarter mile', hour: 1, goal: ['far', 400], text: 'A quarter mile on the back wheel', par: 45, cash: 700 },
   { id: 'j14', title: 'Payday', hour: 0, goal: ['paid', 1500], text: 'One combo worth $1,500', par: 90, cash: 1500 },
+  { id: 'j15', title: 'Storm run', hour: 4, open: true, from: [EAST + LANE, -395, 0], goal: ['gates', 10], text: 'Ten lights through the storm', time: 90, par: 56, cash: 1000,
+    gates: [north(EAST, -545), turn(EAST, 2), turn(EAST, 3), turn(0, 3), turn(0, 2), turn(WEST, 2), turn(WEST, 3), turn(WEST, 4), turn(0, 4), turn(EAST, 4)] },
+  { id: 'j16', title: 'Roxy\'s race', hour: 1, goal: ['race', 1], text: 'Beat Roxy to the finish', gates: [[3000, 0]], rival: 'Roxy', pace: 0.88, cash: 1000 },
+  { id: 'j17', title: 'Rico\'s minute', hour: 0, goal: ['duel', 1], text: 'More time on one wheel than Rico', time: 60, rival: 'Rico', keen: 0.45, cash: 1100 },
+  { id: 'j18', title: 'Night flight', hour: 2, goal: ['air', 2, 3], text: 'Three jumps of 2 seconds', par: 90, cash: 900 },
+  { id: 'j19', title: 'Show off', hour: 0, goal: ['each', 4, ['Knee knocker', 'One leg', 'Seat stand', 'High chair']], text: 'Knee knocker, One leg, Seat stand and High chair', par: 80, cash: 900 },
+  { id: 'j20', title: 'Rush hour', hour: 3, goal: ['moves', 15, ['Close pass', 'Inches away']], text: '15 close passes in the wet', par: 110, cash: 1200 },
+  { id: 'j21', title: 'Clean getaway', hour: 4, cops: true, goal: ['escape', 1], whole: true, text: 'Lose the police in the storm without crashing', par: 50, cash: 1400 },
+  { id: 'j22', title: 'Three clean ones', hour: 0, goal: ['clean', 3], text: 'Land three flips on the back wheel', par: 150, cash: 2500 },
 ];
 const TALE = STORY.flatMap(c => c.jobs);
 export const find = id => TALE.find(j => j.id === id) || JOBS.find(j => j.id === id);
@@ -140,6 +149,12 @@ export class Run {
         : kind === 'each' ? job.goal[2].filter(k => !this.names.has(k)).join(' + ') || 'Done' : `${job.goal[2][0]} ${n} / ${need}`;
   }
 }
+
+// ---------------------------------------------------------------- levels
+// Points come from combos, flips, spins, tricks and getting away from the police.
+const RANKS = ['New in town', 'Curb hopper', 'Front wheel up', 'Street regular', 'Lane splitter', 'Night rider', 'Balance point', 'Block famous', 'Twelve o\'clock', 'City legend', 'Rearbound'];
+export const rank = level => RANKS[clamp(Math.floor(level / 3), 0, 10)], rankAt = level => 400 * level + 150 * level * level;
+export const levelOf = points => { let n = 0; while (n < 30 && points >= rankAt(n + 1)) n++; return n; };
 
 // ---------------------------------------------------------------- today
 // Three things that fill up by themselves while he rides, different every day and the same for everybody.
