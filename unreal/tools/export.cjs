@@ -1,4 +1,4 @@
-// Takes the world, the bikes and the cars out of the web game and writes them to unreal/Plugins/Rearbound/Import. node export.cjs world|bikes
+// Takes the world, the bikes and the cars out of the web game and writes them to unreal/Plugins/Rearbound/Import. node export.cjs world|bikes|gear|rider
 // Needs Playwright with a Chromium.
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '../..'), OUT = path.join(__dirname, '../Plugins/Rearbound/Import'), what = process.argv[2];
@@ -20,6 +20,8 @@ const server = http.createServer((q, r) => { const u = q.url.split('?')[0]; try 
   if (what === 'world') {
     console.log((await p.evaluate(() => port.world())).filter((l, i, a) => a.findIndex(k => k.split(' ')[1] === l.split(' ')[1]) === i).join('\n'));
     for (const n of ['north', 'middle', 'south']) await save('world_' + n, 'world_' + n);
+  } else if (what === 'gear') {
+    await p.evaluate(() => port.gear()); await save('gear', 'gear', true);
   } else if (what === 'rider') {
     const log = await p.evaluate(() => {
       port.dressed();

@@ -25,10 +25,12 @@ void ARearboundHUD::DrawHUD()
 	UFont* Font = GEngine->GetLargeFont();
 	if (!Pawn->Missing.IsEmpty()) { DrawText(Pawn->Missing, Hot, 36 * Size, 36 * Size, Font, 1.4f * Size); return; }
 	const rb::World* World = Pawn->GetWorldOfHis();
+	Places.Reset();
 	if (!World) return;
 	if (World->at == rb::World::At::Title || World->at == rb::World::At::Menu) DrawMenu(*Pawn, Font, Size);
 	else if (World->at == rb::World::At::Riding) DrawRide(*Pawn, Font, Size);
 	else DrawText(World->at == rb::World::At::Photo ? TEXT("Photo   A D round   W S up and down   E Q nearer and further   P back") : TEXT("Replay   left right along   up down camera   Enter stop   R back"), Grey, 36 * Size, Canvas->ClipY - 48 * Size, Font, Size);
+	DrawPads(*Pawn, Font, Size);
 }
 
 float ARearboundHUD::Wrap(const FString& Text, const FLinearColor& Colour, float Left, float Top, float Wide, UFont* Font, float Scale)
@@ -63,9 +65,11 @@ void ARearboundHUD::DrawMenu(const ABikePawn& Pawn, UFont* Font, float Size)
 	// The rows that fit, with the chosen one among them.
 	const float High = 46 * Size;
 	const int32 Count = static_cast<int32>(World.rows.size()), Fits = FMath::Max(3, FMath::FloorToInt32((Canvas->ClipY - Y - 60 * Size) / High)), First = FMath::Clamp(World.row - Fits / 2, 0, FMath::Max(0, Count - Fits));
+	FirstPlace = First;
 	for (int32 Index = First; Index < FMath::Min(Count, First + Fits); ++Index, Y += High)
 	{
 		const rb::Row& Row = World.rows[Index];
+		Places.Add(FVector4f(Left - 14 * Size, Y, Left + Wide + 14 * Size, Y + High));
 		if (Row.head) { DrawText(Words(Row.text), Grey, Left, Y + 14 * Size, Font, 1.1f * Size); continue; }
 		const bool bOn = Index == World.row;
 		if (bOn) DrawRect(Silver, Left - 14 * Size, Y, Wide + 28 * Size, High - 6 * Size);
@@ -110,4 +114,42 @@ void ARearboundHUD::DrawRide(const ABikePawn& Pawn, UFont* Font, float Size)
 		Y += 30 * Size;
 	}
 	if (Pawn.SaidFor < 2.2f) { FLinearColor Colour = Pawn.bSaidLoud ? Hot : White; Colour.A = FMath::Clamp((2.2f - Pawn.SaidFor) * 2, 0.f, 1.f); DrawText(Pawn.Said, Colour, Left, Y, Font, 1.4f * Size); }
+}
+
+int32 ARearboundHUD::RowAt(float X, float Y) const
+{
+	for (int32 Index = 0; Index < Places.Num(); ++Index) if (X >= Places[Index].X && X <= Places[Index].Z && Y >= Places[Index].Y && Y < Places[Index].W) return FirstPlace + Index;
+	return INDEX_NONE;
+}
+
+// A ring, as a many-sided line: the canvas has no circles of its own.
+void ARearboundHUD::DrawRound(float X, float Y, float Round, const FLinearColor& Colour)
+{
+	constexpr int32 Sides = 28;
+	for (int32 Side = 0; Side < Sides; ++Side)
+	{
+		const float From = 2 * UE_PI * Side / Sides, To = 2 * UE_PI * (Side + 1) / Sides;
+		DrawLine(X + Round * FMath::Cos(From), Y + Round * FMath::Sin(From), X + Round * FMath::Cos(To), Y + Round * FMath::Sin(To), Colour, FMath::Max(1.f, Canvas->ClipY / 400.f));
+	}
+}
+
+// The buttons, only once there has been a finger on the screen.
+void ARearboundHUD::DrawPads(const ABikePawn& Pawn, UFont* Font, float Size)
+{
+	const rb::Touch& Touch = Pawn.GetTouch();
+	if (!Touch.on) return;
+	const float High = Canvas->ClipY;
+	for (const rb::Pad& Pad : Touch.pads)
+	{
+		const float X = static_cast<float>(Pad.x) * High, Y = static_cast<float>(Pad.y) * High, Round = static_cast<float>(Pad.r) * High, Scale = Size * (Pad.r > 0.08 ? 1.5f : 0.95f);
+		const FLinearColor Ink = Pad.down ? White : Grey;
+		DrawRound(X, Y, Round, Ink);
+		const FString Name = Words(Pad.name);
+		float Across = 0, Tall = 0;
+		GetTextSize(Name, Across, Tall, Font, Scale);
+		DrawText(Name, Ink, X - Across / 2, Y - Tall / 2, Font, Scale);
+	}
+	if (!Touch.stick) return;
+	DrawRound(static_cast<float>(Touch.sx) * High, static_cast<float>(Touch.sy) * High, 0.13f * High, Grey);
+	DrawRound(static_cast<float>(Touch.sx + Touch.kx * 0.13) * High, static_cast<float>(Touch.sy + Touch.ky * 0.13) * High, 0.055f * High, White);
 }

@@ -13,7 +13,7 @@ std::string whole(double v) { return std::to_string(static_cast<long long>(std::
 
 // ---------------------------------------------------------------- someone else at the bars
 const std::vector<Look>& people() {
-	static const std::vector<Look> all{ { "Ace", 0xb3121f, 0xc22430, 0, 0 }, { "Jay", 0xf0b41e, 0xd9a521, 0xffb020, 0 }, { "Nova", 0x18a89a, 0x1a9c90, 0x19ffd8, 1 }, { "Rico", 0x2a62a8, 0x2c5fa8, 0x19d8ff, 1 }, { "Roxy", 0xe8408f, 0xe0448c, 0xff1a9c, 1 }, { "Kane", 0x17181b, 0x4a2a7a, 0x8c1aff, 0 } };
+	static const std::vector<Look> all{ { "Ace", 0xb3121f, 0xc22430, 0, 0, { 0, 5, 0, 1, 0, 2, 0, 0, 0, 2, 1 } }, { "Jay", 0xf0b41e, 0xd9a521, 0xffb020, 0, { 7, 0, 3, 0, 2, 1, 0, 0, 3, 1, 0 } }, { "Nova", 0x18a89a, 0x1a9c90, 0x19ffd8, 1, { 4, 4, 8, 0, 3, 4, 0, 0, 0, 4, 0 } }, { "Rico", 0x2a62a8, 0x2c5fa8, 0x19d8ff, 1, { 5, 3, 0, 1, 0, 0, 0, 0, 1, 0, 1 } }, { "Roxy", 0xe8408f, 0xe0448c, 0xff1a9c, 1, { 7, 7, 6, 0, 2, 4, 0, 0, 4, 0, 1 } }, { "Kane", 0x17181b, 0x4a2a7a, 0x8c1aff, 0, { 3, 1, 0, 2, 1, 3, 4, 1, 0, 1, 1 } } };
 	return all;
 }
 namespace { constexpr double Lines[5] = { 0, 14, 26, -14, -26 }, Spots[3][2] = { { 17, -7 }, { 27, 7 }, { 39, -12 } }; }
@@ -132,6 +132,14 @@ const std::vector<Job>& jobs() {
 		{ "j12", "Half a minute", 0, 4, "wheelie", 30, 1, {}, "30 seconds on one wheel, in the storm", 75, 1500 },
 		{ "j13", "Quarter mile", 0, 1, "far", 400, 1, {}, "A quarter mile on the back wheel", 45, 700 },
 		{ "j14", "Payday", 0, 0, "paid", 1500, 1, {}, "One combo worth $1,500", 90, 1500 },
+		{ "j15", "Storm run", 0, 4, "gates", 12, 1, {}, "Twelve lights through the storm", 80, 1000, 105, lights(12, 440) },
+		{ "j16", "Roxy's race", 0, 1, "race", 1, 1, {}, "Beat Roxy to the finish", 0, 1000, 0, { { 3000, 0 } }, "Roxy", 0.88 },
+		{ "j17", "Rico's minute", 0, 0, "duel", 1, 1, {}, "More time on one wheel than Rico", 0, 1100, 60, {}, "Rico", 0, 0.45 },
+		{ "j18", "Night flight", 0, 2, "air", 2, 3, {}, "Three jumps of 2 seconds", 90, 900 },
+		{ "j19", "Show off", 0, 0, "each", 4, 1, { "Knee knocker", "One leg", "Seat stand", "High chair" }, "Knee knocker, One leg, Seat stand and High chair", 80, 900 },
+		{ "j20", "Rush hour", 0, 3, "moves", 20, 1, { "Close pass", "Inches away" }, "20 close passes in the wet", 120, 1200 },
+		{ "j21", "Clean getaway", 0, 4, "escape", 1, 1, {}, "Lose the police in the storm without crashing", 50, 1400, 0, {}, "", 0, 0, true, true },
+		{ "j22", "Three clean ones", 0, 0, "clean", 3, 1, {}, "Land three flips on the back wheel", 150, 2500 },
 	};
 	return all;
 }
@@ -194,6 +202,63 @@ const std::vector<Item>& glows() { static const std::vector<Item> all{ { "none",
 const std::vector<Item>& smokes() { static const std::vector<Item> all{ { "plain", "Plain", 0, 0xb8b4ae, 0 }, { "blue", "Blue", 1000, 0x3a78ff, 0 }, { "red", "Red", 1000, 0xff3a30, 0 }, { "green", "Green", 1500, 0x3ae060, 0 }, { "purple", "Purple", 1500, 0xa04cff, 0 }, { "gold", "Gold", 4000, 0xffc030, 0 } }; return all; }
 const std::vector<Item>& clothes() { static const std::vector<Item> all{ { "own", "Street", 0, 0, 0 }, { "Jay", "Jay's", 0, 0xd9a521, 0 }, { "Rico", "Rico's", 0, 0x2c5fa8, 0 }, { "Ace", "Ace's", 0, 0xc22430, 0 }, { "Roxy", "Roxy's", 0, 0xe0448c, 0 }, { "Nova", "Nova's", 0, 0x1a9c90, 0 }, { "Kane", "Kane's", 0, 0x4a2a7a, 0 }, { "cream", "Cream", 700, 0xe6dcc4, 0 }, { "forest", "Forest", 700, 0x2f5a34, 0 }, { "fire", "Fire", 2200, 0xe8501a, 0 }, { "ice", "Ice", 2200, 0xa8d8f0, 0 } }; return all; }
 const std::vector<Item>& fun() { static const std::vector<Item> all{ { "heads", "Big heads", 0, 0, 5 }, { "moon", "Moon gravity", 0, 0, 12 }, { "turbo", "Turbo", 0, 0, 24 } }; return all; }
+namespace { std::vector<Item> shades(const char* own, unsigned first, double cost, std::vector<Item> more) { for (Item& i : more) if (i.cost < 0) i.cost = cost; more.insert(more.begin(), Item{ "own", own, 0, first, 0 }); return more; } }
+const std::vector<Item>& skins() { static const auto all = shades("His own", 0, 0, { { "", "Ebony", 0, 0x3f2417, 0 }, { "", "Espresso", 0, 0x55301f, 0 }, { "", "Cocoa", 0, 0x7d482b, 0 }, { "", "Bronze", 0, 0xa8683f, 0 }, { "", "Honey", 0, 0xc1855a, 0 }, { "", "Tan", 0, 0xd39c74, 0 }, { "", "Peach", 0, 0xdfac8b, 0 }, { "", "Fair", 0, 0xecc2a5, 0 } }); return all; }
+const std::vector<Item>& hairs() { static const std::vector<Item> all{ { "", "Twists", 0, 0, 0 }, { "bald", "Bald", 0, 0, 0 }, { "buzz", "Buzz cut", 0, 0, 0 }, { "flat", "Flat top", 0, 0, 0 }, { "afro", "Afro", 0, 0, 0 }, { "rows", "Braids", 0, 0, 0 }, { "locs", "Locs", 0, 0, 0 }, { "mohawk", "Mohawk", 0, 0, 0 }, { "bun", "Top bun", 0, 0, 0 }, { "pony", "Ponytail", 0, 0, 0 }, { "long", "Long", 0, 0, 0 } }; return all; }
+const std::vector<Item>& locks() { static const auto all = shades("Black", 0, 200, { { "", "Brown", 0, 0x4a2814, 0 }, { "", "Auburn", 0, 0x7a2f14, 0 }, { "", "Blond", 0, 0xc89a55, 0 }, { "", "Silver", 0, 0xb9bcc2, 0 }, { "", "Red", -1, 0xd01a1e, 0 }, { "", "Pink", -1, 0xff2a8a, 0 }, { "", "Blue", -1, 0x1f6bff, 0 }, { "", "Purple", -1, 0x7a2be0, 0 }, { "", "Volt", -1, 0xb9e02a, 0 } }); return all; }
+const std::vector<Item>& beards() { static const std::vector<Item> all{ { "", "None", 0, 0, 0 }, { "goatee", "Goatee", 0, 0, 0 }, { "full", "Full beard", 0, 0, 0 } }; return all; }
+const std::vector<Item>& faces() { static const std::vector<Item> all{ { "", "None", 0, 0, 0 }, { "shades", "Shades", 250, 0, 0 }, { "round", "Round", 400, 0, 0 }, { "wrap", "Speed", 700, 0, 0 }, { "bandana", "Bandana", 300, 0, 0 } }; return all; }
+const std::vector<Item>& builds() { static const std::vector<Item> all{ { "", "Regular", 0, 0, 0 }, { "slim", "Slim", 0, 0, 0 }, { "strong", "Strong", 0, 0, 0 }, { "big", "Big", 0, 0, 0 }, { "petite", "Petite", 0, 0, 0 } }; return all; }
+const std::vector<Item>& heads() { static const std::vector<Item> all{ { "", "Hair", 0, 0, 0 }, { "beanie", "Beanie", 250, 0, 0 }, { "cap", "Cap", 300, 0, 0 }, { "mask", "Ski mask", 500, 0, 0 }, { "helmet", "Helmet", 1200, 0, 0 }, { "cross", "Motocross", 2500, 0, 0 } }; return all; }
+const std::vector<Item>& shells() { static const auto all = shades("White", 0xe9e7e2, 300, { { "", "Black", -1, 0x17181b, 0 }, { "", "Grey", -1, 0x6b6f75, 0 }, { "", "Red", -1, 0xc01a20, 0 }, { "", "Blue", -1, 0x1c56c4, 0 }, { "", "Orange", -1, 0xee6a1a, 0 }, { "", "Volt", 600, 0xc3ea2c, 0 }, { "", "Purple", 600, 0x6a33c4, 0 }, { "", "Pink", 600, 0xe8408f, 0 }, { "", "Gold", 3000, 0xc9962a, 0 } }); return all; }
+const std::vector<Item>& legs() { static const auto all = shades("Black", 0, 300, { { "", "Denim", -1, 0x33507f, 0 }, { "", "Grey", -1, 0x8a8d92, 0 }, { "", "Sand", -1, 0xa88f66, 0 }, { "", "White", 500, 0xd6d5d0, 0 } }); return all; }
+const std::vector<Item>& shoes() { static const auto all = shades("White", 0, 400, { { "", "Black", -1, 0x141517, 0 }, { "", "Red", -1, 0xc0161e, 0 }, { "", "Blue", -1, 0x1f5fd0, 0 }, { "", "Volt", 700, 0xc3ea2c, 0 } }); return all; }
+const std::vector<Item>& gloves() { static const auto all = shades("None", 0, 200, { { "", "Black", -1, 0x141517, 0 }, { "", "White", -1, 0xdcdbd7, 0 }, { "", "Red", -1, 0xb3161c, 0 }, { "", "Volt", 400, 0xb9e02a, 0 } }); return all; }
+// skin, hair, its colour, beard, face, build, head, shell, legs, shoes, gloves
+const std::vector<Who>& whos() {
+	static const std::vector<Who> all{ { "Zay", 0, "", 0, {} }, { "Lena", 0, "", 7, { 6, 9, 1, 0, 0, 4, 0, 0, 1, 0, 0 } }, { "Dre", 0, "", 0, { 2, 3, 0, 1, 0, 2, 0, 0, 2, 0, 0 } }, { "Sky", 0, "", 0, { 8, 10, 3, 0, 0, 1, 0, 0, 0, 0, 0 } }, { "Marco", 600, "", 8, { 5, 2, 0, 2, 1, 3, 0, 0, 3, 0, 0 } }, { "Yuki", 1500, "", 10, { 8, 8, 4, 0, 4, 4, 0, 3, 0, 0, 2 } }, { "Kofi", 1200, "", 9, { 1, 6, 0, 0, 3, 1, 0, 0, 0, 1, 0 } },
+		{ "Ace", 0, "Ace", 3, { 0, 5, 0, 1, 0, 2, 0, 0, 0, 2, 1 } }, { "Jay", 0, "Jay", 1, { 7, 0, 3, 0, 2, 1, 0, 0, 3, 1, 0 } }, { "Nova", 0, "Nova", 5, { 4, 4, 8, 0, 3, 4, 0, 0, 0, 4, 0 } }, { "Rico", 0, "Rico", 2, { 5, 3, 0, 1, 0, 0, 0, 0, 1, 0, 1 } }, { "Roxy", 0, "Roxy", 4, { 7, 7, 6, 0, 2, 4, 0, 0, 4, 0, 1 } }, { "Kane", 0, "Kane", 6, { 3, 1, 0, 2, 1, 3, 0, 0, 0, 1, 1 } } };
+	return all;
+}
+double thick(int build, int bone) {
+	static const double all[5][4] = { { 1, 1, 1, 1 }, { 0.89, 0.86, 0.88, 0.97 }, { 1.08, 1.2, 1.08, 1 }, { 1.23, 1.18, 1.2, 1.03 }, { 0.84, 0.78, 0.9, 0.95 } }; // body, arms, legs, head
+	const int part = bone == Torso ? 0 : bone == Head ? 3 : bone == UpperArmR || bone == ForeArmR || bone == UpperArmL || bone == ForeArmL ? 1 : bone == ThighR || bone == ShinR || bone == ThighL || bone == ShinL ? 2 : -1;
+	return part < 0 ? 1 : all[static_cast<std::size_t>(clampd(build, 0, 4))][part];
+}
+const char* rankName(int level) { static const char* const all[] = { "New in town", "Curb hopper", "Front wheel up", "Street regular", "Lane splitter", "Night rider", "Balance point", "Block famous", "Twelve o'clock", "City legend", "Rearbound" }; return all[static_cast<std::size_t>(clampd(level / 3, 0, 10))]; }
+double rankAt(int level) { return 400.0 * level + 150.0 * level * level; }
+
+// ---------------------------------------------------------------- fingers on a screen
+void Touch::lay(double wide, bool riding) {
+	Riding = riding; std::vector<Pad> was = std::move(pads); pads.clear(); const double r = wide - 0.17;
+	if (riding) {
+		pads = { { "GAS", r, 0.78, 0.13 }, { "BRAKE", r - 0.27, 0.86, 0.085 }, { "NITRO", r + 0.05, 0.53, 0.07 }, { "SLOW", r - 0.12, 0.56, 0.06 }, { "MENU", wide - 0.08, 0.08, 0.045 }, { "VIEW", wide - 0.2, 0.08, 0.045 }, { "REPLAY", wide - 0.32, 0.08, 0.045 }, { "MORE", r - 0.5, 0.92, 0.05 } };
+		static const char* const Names[8] = { "KNEE", "1 LEG", "HANDS", "DRAG", "STAND", "HIGH", "SIDE", "BACK" };
+		for (int i = 0; i < 4; i++) pads.push_back({ Names[i + (More ? 4 : 0)], r - 0.3 - (i % 2) * 0.17, 0.64 - (i / 2) * 0.17, 0.068 });
+	} else pads = { { "BACK", wide - 0.12, 0.1, 0.06 } };
+	if (const double small = std::min(1.0, wide / 1.15); small < 1) for (std::size_t i = 0; i < pads.size(); i++) { Pad& p = pads[i]; const bool top = !riding || (i > 3 && i < 7); p.x = wide - (wide - p.x) * small; p.y = top ? p.y * small + 0.04 : 1 - (1 - p.y) * small; p.r *= small; } // a phone held upright
+	for (std::size_t i = 0; i < pads.size() && was.size() == pads.size(); i++) pads[i].down = was[i].down;
+}
+void Touch::tick(const std::vector<Finger>& now, double wide, bool riding, Controls& c, Keys& k) {
+	tapped = false; if (!now.empty()) on = true;
+	if (!on) { Riding = riding; return; }
+	if (riding != Riding) { Held.clear(); Stick = -1; stick = false; for (const Finger& f : now) Held[f.id] = -2; } // what was down on the page before does not count on this one
+	lay(wide, riding); std::map<int, int> held; bool steered = false; for (Pad& p : pads) p.down = false; const auto is = [](const Pad& p, const char* n) { return std::string(p.name) == n; };
+	for (const Finger& f : now) {
+		const auto old = Held.find(f.id); const bool fresh = old == Held.end(); int at = fresh ? -1 : old->second;
+		if (at != -2 && !(f.id == Stick && !fresh)) { double best = 1.25; at = -1; for (std::size_t i = 0; i < pads.size(); i++) { const double far = std::hypot(f.x - pads[i].x, f.y - pads[i].y) / pads[i].r; if (far < best) { best = far; at = static_cast<int>(i); } } } // a thumb may slide from one button to the next
+		if (fresh && at < 0) { if (riding && f.x < wide * 0.45 && Stick < 0) { Stick = f.id; sx = f.x; sy = f.y; } tapped = true; tx = f.x; ty = f.y; }
+		if (f.id == Stick) { steered = true; const double dx = (f.x - sx) / 0.13, dy = (f.y - sy) / 0.13, l = std::max(1.0, std::hypot(dx, dy)); kx = dx / l; ky = dy / l; if (l > 1.5) { sx += dx * 0.13 * (1 - 1.5 / l); sy += dy * 0.13 * (1 - 1.5 / l); } }
+		if (at >= 0) {
+			Pad& p = pads[static_cast<std::size_t>(at)]; p.down = true; const bool hit = fresh || old->second != at;
+			if (!riding) k.back |= hit; else if (at >= 8) c.trick[at - 8 + (More ? 4 : 0)] = true; else if (is(p, "GAS")) c.throttle = 1; else if (is(p, "BRAKE")) c.brake = 1; else if (is(p, "NITRO")) { k.nitro = true; c.throttle = 1; } else if (is(p, "SLOW")) k.slow = true;
+			else if (hit && is(p, "MENU")) k.menu = true; else if (hit && is(p, "REPLAY")) k.replay = true; else if (hit && is(p, "VIEW")) k.view = true; else if (hit && is(p, "MORE")) { More = !More; }
+		}
+		held[f.id] = at;
+	}
+	Held = std::move(held); stick = steered; if (!steered) { Stick = -1; kx = ky = 0; }
+	const auto soft = [](double v) { const double a = std::abs(v); return a < 0.12 ? 0 : sgn(v) * (a - 0.12) / 0.88; }; if (riding && stick) { c.steer = clampd(c.steer + soft(kx), -1, 1); c.weight = clampd(c.weight + soft(ky), -1, 1); } // pulled back, the front comes up
+}
 double motorCost(int m) { static const double all[4] = { 0, 0, 6000, 20000 }; return all[m]; }
 
 // ---------------------------------------------------------------- the sky

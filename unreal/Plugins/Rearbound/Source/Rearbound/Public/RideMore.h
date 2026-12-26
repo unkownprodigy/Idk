@@ -24,7 +24,9 @@ private:
 	struct { bool up = false, flown = false; double left = 1, tries = 0, wait = 2, hold = 0, held = 0; int trick = -1, flip = 0; } Plan; double Think = 0;
 	bool open(const RideGame& g, double to, const std::vector<Car>& cars) const;
 };
-struct Look { const char* name; unsigned paint, dye, glow; int bike; }; // a rider: bike colour, clothes, light under the bike (0xrrggbb, 0 for none)
+// Who he is and all he wears: places in the lists below; `shell` colours what is on his head or face.
+struct Wear { int skin = 0, hair = 0, locks = 0, beard = 0, face = 0, build = 0, head = 0, shell = 0, legs = 0, shoes = 0, gloves = 0; bool operator==(const Wear&) const = default; };
+struct Look { const char* name; unsigned paint, dye, glow; int bike; Wear wear = {}; }; // a rider: bike colour, clothes, light under the bike (0xrrggbb, 0 for none)
 const std::vector<Look>& people();
 struct Mate { // rides the same physics he does
 	RideGame game; Brain brain; Look look; bool on = false; double gone = 0, was = 0, lost = 0; bool fell = false;
@@ -59,7 +61,12 @@ std::array<Task, 3> today(int day); // day: 20261226
 // ---------------------------------------------------------------- the garage
 struct Item { const char* key; const char* name; double cost; unsigned colour; int stars; }; // stars: how many it opens at, or 0
 const std::vector<Item>& paints(); const std::vector<Item>& glows(); const std::vector<Item>& smokes(); const std::vector<Item>& clothes(); const std::vector<Item>& fun();
-double motorCost(int motor); constexpr double RoadBikeCost = 15000;
+double motorCost(int motor);
+const std::vector<Item>&skins(), &hairs(), &locks(), &beards(), &faces(), &builds(), &heads(), &shells(), &legs(), &shoes(), &gloves();
+struct Who { const char* name; double cost; const char* from; int top; Wear wear; }; const std::vector<Who>& whos(); // whole riders; from: whose story gives it, or nothing
+double thick(int build, int bone); // how stout a part of him is, 1 as he comes
+const char* rankName(int level); double rankAt(int level); // what a level is called, and the points it starts at
+ constexpr double RoadBikeCost = 15000;
 
 // ---------------------------------------------------------------- the sky
 struct Sky {
@@ -102,11 +109,23 @@ private:
 };
 
 struct Coin { double d, x, y, away = 0; };
-struct Keys { bool up = false, down = false, left = false, right = false, ok = false, back = false, menu = false, replay = false, photo = false, sky = false, nitro = false, slow = false; double turn = 0, tilt = 0, zoom = 0; }; // the first ten: just pressed
+struct Keys { bool up = false, down = false, left = false, right = false, ok = false, back = false, menu = false, replay = false, photo = false, sky = false, nitro = false, slow = false, view = false; double turn = 0, tilt = 0, zoom = 0; }; // the first ten: just pressed
+// ---------------------------------------------------------------- fingers on a screen
+struct Finger { int id; double x, y; }; // across and down, as shares of the screen's height
+struct Pad { const char* name; double x, y, r; bool down = false; };
+class Touch { // a stick wherever the left thumb lands; buttons under the right one
+public:
+	std::vector<Pad> pads; bool on = false, stick = false; double sx = 0, sy = 0, kx = 0, ky = 0; // on: a finger has been seen; s: where the stick began, k: how far it is pushed, -1..1
+	void tick(const std::vector<Finger>& now, double wide, bool riding, Controls& c, Keys& k); void lay(double wide, bool riding);
+	bool tapped = false; double tx = 0, ty = 0; // a new finger that hit no button
+private:
+	std::map<int, int> Held; int Stick = -1; bool More = false, Riding = false;
+};
 struct Row { std::string text, note; bool can = true; std::function<void()> does, left, right; unsigned colour = 0; bool head = false; };
 
 class World {
 public:
+	double moment = 0; void press(int i); int level() const; double note(const char* key, double v); Wear wears() const; // moment: how long a close call still slows everything; press: that row of the menu, by hand
 	RideGame game; std::vector<std::unique_ptr<Mate>> mates; std::unique_ptr<Mate> rival; std::unique_ptr<Run> run; Sky sky; Dust dust; Tape tape; std::vector<Coin> coins; std::vector<Event> events;
 	std::map<std::string, double> kept; bool dirty = false; int day = 20260101; // kept: everything worth saving; dirty: save it
 	Scene scene; double flow = 0.5, clock = 0; bool dressed = true; // dressed: another bike or colour, so put it on

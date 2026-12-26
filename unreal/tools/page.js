@@ -147,7 +147,7 @@ function dressed() {
       v.fromBufferAttribute(A.position, i); if (hold) v.applyMatrix4(hold); P.push(v.x * K, v.y * K, v.z * K);
       v.set(A.normal.getX(i), A.normal.getY(i), A.normal.getZ(i)); if (hold) v.transformDirection(hold); v.normalize(); N.push(v.x, v.y, v.z);
       C.push(A.color ? A.color.getX(i) : 1, A.color ? A.color.getY(i) : 1, A.color ? A.color.getZ(i) : 1, 1);
-      U.push(A.uv ? A.uv.getX(i) : 0, A.uv ? 1 - A.uv.getY(i) : 0);
+      U.push(A.uv ? A.uv.getX(i) : 0, A.uv ? A.uv.getY(i) : 0); // his pictures, unlike all others, are not turned over in the web game
       const w = [0, 1, 2, 3].map(k => hold ? +!k : A.skinWeight.getComponent(i, k)), sum = w.reduce((a, b) => a + b) || 1;
       for (let k = 0; k < 4; k++) { I.push(w[k] ? 1 + (hold ? fixed : A.skinIndex.getComponent(i, k)) : 0); W.push(w[k] / sum); }
     }
@@ -181,4 +181,20 @@ async function rider() {
   const out = await new GLTFExporter().parseAsync(rig, { binary: true, animations: clips, onlyVisible: false });
   return b64(out);
 }
-window.port = { dressed, film, rider, THREE, K, b64, world, machine, cars, glb, materials, pictures, bags };
+// Helmets, hats, hair and glasses, each about where his head turns: a ski mask and a scarf are cut from his own face.
+async function gear() {
+  const [{ gear: hats, HOLES, LOW }, { hairdo, specs }] = await Promise.all([import('/js/wardrobe.js'), import('/js/hair.js')]);
+  const f = game.rider, at = Object.keys(f.bones).indexOf('head'), toHead = f.skeleton.boneInverses[at], place = toHead.clone().invert(), rest = new THREE.Vector3().setFromMatrixPosition(place); place.premultiply(new THREE.Matrix4().makeTranslation(-rest.x, -rest.y, -rest.z));
+  const say = { coat: [0.35, 0], hair: [0.7, 0], plain: [0.8, 0], shine: [0.08, 0], metal: [0.22, 1] };
+  const cut = (g, bag, hair) => { if (!g) return; const F = g.attributes.finish, by = {}; for (let i = 0; i < g.attributes.position.count; i += 3) { const [r, m, c] = [F.getX(i), F.getY(i), F.getZ(i)]; (by[hair ? 'hair' : c > 0.5 ? 'coat' : m > 0.5 ? 'metal' : r < 0.2 ? 'shine' : 'plain'] ||= []).push(i, i + 1, i + 2); }
+    for (const k in by) { const mat = 'RB_gear_' + k; materials[mat] ||= { kind: 'gear', color: '#ffffff', rough: say[k][0], metal: say[k][1], vc: true, cut: 0, two: k === 'hair', map: null, normal: null }; put('gear_' + bag, mat, { material: {} }, place, g.clone().setIndex(by[k])); } };
+  for (const k of ['beanie', 'cap', 'helmet', 'cross']) cut(hats(k), k);
+  for (const k of ['shades', 'round', 'wrap']) cut(specs(k), k);
+  for (const k of ['buzz', 'flat', 'afro', 'rows', 'locs', 'mohawk', 'bun', 'pony', 'long']) { cut(hairdo(k), 'hair_' + k, true); cut(hairdo(k, 'cap'), 'under_' + k, true); }
+  const face = f.meshes.find(m => m.name === 'head').geometry, P = face.attributes.position, N = face.attributes.normal, a = new THREE.Vector3(), I = face.index, spot = i => a.fromBufferAttribute(P, i).applyMatrix4(toHead);
+  const own = (bag, skip, colour) => { const p = [], n = []; for (let t = 0; t < I.count; t += 3) { const l = [0, 1, 2].map(k => I.getX(t + k)); if (l.some(skip)) continue; for (const i of l) { const m = new THREE.Vector3(N.getX(i), N.getY(i), N.getZ(i)).normalize(), v = spot(i).clone().add(m.clone().transformDirection(toHead).multiplyScalar(0.018)); p.push(v.x, v.y, v.z); m.transformDirection(toHead); n.push(m.x, m.y, m.z); } }
+    const g = new THREE.BufferGeometry(), count = p.length / 3; g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: count * 3 }, () => colour), 3)); g.setAttribute('finish', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [0.95, 0, colour > 0.5 ? 1 : 0, 0]).flat(), 4)); cut(g, bag); };
+  own('mask', i => { spot(i); return a.z < 0 && HOLES.some(([x, y, w, h]) => Math.hypot((a.x - x) / w, (a.y - y) / h) < 1) || a.y < -0.42; }, 0.006);
+  own('bandana', i => { spot(i); return a.y > LOW + 0.03 + 0.1 * Math.max(0, a.z) || a.y < -0.42; }, 0.8);
+}
+window.port = { gear, dressed, film, rider, THREE, K, b64, world, machine, cars, glb, materials, pictures, bags };

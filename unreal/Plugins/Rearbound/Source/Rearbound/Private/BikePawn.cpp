@@ -91,6 +91,7 @@ void ABikePawn::AddFigure()
 	Figure.Rider->SetSkinnedAssetAndUpdate(Stage->Rider.Get());
 	Figure.Rider->SetBoundsScale(3.f);
 	Figure.Rider->RegisterComponent();
+	for (int32 Index = 0; Index < 3; ++Index) Figure.Gear.Add(AddPart(nullptr));
 	Figure.Lamp = NewObject<USpotLightComponent>(this);
 	Place(Figure.Lamp);
 	Figure.Lamp->SetInnerConeAngle(12.f);
@@ -203,7 +204,7 @@ void ABikePawn::BeginPlay()
 
 	Sky = NewObject<URearboundSky>(this);
 	Sky->Find(Stage);
-	if (APlayerController* Player = Cast<APlayerController>(GetController())) Player->SetInputMode(FInputModeGameOnly());
+	if (APlayerController* Player = Cast<APlayerController>(GetController())) { Player->SetInputMode(FInputModeGameOnly()); Player->ActivateTouchInterface(nullptr); } // our own buttons, not Unreal's
 	Show();
 }
 
@@ -263,6 +264,42 @@ void ABikePawn::ReadKeys(rb::Controls& Controls, rb::Keys& Keys)
 	if (Hit(EKeys::V)) Game.view = Game.view == rb::Eyes ? rb::Behind : rb::Eyes;
 }
 
+// Fingers on a phone; and in the menus the mouse, which is one more finger.
+void ABikePawn::Fingers(rb::Controls& Controls, rb::Keys& Keys)
+{
+	APlayerController* Player = Cast<APlayerController>(GetController());
+	if (!Player) return;
+	int32 Wide = 0, High = 0;
+	Player->GetViewportSize(Wide, High);
+	if (Wide < 1 || High < 1) return;
+	const bool bMenu = World->at == rb::World::At::Title || World->at == rb::World::At::Menu;
+	std::vector<rb::Finger> Now;
+	for (int32 Index = 0; Index < 5; ++Index)
+	{
+		float X = 0, Y = 0;
+		bool bDown = false;
+		Player->GetInputTouchState(static_cast<ETouchIndex::Type>(Index), X, Y, bDown);
+		if (bDown) Now.push_back({ Index, static_cast<double>(X) / High, static_cast<double>(Y) / High });
+	}
+	Touch.tick(Now, static_cast<double>(Wide) / High, World->at == rb::World::At::Riding, Controls, Keys);
+	if (bPointing != bMenu) { bPointing = bMenu; Player->SetShowMouseCursor(bMenu); }
+	if (!bMenu) return;
+	const ARearboundHUD* Screen = Cast<ARearboundHUD>(Player->GetHUD());
+	if (!Screen) return;
+	float X = 0, Y = 0;
+	int32 Row = INDEX_NONE;
+	if (Touch.tapped) Row = Screen->RowAt(static_cast<float>(Touch.tx * High), static_cast<float>(Touch.ty * High));
+	else if (Player->WasInputKeyJustPressed(EKeys::LeftMouseButton) && Player->GetMousePosition(X, Y)) Row = Screen->RowAt(X, Y);
+	if (Row != INDEX_NONE) World->press(Row);
+	Keys.down |= Player->WasInputKeyJustPressed(EKeys::MouseScrollDown);
+	Keys.up |= Player->WasInputKeyJustPressed(EKeys::MouseScrollUp);
+}
+
+void ABikePawn::Rumble(float Strength, float Seconds)
+{
+	if (APlayerController* Player = Cast<APlayerController>(GetController())) Player->PlayDynamicForceFeedback(FMath::Clamp(Strength, 0.f, 1.f), Seconds, true, true, true, true);
+}
+
 void ABikePawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -270,6 +307,7 @@ void ABikePawn::Tick(float DeltaSeconds)
 	rb::Controls Controls;
 	rb::Keys Keys;
 	ReadKeys(Controls, Keys);
+	Fingers(Controls, Keys);
 	SaidFor += DeltaSeconds;
 	Clock += DeltaSeconds;
 	World->tick(DeltaSeconds, Controls, Keys);
@@ -289,15 +327,15 @@ void ABikePawn::Hear(const rb::Event& Event)
 	{
 	case rb::Happened::Move: Say(Worth()); Play(TEXT("bell"), 0.35, FMath::Pow(2.0, FMath::Min(World->game.score.multiplier(), 13) / 12.0)); break;
 	case rb::Happened::Paid: Say(Worth()); if (Event.value > 60) Play(TEXT("cash"), 0.5); if (Event.value > 400) Play(TEXT("cheer"), 0.6); break;
-	case rb::Happened::Crash: Say(Event.value > 0 ? FString::Printf(TEXT("%s. Lost $%d"), *Text, FMath::RoundToInt32(Event.value)) : Text, true); Play(TEXT("crash"), 1); break;
+	case rb::Happened::Crash: Say(Event.value > 0 ? FString::Printf(TEXT("%s. Lost $%d"), *Text, FMath::RoundToInt32(Event.value)) : Text, true); Play(TEXT("crash"), 1); Rumble(1.f, 0.45f); break;
 	case rb::Happened::FenderGone: Say(Text, true); Play(TEXT("thump"), 0.8, 1.4); break;
 	case rb::Happened::Knock: Play(TEXT("tap"), 0.7); break;
-	case rb::Happened::Landing: Play(TEXT("thump"), 0.35 + 0.6 * Event.value); break;
+	case rb::Happened::Landing: Play(TEXT("thump"), 0.35 + 0.6 * Event.value); Rumble(0.25f + 0.6f * static_cast<float>(Event.value), 0.16f); break;
 	case rb::Happened::Thump: Play(TEXT("thump"), 0.2 + 0.7 * Event.value, 1.2); break;
-	case rb::Happened::Boost: Play(TEXT("boost"), 0.8); break;
+	case rb::Happened::Boost: Play(TEXT("boost"), 0.8); Rumble(0.6f, 0.3f); break;
 	case rb::Happened::Launch: Play(TEXT("whoosh"), 0.9); break;
 	case rb::Happened::Swoosh: Play(TEXT("whoosh"), 0.6 * Event.value, 1.3); break;
-	case rb::Happened::Pass: Play(TEXT("pass"), Event.value); break;
+	case rb::Happened::Pass: Play(TEXT("pass"), Event.value); Rumble(0.3f, 0.08f); break;
 	case rb::Happened::Horn: Play(TEXT("horn"), 0.7 * Event.value); break;
 	case rb::Happened::Coin: Play(TEXT("bell"), 0.3, 1.9); break;
 	case rb::Happened::Thunder: Play(TEXT("thunder"), Event.value); break;
@@ -320,6 +358,7 @@ void ABikePawn::ShowFigure(FRearboundFigure& Figure, const rb::Figure& From, dou
 		Figure.bShown = From.on;
 		for (UStaticMeshComponent* Part : Figure.Parts) Part->SetVisibility(From.on);
 		Figure.Rider->SetVisibility(From.on);
+		for (UStaticMeshComponent* Thing : Figure.Gear) Thing->SetVisibility(From.on);
 		Figure.Lamp->SetVisibility(From.on);
 		Figure.Glow->SetVisibility(From.on);
 	}
@@ -343,19 +382,8 @@ void ABikePawn::ShowFigure(FRearboundFigure& Figure, const rb::Figure& From, dou
 			}
 		}
 	}
-	if (Figure.Dye != From.look.dye)
-	{
-		Figure.Dye = From.look.dye;
-		FLinearColor Dye = Hex(Figure.Dye);
-		Dye.A = Figure.Dye ? 1.f : 0.f;
-		for (int32 At = 0; At < Figure.Rider->GetNumMaterials(); ++At)
-		{
-			const UMaterialInterface* Material = Figure.Rider->GetMaterial(At);
-			UMaterialInstanceDynamic* Cloth = Cast<UMaterialInstanceDynamic>(Figure.Rider->GetMaterial(At));
-			if (!Cloth && Material && (Material->GetName().Contains(TEXT("hoodie")) || Material->GetName().Contains(TEXT("sleeves")))) Cloth = Figure.Rider->CreateAndSetMaterialInstanceDynamic(At);
-			if (Cloth) Cloth->SetVectorParameterValue(TEXT("Dye"), Dye);
-		}
-	}
+	const bool bEyes = &Figure == &Figures[0] && World->at == rb::World::At::Riding && World->game.view == rb::Eyes && !World->game.crashed;
+	if (!Figure.bDressed || Figure.Dye != From.look.dye || !(Figure.Wear == From.look.wear) || Figure.bEyes != bEyes) Dress(Figure, From.look, bEyes);
 	for (int32 Index = 0; Index < Figure.Parts.Num(); ++Index) Figure.Parts[Index]->SetWorldTransform(ToUnreal(From.part[Index]));
 	Figure.Parts.Last()->SetVisibility(From.fender);
 
@@ -368,15 +396,86 @@ void ABikePawn::ShowFigure(FRearboundFigure& Figure, const rb::Figure& From, dou
 		const FQuat Turn = ToUnreal(Pose.turn);
 		const FTransform& Start = BoneStarts[Bone];
 		const double Big = bBigHeads && Bone == rb::Head ? 1.7 : 1.0;
+		// Stouter or slighter, but no longer: the way from this bone to the next keeps its length, whichever of its own axes that is.
+		const double Stout = rb::thick(From.look.wear.build, Bone);
+		FVector Size(Bone == rb::Head ? Stout * Big : Stout);
+		if (Bone != rb::Head && Stout != 1.0)
+		{
+			const int32 Next = Bone == rb::Torso ? static_cast<int32>(rb::Head) : FMath::Min(Bone + 1, static_cast<int32>(rb::Bones) - 1);
+			const FVector Along = Start.GetRotation().UnrotateVector(ToUnreal(rb::boneRest(Next)) - ToUnreal(rb::boneRest(Bone)));
+			const double X = FMath::Abs(Along.X), Y = FMath::Abs(Along.Y), Z = FMath::Abs(Along.Z);
+			if (X >= Y && X >= Z) Size.X = 1; else if (Y >= Z) Size.Y = 1; else Size.Z = 1;
+		}
 		const FVector At = Turn.RotateVector((Start.GetLocation() - ToUnreal(rb::boneRest(Bone))) * Big) + ToUnreal(Pose.at);
-		Figure.Rider->SetBoneTransformByName(BoneNames[Bone], FTransform(Turn * Start.GetRotation(), At, Start.GetScale3D() * Big), EBoneSpaces::ComponentSpace);
+		Figure.Rider->SetBoneTransformByName(BoneNames[Bone], FTransform(Turn * Start.GetRotation(), At, Start.GetScale3D() * Size), EBoneSpaces::ComponentSpace);
 	}
+	const FTransform OnHead = ToUnreal(From.riderAt * From.pose.bone[rb::Head]);
+	const double Skull = rb::thick(From.look.wear.build, rb::Head) * (bBigHeads ? 1.7 : 1.0);
+	const bool bSmaller = From.look.wear.hair != 0 && From.look.wear.hair != 4 && (From.look.wear.head == 1 || From.look.wear.head == 2); // hats are made for his own big hair
+	for (int32 Index = 0; Index < Figure.Gear.Num(); ++Index) Figure.Gear[Index]->SetWorldTransform(FTransform(OnHead.GetRotation(), OnHead.GetLocation(), FVector(Skull * (Index == 0 && bSmaller ? 0.9 : 1.0))));
 	const rb::Frame Lamp = From.part[3] * rb::Frame{ { 0, -0.1, -0.9 }, {} };
 	Figure.Lamp->SetWorldLocationAndRotation(ToUnreal(Lamp.at), ToUnreal(From.part[0].turn.turn({ 0, -0.12, -1 })).Rotation());
 	Figure.Lamp->SetIntensity(static_cast<float>(Dark * 2600));
 	Figure.Glow->SetWorldLocation(ToUnreal(From.part[0].point({ 0, -0.2, -2.1 })));
 	Figure.Glow->SetIntensity(From.boost ? 60.f : From.look.glow ? 5.f + 14.f * static_cast<float>(Dark) : 0.f);
 	Figure.Glow->SetLightColor(From.boost ? FLinearColor(0.15f, 0.4f, 1) : Hex(From.look.glow));
+}
+
+// Colours his clothes and skin, and puts on his head what belongs there. Whatever would be in the way of his own eyes, or poke through a helmet, wears "fx_none".
+void ABikePawn::Dress(FRearboundFigure& Figure, const rb::Look& Look, bool bEyes)
+{
+	const rb::Wear& Wear = Look.wear;
+	Figure.bDressed = true;
+	Figure.Dye = Look.dye;
+	Figure.Wear = Wear;
+	Figure.bEyes = bEyes;
+	const auto Pick = [](const std::vector<rb::Item>& List, int Index) -> const rb::Item& { return List[static_cast<size_t>(FMath::Clamp(Index, 0, static_cast<int32>(List.size()) - 1))]; };
+	const auto Dyed = [](uint32 Colour) { FLinearColor Out = Hex(Colour); Out.A = Colour ? 1.f : 0.f; return Out; };
+	const uint32 Skin = Pick(rb::skins(), Wear.skin).colour, Lock = Pick(rb::locks(), Wear.locks).colour, Glove = Pick(rb::gloves(), Wear.gloves).colour, Shell = Pick(rb::shells(), Wear.shell).colour;
+	const FString Hat(UTF8_TO_TCHAR(Pick(rb::heads(), Wear.head).key)), Hair(UTF8_TO_TCHAR(Pick(rb::hairs(), Wear.hair).key)), Face(UTF8_TO_TCHAR(Pick(rb::faces(), Wear.face).key));
+	const bool bCovered = Hat == TEXT("helmet") || Hat == TEXT("cross"), bMask = Hat == TEXT("mask"), bBald = Hair == TEXT("bald");
+	const FLinearColor Tone = Skin ? Hex(Skin) : FLinearColor(0.2f, 0.08f, 0.038f), Own = Lock ? Hex(Lock) * 0.45f : Hex(0x17181a);
+
+	UMaterialInterface* Nothing = Stage->Material(TEXT("fx_none"));
+	if (Nothing) Figure.Rider->EmptyOverrideMaterials();
+	for (int32 At = 0; At < Figure.Rider->GetNumMaterials(); ++At)
+	{
+		const UMaterialInterface* Material = Figure.Rider->GetMaterial(At);
+		if (!Material) continue;
+		const FString Name = Material->GetName();
+		const auto Is = [&Name](const TCHAR* What) { return Name.EndsWith(What); };
+		const bool bHead = Is(TEXT("rider_head")), bHand = Is(TEXT("handR")) || Is(TEXT("handL"));
+		const bool bOff = (bHead && (bCovered || bEyes)) || (Is(TEXT("rider_hair")) && (bEyes || !Hat.IsEmpty() || !Hair.IsEmpty())) || (Is(TEXT("studs")) && (bEyes || bCovered || bMask));
+		if (bOff) { if (Nothing) Figure.Rider->SetMaterial(At, Nothing); continue; }
+		const uint32 Cloth = Is(TEXT("hoodie")) || Is(TEXT("sleeves")) ? Look.dye : Is(TEXT("jeans")) ? Pick(rb::legs(), Wear.legs).colour : Is(TEXT("uppers")) ? Pick(rb::shoes(), Wear.shoes).colour : bHand ? Glove : 0;
+		if (!Cloth && !bHead && !bHand) continue;
+		UMaterialInstanceDynamic* Mine = Figure.Rider->CreateAndSetMaterialInstanceDynamic(At);
+		if (!Mine) continue;
+		if (!bHead) Mine->SetVectorParameterValue(TEXT("Dye"), Dyed(Cloth));
+		if (!bHead && !bHand) continue;
+		Mine->SetVectorParameterValue(TEXT("Tone"), Tone);
+		Mine->SetScalarParameterValue(TEXT("Soft"), Skin ? 1.f - 0.45f * FMath::Min(1.f, Tone.G / 0.4f) : 1.f); // shading is softer on light skin
+		if (!bHead) continue;
+		Mine->SetVectorParameterValue(TEXT("Grown"), Own);
+		Mine->SetVectorParameterValue(TEXT("Scalp"), bBald ? Tone * 0.74f : Own);
+		Mine->SetScalarParameterValue(TEXT("Beard"), static_cast<float>(Wear.beard));
+	}
+
+	const FString Under = (Hat.IsEmpty() ? FString(TEXT("gear_hair_")) : FString(TEXT("gear_under_"))) + Hair;
+	const FString Worn[3] = { Hat.IsEmpty() ? FString() : FString(TEXT("gear_")) + Hat, Hair.IsEmpty() || bCovered || bMask ? FString() : Under, Face.IsEmpty() || bCovered || (bMask && Face == TEXT("bandana")) ? FString() : FString(TEXT("gear_")) + Face };
+	for (int32 Index = 0; Index < Figure.Gear.Num(); ++Index)
+	{
+		UStaticMeshComponent* Thing = Figure.Gear[Index];
+		Thing->EmptyOverrideMaterials();
+		Thing->SetStaticMesh(bEyes || Worn[Index].IsEmpty() ? nullptr : Stage->Mesh(*Worn[Index]));
+		for (int32 At = 0; At < Thing->GetNumMaterials(); ++At)
+		{
+			const UMaterialInterface* Material = Thing->GetMaterial(At);
+			const bool bCoat = Material && Material->GetName().EndsWith(TEXT("gear_coat")), bLocks = Material && Material->GetName().EndsWith(TEXT("gear_hair"));
+			if (!bCoat && !bLocks) continue;
+			if (UMaterialInstanceDynamic* Mine = Thing->CreateAndSetMaterialInstanceDynamic(At)) Mine->SetVectorParameterValue(TEXT("Color"), bCoat ? Hex(Shell) : Lock ? Hex(Lock) : Hex(0x141517));
+		}
+	}
 }
 
 void ABikePawn::ShowCars(double Dark)
@@ -529,6 +628,12 @@ void ABikePawn::Show()
 	Lens.bOverride_DepthOfFieldFocalDistance = Lens.bOverride_DepthOfFieldFstop = bLens;
 	Lens.DepthOfFieldFocalDistance = static_cast<float>(Ahead.Size());
 	Lens.DepthOfFieldFstop = 1.8f;
+	// Speed is felt at the edges: they blur, split into colours and darken, most of all on nitro.
+	const float Rush = World->at == rb::World::At::Riding && !World->game.set.calm ? static_cast<float>(FMath::Clamp(World->game.ride.S.speed / 150.0 - 0.3, 0.0, 0.7) + World->game.nitro * 0.6) : 0.f, Held = World->game.slow < 1 ? 1.f : 0.f;
+	Lens.bOverride_SceneFringeIntensity = Lens.bOverride_VignetteIntensity = Lens.bOverride_MotionBlurAmount = true;
+	Lens.SceneFringeIntensity = 0.12f + 1.6f * Rush + 0.8f * Held;
+	Lens.VignetteIntensity = 0.32f + 0.3f * Rush + 0.3f * Held;
+	Lens.MotionBlurAmount = 0.35f + 0.35f * Rush;
 }
 
 void ABikePawn::Loop(const TCHAR* SoundName, double Volume, double Pitch, const TCHAR* Key)

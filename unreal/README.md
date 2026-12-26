@@ -28,14 +28,19 @@ The script changes two things in the project itself, in `Config/DefaultEngine.in
 | Replay, photo | R, P | View button for the replay |
 | Menu | Tab (Escape stops Play in the editor) | Menu button |
 
-In the menus: up, down, Enter, and Backspace to go back.
+In the menus: up, down, Enter, and Backspace to go back; or the mouse, or a tap.
+
+On a touch screen the buttons appear with the first touch: the left thumb steers and leans wherever it lands, the right one has gas, brake, nitro, slow motion and the tricks (MORE for the other four).
 
 ## What is in it
 
 - **Crew:** three friends ride beside you and wheelie, swerve and do tricks by themselves
-- **Story and missions:** 16 story missions and 14 others, with races, duels, lights to ride through and three stars each
+- **Story and missions:** 16 story missions and 22 others, with races, duels, lights to ride through and three stars each
 - **Police:** patrol cars that chase; stop beside one for too long and you are busted
 - **Garage:** both bikes, stronger motors, paint, clothes colours, lights under the bike and coloured tyre smoke, bought with what you earn
+- **Rider:** 13 whole riders, or your own mix of skin, hair and its color, beard, build, helmets and hats, glasses, hoodie, pants, shoes and gloves. The crew have their own looks
+- **Levels** for every trick, flip and escape, each with a present, and a page of records
+- **Close calls** in slow motion (can be turned off), rumble on a gamepad, and edges that blur with speed
 - **Coins** along the road, and **three things to do** that change every day
 - **Nitro**, **slow motion**, a **replay** with five cameras, and a **photo mode**
 - **A day that goes round**: sunset, day, night, after rain and a storm with thunder
@@ -56,10 +61,10 @@ All of it is in `Content/Python/rearbound_setup.py`; `TIMES` at the top sets the
 
 ## Not brought over yet
 
-Playing online, Open World, touch controls, saving a replay as a video, and changing the rider's body, hair and helmet.
+Playing online, Open World, wraps and colored rims, and saving a replay as a video.
 
 ## Checks (none of them needs Unreal)
 
 - `sh tests/run.sh`: the C++ riding against the web game's, step by step, then 18 minutes of scripted riding looking for anything impossible, and then a bot that rides with the crew, plays every mission, runs from the police and presses any key in the menus
 - `python3 tests/setup_dry.py`: the setup script from end to end against a stand-in for Unreal
-- `tools/`: how `Import/` is made from the web game (`export.cjs world|bikes|rider`, `poses.py`, `sounds.py`)
+- `tools/`: how `Import/` is made from the web game (`export.cjs world|bikes|gear|rider`, `poses.py`, `sounds.py`)

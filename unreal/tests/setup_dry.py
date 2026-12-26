@@ -2,7 +2,7 @@
 import json, os, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__)); P = here + '/../Plugins/Rearbound/'; sys.dont_write_bytecode = True; sys.path.insert(0, P + 'Content/Python')
 from types import ModuleType
-told = {n: json.load(open(P + 'Import/%s.json' % n)) for n in ('world', 'bikes', 'rider')}; made, codes, placed, heads = {}, [], [], {}
+told = {n: json.load(open(P + 'Import/%s.json' % n)) for n in ('world', 'bikes', 'rider', 'gear')}; made, codes, placed, heads = {}, [], [], {}
 class Any:
     def __init__(self, *a, **k): self.__dict__['p'] = dict(k); self.a = a
     def __getattr__(self, n):

@@ -371,10 +371,32 @@ def effects(time):
     k.give(k.code('return C * (0.25 + 0.9 * Dark);', {'C': gold, 'Dark': k.weather('Dark', time)}), 'MP_EMISSIVE_COLOR')
     out['fx_coin'] = k.done(**many)
 
+    k = Maker('fx_none', cut=0.5)  # not there
+    k.give(k.scalar('Seen', 0.0), 'MP_OPACITY_MASK')
+    out['fx_none'] = k.done(used_with_skeletal_mesh=True)
+
     k = maker('fx_beam', 'BLEND_ADDITIVE', shading_model=unlit)
     k.give(k.code('float up = saturate(P.z * 0.001); return C * Glow * (pow(1.0 - up, 3.0) + 2.5 * exp(-up * 40.0)) * (0.8 + 0.2 * sin(P.z * 0.03 - T * 6.0));', {'C': k.colour('Light', (0.3, 0.75, 1.0)), 'Glow': k.scalar('Glow', 2.2), 'P': k.place(), 'T': k.node(unreal.MaterialExpressionTime)}), 'MP_EMISSIVE_COLOR')
     out['fx_beam'] = k.done()
     return out
+
+
+TONED = '''
+float3 c = Tex * Tint; float2 q = UV * float2(1536.0, 1024.0); q.x = abs(q.x - 768.0);
+float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), sat = (hi - lo) / max(hi, 1e-4);
+float face = smoothstep(200.0, 185.0, q.x) * smoothstep(370.0, 385.0, q.y);
+float eye = (1.0 - smoothstep(0.3, 0.5, sat)) * smoothstep(0.05, 0.1, hi) * step(q.y, 690.0);
+float eyes = smoothstep(1.0, 0.75, length((q - float2(84.0, 472.0)) / float2(46.0, 26.0))) * smoothstep(0.1, 0.03, hi);
+float crown = max(step(q.y, 315.0), step(312.0, q.x) * step(q.y, 400.0));
+float temple = smoothstep(236.0, 262.0, q.x - 10.0 * sin(q.y * 0.05)) * smoothstep(432.0, 398.0, q.y) * step(q.x, 330.0);
+float hair = max((1.0 - face) * smoothstep(0.62, 0.4, sat) * smoothstep(0.09, 0.03, hi) * step(q.y, 735.0), crown * smoothstep(0.17, 0.06, hi)); hair = max(max(hair, temple), step(312.0, q.x) * step(q.y, 740.0) * smoothstep(0.055, 0.02, hi));
+float3 fresh = Tone * pow(max(c, (float3)(1e-4)) / float3(0.2, 0.08, 0.038), (float3)(Soft));
+float jaw = smoothstep(0.0, 60.0, q.y - 560.0 + max(0.0, q.x - 150.0) * 0.55 - 40.0 * smoothstep(110.0, 60.0, q.x)) * smoothstep(335.0, 290.0, q.x) * smoothstep(830.0, 770.0, q.y + q.x * 0.12);
+float lips = smoothstep(0.95, 1.25, length((q - float2(0.0, 640.0)) / float2(66.0, 33.0))), chin = smoothstep(105.0, 75.0, q.x) * smoothstep(585.0, 600.0, q.y);
+float grow = lips * jaw * (Beard > 1.5 ? 1.0 : chin) * step(0.5, Beard), grit = frac(sin(dot(floor(q * 0.9), float2(12.99, 78.23))) * 43758.5);
+fresh = lerp(fresh, Grown * (0.8 + grit * 0.9) + fresh * 0.06, grow * (0.8 + 0.2 * grit));
+return lerp(lerp(fresh, Scalp, hair), c, max(eye, eyes));
+'''  # his face, with another skin, hairline and beard: eyes and lips stay. The picture is 1536 by 1024.
 
 
 def make(name, spec, tex, time):
@@ -433,11 +455,18 @@ def make(name, spec, tex, time):
     if outside:
         pins['Wet'] = k.weather('Wet', time)
         text += ' c *= lerp(1.0, 0.68, Wet);'
-    if name in ('RB_rider_hoodie', 'RB_rider_sleeves'):  # dyed, a > 0: its folds stay, its black goes
+    plain = {'RB_rider_hoodie': 0.0115, 'RB_rider_sleeves': 0.0115, 'RB_rider_jeans': 0.0145, 'RB_rider_uppers': 0.35, 'RB_rider_handR': 0.095, 'RB_rider_handL': 0.095}.get(name)
+    if 'RB_rider_hand' in name:
+        pins.update(Tone=k.colour('Tone', (0.2, 0.08, 0.038)), Soft=k.scalar('Soft', 1.0))
+        text += ' c = Tone * pow(max(c, (float3)(1e-4)) / float3(0.2, 0.08, 0.038), (float3)(Soft));'
+    if plain:  # dyed, a > 0: its folds stay, its own colour goes. The number is how bright its picture is
         dye = k.colour('Dye', (1, 1, 1, 0))
         pins.update(Dye=dye, Much=(dye, 'A'))
-        text += ' c = lerp(c, Dye * clamp(dot(c, float3(0.3, 0.6, 0.1)) / 0.016, 0.15, 1.7), Much);'
+        text += ' c = lerp(c, Dye * clamp(dot(%s, float3(0.3, 0.6, 0.1)) / %s, 0.15, 1.7), Much);' % ('Color * Tint%s' % (' * Tex' if picture else ''), plain)
     text += ' return c;'
+    if name == 'RB_rider_head':
+        text = TONED
+        pins = {'Tex': sample, 'Tint': pins['Tint'], 'UV': k.node(unreal.MaterialExpressionTextureCoordinate), 'Tone': k.colour('Tone', (0.2, 0.08, 0.038)), 'Grown': k.colour('Grown', (0.0086, 0.0091, 0.0103)), 'Scalp': k.colour('Scalp', (0.0086, 0.0091, 0.0103)), 'Soft': k.scalar('Soft', 1.0), 'Beard': k.scalar('Beard', 0.0)}
     colour = k.code(text, pins)
     k.give(colour, 'MP_BASE_COLOR')
     if sample and spec.get('cut'):
@@ -445,6 +474,9 @@ def make(name, spec, tex, time):
         put(k.m, shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
         k.give(k.code('return C * float3(0.75, 0.8, 0.4);', {'C': colour}), 'MP_SUBSURFACE_COLOR')
         k.give(k.code(WIND, {'P': k.place(), 'T': k.node(unreal.MaterialExpressionTime), 'Rain': k.weather('Rain', time)}), 'MP_WORLD_POSITION_OFFSET')
+    if name == 'RB_rider_print':  # letters on his chest, not a white patch
+        put(k.m, blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=0.4)
+        k.give(sample, 'MP_OPACITY_MASK', 'A')
     rough = spec.get('rough', 0.8)
     dry = k.scalar('Roughness', rough)
     k.give(k.code('return Dry * lerp(1.0, 0.55, Wet);', {'Dry': dry, 'Wet': pins['Wet']}, 1) if outside and rough > 0.4 else dry, 'MP_ROUGHNESS')
@@ -459,7 +491,7 @@ def make(name, spec, tex, time):
         nuv = k.node(unreal.MaterialExpressionTextureCoordinate, u_tiling=spec['normalTile'][0], v_tiling=spec['normalTile'][1]) if kind == 'rider' and spec.get('normalTile') else uv
         if not spec.get('world'):
             k.give(k.picture(tex[spec['normal']], nuv, normal=True), 'MP_NORMAL')
-    if kind == 'car_body' or spec.get('bike'):
+    if kind == 'car_body' or spec.get('bike') or name == 'RB_gear_coat':
         put(k.m, shading_model=unreal.MaterialShadingModel.MSM_CLEAR_COAT)  # lacquer over the paint
     return k.done(**({'used_with_skeletal_mesh': True} if kind == 'rider' else {}))
 
@@ -609,13 +641,13 @@ def run(time='sunset'):
     del warnings[:]
     if not hasattr(unreal, 'RearboundStage'):
         raise RuntimeError('Rearbound: its C++ is not built yet. Close the editor, build the project, open it again (unreal/README.md, step 3).')
-    told = {n: json.load(open(os.path.join(IMPORT, n + '.json'))) for n in ('world', 'bikes', 'rider')}
+    told = {n: json.load(open(os.path.join(IMPORT, n + '.json'))) for n in ('world', 'bikes', 'rider', 'gear')}
     for m in told['bikes']['materials']:
         told['bikes']['materials'][m]['bike'] = m.startswith('RB_plain') and told['bikes']['materials'][m]['rough'] < 0.5 and not told['bikes']['materials'][m].get('metal')
     with unreal.ScopedSlowTask(8, 'Building Rearbound') as slow:
         slow.make_dialog(False)
         slow.enter_progress_frame(1, 'Bikes and cars')
-        have = {n: meshes(told[n]) for n in ('bikes',)}
+        have = {n: meshes(told[n]) for n in ('bikes', 'gear')}
         if 'varg_body' not in have['bikes']:
             raise RuntimeError('Rearbound: the bike did not come in. Look for red lines about varg.glb in the Output Log.')
         same_way_up(have['bikes']['varg_body'], told['bikes']['meshes']['varg_body'])
@@ -666,7 +698,7 @@ def run(time='sunset'):
         at, yaw = spot(700, 7, 4)
         stand(unreal.PlayerStart, at, 'Start', unreal.Rotator(roll=0, pitch=0, yaw=yaw))
         stage = stand(unreal.RearboundStage, name='Rearbound')
-        for name, mesh in have['bikes'].items():
+        for name, mesh in [*have['bikes'].items(), *have['gear'].items()]:
             stage.add_mesh(name, mesh)
         for name, sound in noise.items():
             stage.add_sound(name, sound)

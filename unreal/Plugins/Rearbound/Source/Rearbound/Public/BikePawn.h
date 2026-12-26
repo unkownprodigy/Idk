@@ -31,6 +31,10 @@ struct FRearboundFigure
 	UPROPERTY() TObjectPtr<UPoseableMeshComponent> Rider;
 	UPROPERTY() TObjectPtr<USpotLightComponent> Lamp;
 	UPROPERTY() TObjectPtr<UPointLightComponent> Glow;
+	/** On his head: a hat or helmet, hair, and glasses or a scarf. */
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Gear;
+	rb::Wear Wear;
+	bool bDressed = false, bEyes = false;
 	int32 Bike = -1;
 	uint32 Paint = 1, Dye = 1;
 	bool bShown = true;
@@ -61,6 +65,7 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
+	const rb::Touch& GetTouch() const { return Touch; }
 	const rb::World* GetWorldOfHis() const { return World.Get(); }
 	FString Said;           // the last thing worth telling him
 	float SaidFor = 1000;   // seconds since
@@ -84,6 +89,8 @@ private:
 	UPROPERTY() TObjectPtr<URearboundSave> Save;
 	UPROPERTY() TObjectPtr<URearboundSky> Sky;
 	TSharedPtr<rb::World> World;
+	rb::Touch Touch;
+	bool bPointing = false;
 	TArray<FName> BoneNames;
 	TArray<FTransform> BoneStarts;
 	float SaveIn = 0, Clock = 0;
@@ -103,6 +110,9 @@ private:
 	void Hear(const rb::Event& Event);
 	void Show();
 	void ShowFigure(FRearboundFigure& Figure, const rb::Figure& From, double Dark);
+	void Dress(FRearboundFigure& Figure, const rb::Look& Look, bool bEyes);
+	void Fingers(rb::Controls& Controls, rb::Keys& Keys);
+	void Rumble(float Strength, float Seconds);
 	void ShowCars(double Dark);
 	void ShowGrains();
 	void Noise();
