@@ -1,0 +1,14 @@
+REARBOUND: PLAY WITH FRIENDS
+
+1. Right-click the zip, choose Extract All.
+2. Open the new folder and double-click "Start Rearbound".
+   Windows may warn you about a file from the internet, or ask to let
+   Node.js through the firewall. Allow it on private networks.
+3. Pick 1 for friends on your Wi-Fi, or 2 for friends anywhere.
+4. Send your friends the address it shows.
+5. In the game tap "Ride together", then "Start a game".
+   Everyone else types your 6 numbers. Up to 8 can ride together.
+
+Everyone, you too, has to open the game from the server's address.
+The index.html file by itself can't go online.
+Keep the black window open while you play. Closing it stops the server.
