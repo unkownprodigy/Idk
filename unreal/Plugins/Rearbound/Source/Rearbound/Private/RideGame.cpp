@@ -20,13 +20,14 @@ const Vec NeckRest{ 0, 4.35, -0.03 };
 }
 const KindInfo& kindInfo(int kind) {
 	static const KindInfo all[CarKinds] = { { "sedan", 7.2, 2.78, 4.35, 4.4, 7, 6, false }, { "hatch", 6.3, 2.68, 4.6, 4.2, 7, 3, false }, { "suv", 7.1, 2.9, 5.3, 4, 6.6, 5, false }, { "pickup", 8.7, 2.94, 5.8, 4, 6.3, 3, false },
-		{ "van", 8.9, 2.94, 7.9, 3, 5.8, 2, false }, { "box", 12.4, 3.55, 10.4, 2.1, 5, 2, true }, { "semi", 29, 3.75, 12.4, 1.5, 4.4, 2, true } };
+		{ "van", 8.9, 2.94, 7.9, 3, 5.8, 2, false }, { "box", 12.4, 3.55, 10.4, 2.1, 5, 2, true }, { "semi", 29, 3.75, 12.4, 1.5, 4.4, 2, true }, { "cop", 7.4, 2.78, 4.65, 4.4, 7, 0, false } };
 	return all[kind];
 }
 
 RideGame::RideGame(const Settings& s) {
 	std::vector<int> deck; for (int k = 0; k < CarKinds; k++) for (int n = 0; n < kindInfo(k).share; n++) deck.push_back(k);
 	for (int i = 0; i < 20; i++) { Car c; c.dir = i % 9 < 5 ? 1 : -1; c.kind = deck[static_cast<std::size_t>(std::fmod(i * 0.618034, 1.0) * static_cast<double>(deck.size()))]; cars.push_back(c); }
+	for (int i = 0; i < 3; i++) { Car c; c.kind = CopCar; cars.push_back(c); }
 	choose(s); d = 700;
 	for (Car& c : cars) send(c, true);
 }
@@ -37,7 +38,7 @@ Frame RideGame::road(double along, double across, double turned) const { const P
 double RideGame::floorAt(double along, double across) const { Spot o; ground(along, across, o); return o.h; }
 
 void RideGame::tick(double dt, const Controls& c) {
-	const double real = std::min(dt, 0.1); dt = real * Pace; Pace += (1 - Pace) * std::min(1.0, real * 1.6); clock += dt;
+	const double real = std::min(dt, 0.1); dt = real * Pace; Pace += (slow - Pace) * std::min(1.0, real * (slow < 1 && !crashed ? 9 : 1.6)); clock += dt;
 	const double stop = clampd(c.brake, 0, 1), gas = clampd(c.throttle, 0, 1) * (1 - stop);
 	input.throttle += (gas - input.throttle) * ease(12, dt); input.brake += (stop - input.brake) * ease(12, dt);
 	input.steer += (clampd(c.steer, -1, 1) - input.steer) * ease(14, dt); input.weight += (clampd(c.weight, -1, 1) - input.weight) * ease(18, dt);
@@ -56,6 +57,7 @@ void RideGame::tick(double dt, const Controls& c) {
 void RideGame::guide() {
 	const RideState& s = ride.S; const bool eager = set.help && s.air <= 0 && std::abs(input.steer) < 0.2;
 	input.pull = 0; input.onRoad = true; input.heading = heading; input.roomLeft = input.roomRight = 1e9;
+	if (pilot) { input.pull = pull; return; }
 	if (!set.help) return;
 	input.roomLeft = crossRoom((Edge - 0.6 + x) / Units); input.roomRight = crossRoom((Edge - 0.6 - x) / Units); // a hard swerve ends beside the barrier and not in it
 	if (!eager) return;
@@ -108,6 +110,7 @@ void RideGame::step() {
 	RideState& s = ride.S; guide();
 	ride.step(input, motor(), fender, Step, set.help, [this](double u, Spot& o) { ground(d + u * Units, x, o); });
 	if (follow()) return;
+	if (nitro > 0 && s.air <= 0) { const double most = motor().top * set.tune.top * 1.28; if (s.speed < most) s.speed += std::min(17.0 * nitro * Step, most - s.speed); Rush = std::max(Rush, 0.75 * nitro); }
 	if (s.boost && !Boosted) { Boosted = true; tell(Happened::Boost); }
 	else if (Boosted && !s.boost && (s.air > 0 || s.lift == 0)) { Boosted = false; if (s.air > 0) { Rush = 1; tell(Happened::Launch); } }
 	if (s.scraping && s.speed > 3 && fender > 0) {
@@ -120,7 +123,7 @@ void RideGame::step() {
 	if (*s.crashed) return crash(s.crashed);
 	if (s.air <= 0 && WasAir > 0.3 && Doing >= 0 && DoingAir && DoingFor > 0.3) return crash("Landed mid-trick");
 	if (s.trick.any) {
-		const Landed t = s.trick; std::string name; const double worth = score.judge(t, name);
+		const Landed t = s.trick; events.push_back({ Happened::Flew, {}, t.air, t }); std::string name; const double worth = score.judge(t, name);
 		if (worth > 5) {
 			if (t.clean) s.speed = std::max(s.speed, std::min(motor().top * set.tune.top * 0.85, s.speed + 7.0 * (1 + std::abs(t.flips))));
 			if (!name.empty()) { move(name, worth, t.clean ? " to wheelie" : ""); if (t.clean) Kick = 1; } else if (score.active) { score.cash += worth; score.down = 0; }
@@ -261,6 +264,7 @@ void RideGame::send(Car& c, bool anywhere) {
 	const KindInfo& k = kindInfo(c.kind); const double v = ride.S.speed;
 	c.on = c.passed = c.braking = false; c.to = -1; c.path = c.a = c.held = c.quiet = c.tap = c.hit = c.still = c.tilt = 0; c.since = 9; c.think = between(0, 2); c.headway = between(0.95, 1.7); c.room = between(5, 8); c.eager = between(0.5, 1.4);
 	if (!set.traffic) return;
+	if (c.kind == CopCar) { c.chase = c.bust = c.out = c.slip = 0; c.flank = 0; c.seen = false; if (anywhere || CopRest > 0 || &c - cars.data() >= 20 + std::min(1, cops)) return; }
 	for (int tries = 0; tries < 14; tries++) {
 		const bool late = !anywhere && c.dir > 0 && v < 27 && chance() < 0.6; const double at = anywhere ? between(-220, 1440) : late ? -230 : between(1000, 1460);
 		if (anywhere && at > (c.dir > 0 ? -70 : -40) - k.len && at < (c.dir > 0 ? 130 : 260) + k.len) continue;
@@ -274,6 +278,7 @@ void RideGame::send(Car& c, bool anywhere) {
 double RideGame::leader(const Car& c, int lane, double& speed) const { // how much room there is to whatever is next in that lane
 	const KindInfo& k = kindInfo(c.kind); double room = 1e9; speed = 0; const auto see = [&](double along, double len, double v) { const double to = c.dir * gap(c.d, along); if (to > 0 && to - k.len - len < room) { room = to - k.len - len; speed = v; } };
 	for (const Car& o : cars) if (&o != &c && o.on && o.dir == c.dir && (o.lane == lane || o.to == lane)) see(o.d, kindInfo(o.kind).len, o.v);
+	for (const Other& o : others) if (std::min(std::abs(o.x - home(c, lane)), std::abs(o.x - c.x)) < 0.6 + k.wide + 0.45) see(o.d + 2.2, 2.8, c.dir * o.v);
 	const double off = std::min(std::abs(x - home(c, lane)), std::abs(x - c.x)); if ((ride.S.air <= 0 || crashed) && off < 0.6 + k.wide + 0.45) see(d + 2.2, 2.8, crashed ? 0 : c.dir * ride.S.speed);
 	return room;
 }
@@ -308,8 +313,63 @@ void RideGame::drive(Car& c, double dt) {
 }
 void RideGame::traffic(double dt) {
 	if (!set.traffic) { for (Car& c : cars) c.on = false; return; }
-	for (Car& c : cars) { const double len = kindInfo(c.kind).len, away = c.on ? gap(d, c.d) : -1e9; if (away < -260 - len || away > 1560 || (c.still > 12 && std::abs(away) > 170)) { send(c, false); if (!c.on) continue; } drive(c, dt); }
+	CopRest -= dt;
+	for (Car& c : cars) { if (c.kind == CopCar) { patrol(c, dt); continue; } const double len = kindInfo(c.kind).len, away = c.on ? gap(d, c.d) : -1e9; if (away < -260 - len || away > 1560 || (c.still > 12 && std::abs(away) > 170)) { send(c, false); if (!c.on) continue; } drive(c, dt); }
 	if (!crashed) meetings();
+}
+// ---------------------------------------------------------------- the police (js/police.js)
+bool RideGame::chased() const { for (const Car& c : cars) if (c.on && c.chase > 0) return true; return false; }
+void RideGame::callOff() { for (Car& c : cars) if (c.kind == CopCar) c = [] { Car n; n.kind = CopCar; return n; }(); CopRest = 25; }
+void RideGame::chaseNow() { // one right behind him with its lights on
+	for (Car& c : cars) if (c.kind == CopCar && !c.on) { c = {}; c.kind = CopCar; c.on = true; c.d = wrapD(d - 75); c.x = 20; for (int i = 0; i < 18; i++) { const double at = wrapD(d - 70 - 12 * (i / 3)), across = i % 3 == 0 ? 20 : i % 3 == 1 ? 8 : 24; bool taken = false; for (const Car& o : cars) if (&o != &c && o.on && std::abs(gap(o.d, at)) < kindInfo(o.kind).len + 28 && std::abs(o.x - across) < 7) taken = true; if (!taken) { c.d = at; c.x = across; break; } } c.v = std::max(20.0, ride.S.speed); c.chase = 0.01; c.want = 30; tell(Happened::Spotted, "Police behind you"); return; }
+}
+void RideGame::patrol(Car& c, double dt) {
+	if (cops <= 0 && c.chase <= 0) { c.on = false; return; }
+	const double away = c.on ? gap(d, c.d) : -1e9;
+	if (c.chase <= 0) {
+		if (away < -270 || away > 1560 || (c.still > 12 && std::abs(away) > 170)) { send(c, false); if (!c.on) return; }
+		drive(c, dt);
+		if (!crashed && c.hit <= 0 && ride.S.speed > 15 && wheelie() && std::abs(away) < 75) { c.chase = 0.01; c.to = -1; tell(Happened::Spotted, "Police! Lose them"); }
+		return;
+	}
+	const Happened end = pursue(c, dt);
+	if (c.chase > 22 && !c.seen && cops > 1) { c.seen = true; for (Car& o : cars) if (o.kind == CopCar && !o.on) { o = {}; o.kind = CopCar; o.on = true; o.d = wrapD(d - 190); o.x = 6; o.v = ride.S.speed + 12; o.chase = 0.01; tell(Happened::Spotted, "One more behind you"); break; } }
+	if (end == Happened::Recover) return;
+	const double lasted = c.chase; c.chase = c.bust = c.out = 0; c.lane = 1; c.to = -1; c.want = 30;
+	if (end == Happened::Busted) { const double fine = std::min(500.0, std::floor(cash * 0.1)); cash -= fine; tell(end, "Busted", fine); callOff(); return; }
+	if (end == Happened::Escaped) c.on = false;
+	CopRest = 20; if (!chased()) { const double pay = std::floor(150 + 10 * lasted); cash += pay; tell(end, end == Happened::Wrecked ? "Patrol car wrecked" : "Lost the police", pay); }
+}
+Happened RideGame::pursue(Car& c, double dt) { // Recover: nothing yet
+	const RideState& s = ride.S; const double mine = crashed ? 0 : s.speed, wide = kindInfo(CopCar).wide, len = kindInfo(CopCar).len; constexpr double Side_ = 25;
+	c.chase += dt; const double lead = gap(c.d, d), away = std::abs(lead), look = 34 + c.v * 1.7;
+	struct Thing { double a, x, wide, len, v; Car* car; }; std::vector<Thing> all, near;
+	for (Car& o : cars) if (&o != &c && o.on) all.push_back({ gap(c.d, o.d), o.x, kindInfo(o.kind).wide, kindInfo(o.kind).len, o.dir * o.v, &o });
+	for (const Ramp& r : ramps()) all.push_back({ gap(c.d, r.d + r.kind.whole * 1.5), r.x, RampHalf, r.kind.whole * 1.5, 0, nullptr });
+	if (lead < len + 7) all.push_back({ lead, x, 1.6, 2.8, mine, nullptr });
+	for (const Thing& t : all) if (t.a > -t.len - len - 3 && t.a < look + std::max(0.0, -t.v) * 1.2 + t.len) near.push_back(t);
+	const bool beside = std::fmod(c.chase, 13) > 6.5 && mine > 24 && x > 2 && x < Side_ + 2; if (!beside) c.flank = 0; else if (!c.flank) c.flank = x > 13 ? -1 : 1;
+	const double aim = beside ? clampd(x + c.flank * 8, -Side_, Side_) : lead < len + 7 ? clampd(x + (c.x < x ? -7 : 7), -Side_, Side_) : clampd(x, -Side_, Side_);
+	double line = c.x, least = 1e18;
+	for (double to = -Side_; to <= Side_; to += 2.5) {
+		double cost = std::abs(to - aim) + std::abs(to - c.x) * 0.7; if (to < 3.5) cost += x > 1 ? 90 + (3.5 - to) * 3 : 10;
+		for (const Thing& t : near) { const double room = std::abs(to - t.x) - t.wide - wide; const bool over = (t.x - to) * (t.x - c.x) < 0 && t.a - t.len < len + 8; if (room < 1.1 || over) cost += 60 + 180 * (1 - clampd((t.a - t.len - len) / look, 0, 1)); else if (room < 3) cost += 6; }
+		if (cost < least) { least = cost; line = to; }
+	}
+	const double push = clampd((line - c.x) * 1.9, -1, 1) * std::min(26.0, 3 + c.v * 0.34) * clampd(c.v / 10, 0, 1); c.slip += (clampd((line - c.x) * 1.9, -std::abs(push), std::abs(push)) - c.slip) * std::min(1.0, dt * 5);
+	double want = clampd(mine + clampd((lead - (beside ? -3 : 17)) * 0.55, -26, 30), 0, 84);
+	const auto stop = [&](double room, double v) { if (room < 60 + c.v) want = std::min(want, std::max(0.0, v) + std::max(0.0, room - 4) * 0.85); };
+	for (const Thing& t : near) if (t.a > 0 && std::abs(c.x - t.x) < t.wide + wide + 0.3) stop(t.a - t.len - len, t.v);
+	if (lead > 0 && std::abs(c.x - x) < wide + 1.4) stop(lead - len - 3, mine);
+	c.a += (clampd((want - c.v) * 3, -34, 15) - c.a) * std::min(1.0, dt * 9); c.v = std::max(0.0, c.v + c.a * dt); c.braking = c.a < -2.5 || c.v < 0.3; c.still = 0;
+	c.x = clampd(c.x + c.slip * dt, -Side_ - 1, Side_ + 1); c.d = wrapD(c.d + c.v * dt); c.lane = c.x > 14 ? 1 : 0; c.to = -1; c.tilt += (clampd(c.v > 4 ? -c.slip / c.v : 0, -0.35, 0.35) - c.tilt) * std::min(1.0, dt * 7);
+	for (const Thing& t : near) {
+		const double room = std::abs(t.a - (c.v - t.v) * dt) - t.len - len; if (!t.car || room > -0.4 || std::abs(c.x - t.x) > t.wide + wide - 0.25) continue;
+		if (std::abs(c.v - t.v) > 14) { c.hit = t.car->hit = 5; return Happened::Wrecked; }
+		if (t.a > 0) c.v = std::min(c.v, std::max(0.0, t.v));
+	}
+	c.bust = away < 42 && std::abs(c.x - x) < 22 && mine < 12 ? c.bust + dt : std::max(0.0, c.bust - dt); c.out = away > 210 ? c.out + dt : std::max(0.0, c.out - dt * 2);
+	return c.bust > 2.2 ? Happened::Busted : c.out > 4.5 || c.chase > 100 ? Happened::Escaped : Happened::Recover;
 }
 void RideGame::meetings() {
 	const RideState& s = ride.S; const double half = ride.P.wheelbase * Units / 2;

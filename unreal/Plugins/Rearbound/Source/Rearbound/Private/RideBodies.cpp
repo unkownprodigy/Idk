@@ -47,7 +47,7 @@ Where locate(double px, double pz) {
 double pastRail(const Vec& p, Vec& out) {
 	const double cz = clampd(p.z, -Half, Half), dx = p.x, dz = p.z - cz, far = std::max(std::hypot(dx, dz), 1e-9), off = far - Radius, side = sgn(off);
 	out = { -dx / far * side, 0, -dz / far * side };
-	return p.y < 3 ? std::abs(off) - (Edge + 1.6) : -1;
+	const double past = std::abs(off) - (Edge + 1.6); return p.y < 3 && past < 1.5 ? past : -1; // whatever has flown over it stays over
 }
 double underGround(const Vec& p, Vec& out) {
 	out = { 0, 1, 0 };

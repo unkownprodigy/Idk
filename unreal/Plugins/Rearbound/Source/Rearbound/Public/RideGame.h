@@ -61,18 +61,20 @@ private:
 };
 
 // ---------------------------------------------------------------- traffic
-enum CarKind { Sedan, Hatch, Suv, Pickup, Van, BoxTruck, Semi, CarKinds };
+enum CarKind { Sedan, Hatch, Suv, Pickup, Van, BoxTruck, Semi, CopCar, CarKinds };
 struct KindInfo { const char* name; double len, wide, tall, go, stop; int share; bool heavy; };
 const KindInfo& kindInfo(int kind);
 struct Car {
 	int kind = Sedan, dir = 1, lane = 1, to = -1; bool on = false, passed = false, braking = false;
 	double d = 0, x = 0, v = 0, a = 0, want = 30, path = 0, from = 0, headway = 1.2, room = 6, eager = 1, think = 0, since = 9, held = 0, quiet = 0, tap = 0, hit = 0, still = 0, tilt = 0;
+	double chase = 0, slip = 0, bust = 0, out = 0; int flank = 0; bool seen = false; // the police: how long they have been after him, and how near they are to having or losing him
 };
+struct Other { double d = 0, x = 0, v = 0; }; // another bike on the road, for the drivers to see
 
 // ---------------------------------------------------------------- the game
 struct Controls { double throttle = 0, brake = 0, steer = 0, weight = 0; bool trick[8] = {}; }; // weight: 1 back, which lifts the front
-enum class Happened { Crash, Recover, Move, Knock, Paid, Landing, Boost, Launch, Pass, Horn, Thump, Swoosh, FenderGone };
-struct Event { Happened what; std::string text; double value = 0; };
+enum class Happened { Crash, Recover, Move, Knock, Paid, Landing, Boost, Launch, Pass, Horn, Thump, Swoosh, FenderGone, Spotted, Escaped, Busted, Wrecked, Coin, Won, Lost, Thunder, Daily, Star, Flew };
+struct Event { Happened what; std::string text; double value = 0; Landed landed = {}; };
 enum View { Behind, Low, Beside, Eyes, Views };
 struct Eye { Vec at, to; double roll = 0, fov = 60; };
 struct Settings { int bike = 0, motor = 2; bool help = true, calm = false, traffic = true; Tune tune; };
@@ -82,6 +84,13 @@ public:
 	Settings set; RideModel ride; Score score; std::vector<Car> cars; std::vector<Event> events; // events: emptied by whoever draws the game
 	double d = 60, x = 7, heading = 0, fender = 100, best = 0, cash = 0, clock = 0; bool crashed = false; View view = Behind;
 	Input input;
+	bool pilot = false; double pull = 0; // steered by rb::Brain: which way it wants to go, m/s across
+	double slow = 1, nitro = 0;          // what time runs at; and the extra push, 0..1
+	int cops = 0; std::vector<Other> others; // how many patrol cars may be about
+	void chaseNow(); bool chased() const; void callOff();
+	void again(double along, double across, double speed) { recover(); place(along, across, speed); events.clear(); }
+	const Vec& doll(int joint) const { return Doll.now[joint]; } bool boosting() const { return nitro > 0 && ride.S.air <= 0 && !crashed; }
+	double foldAt() const { return Hung; }
 	explicit RideGame(const Settings& s = {});
 	void choose(const Settings& s);      // another bike, motor or tuning: from the next moment he stands still
 	void tick(double dt, const Controls& c); // dt: real seconds
@@ -90,6 +99,7 @@ public:
 	Frame bikeAt, rearAt, frontAt, barsAt, fenderAt; RiderPose rider; Frame riderAt; Eye eye; // riderAt: what the pose is measured from
 	Frame carAt(const Car& c, double ahead = 0) const; // ahead: that much further along, for the two halves of a lorry
 	const Motor& motor() const { return bikes()[set.bike].maps[set.motor]; }
+	const Motor& motorOf(int i) const { return bikes()[set.bike].maps[i]; }
 	bool wheelie() const { return ride.S.air > 0.1 ? score.time > 0 : ride.S.rel >= rad(12) && ride.S.speed >= 8; }
 	int tricking() const { return Doing; } // the trick he is doing, or -1
 	bool flying() const { return ride.S.air > 0; }
@@ -107,7 +117,7 @@ private:
 	void tell(Happened what, std::string text = {}, double value = 0) { events.push_back({ what, std::move(text), value }); }
 	void step(); bool follow(); void guide(); void tricks(double dt); void crash(const char* why, double wall = 0); void recover(); void move(const std::string& name, double worth, const std::string& more = {});
 	Frame road(double along, double across, double turn = 0) const; double floorAt(double along, double across) const;
-	void send(Car& c, bool anywhere); double home(const Car& c, int lane) const; bool clear(const Car& c, int lane) const; double leader(const Car& c, int lane, double& speed) const; void drive(Car& c, double dt); void traffic(double dt); void meetings();
+	void send(Car& c, bool anywhere); double home(const Car& c, int lane) const; bool clear(const Car& c, int lane) const; double leader(const Car& c, int lane, double& speed) const; void drive(Car& c, double dt); void traffic(double dt); void meetings(); void patrol(Car& c, double dt); Happened pursue(Car& c, double dt); double CopRest = 0;
 	void drawBike(double dt); void drawRider(double dt); void drawCrash(); void placeCamera(double dt); int clip() const;
 };
 } // namespace rb
