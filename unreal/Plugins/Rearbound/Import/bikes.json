@@ -1,0 +1,725 @@
+{
+ "meshes": {
+  "varg_body": {
+   "file": "varg",
+   "min": [
+    -0.2266666740179062,
+    -0.1126350685954094,
+    -1.1649419069290161
+   ],
+   "max": [
+    0.2266666740179062,
+    0.7804763317108154,
+    0.05837064981460571
+   ],
+   "materials": [
+    "RB_plain_colour_0",
+    "RB_plain_colour_1",
+    "RB_plain_colour_2"
+   ],
+   "triangles": 9084
+  },
+  "varg_rear": {
+   "file": "varg",
+   "min": [
+    -0.08054851740598679,
+    -0.3408333361148834,
+    -0.34083911776542664
+   ],
+   "max": [
+    0.08054851740598679,
+    0.3408333361148834,
+    0.34083911776542664
+   ],
+   "materials": [
+    "RB_plain_colour_3",
+    "RB_plain_colour_4",
+    "RB_plain_colour_0"
+   ],
+   "triangles": 5564
+  },
+  "varg_fender": {
+   "file": "varg",
+   "min": [
+    -0.06666667014360428,
+    -0.05005688592791557,
+    -0.011376564390957355
+   ],
+   "max": [
+    0.06666667014360428,
+    0.03053469955921173,
+    0.3697383403778076
+   ],
+   "materials": [
+    "RB_plain_colour_2"
+   ],
+   "triangles": 72
+  },
+  "varg_turn": {
+   "file": "varg",
+   "min": [
+    -0.41037309169769287,
+    -0.9385719895362854,
+    -0.41800978779792786
+   ],
+   "max": [
+    0.41037309169769287,
+    0.21786294877529144,
+    0.11666666716337204
+   ],
+   "materials": [
+    "RB_plain_colour_0",
+    "RB_plain_colour_3",
+    "RB_plain_colour_1",
+    "RB_glow_colour_5",
+    "RB_plain_colour_2"
+   ],
+   "triangles": 1620
+  },
+  "varg_front": {
+   "file": "varg",
+   "min": [
+    -0.06688185036182404,
+    -0.35083332657814026,
+    -0.3508049249649048
+   ],
+   "max": [
+    0.06866666674613953,
+    0.35083332657814026,
+    0.3508049249649048
+   ],
+   "materials": [
+    "RB_plain_colour_3",
+    "RB_plain_colour_4",
+    "RB_plain_colour_0"
+   ],
+   "triangles": 4764
+  },
+  "surron_body": {
+   "file": "surron",
+   "min": [
+    -0.23000000417232513,
+    -0.11026918888092041,
+    -0.9891676306724548
+   ],
+   "max": [
+    0.23000000417232513,
+    0.6529310941696167,
+    0.11935871839523315
+   ],
+   "materials": [
+    "RB_plain_colour_1",
+    "RB_plain_colour_0",
+    "RB_plain_colour_2",
+    "RB_plain_colour_3"
+   ],
+   "triangles": 17048
+  },
+  "surron_rear": {
+   "file": "surron",
+   "min": [
+    -0.06333333253860474,
+    -0.31949999928474426,
+    -0.319578617811203
+   ],
+   "max": [
+    0.07333333045244217,
+    0.31949999928474426,
+    0.319578617811203
+   ],
+   "materials": [
+    "RB_plain_colour_3",
+    "RB_plain_colour_4",
+    "RB_plain_colour_0"
+   ],
+   "triangles": 5564
+  },
+  "surron_fender": {
+   "file": "surron",
+   "min": [
+    -0.06499999761581421,
+    -0.04968917369842529,
+    -0.04072883352637291
+   ],
+   "max": [
+    0.06499999761581421,
+    0.026452304795384407,
+    0.4866023361682892
+   ],
+   "materials": [
+    "RB_plain_colour_1",
+    "RB_plain_colour_2"
+   ],
+   "triangles": 252
+  },
+  "surron_turn": {
+   "file": "surron",
+   "min": [
+    -0.39960777759552,
+    -0.7156927585601807,
+    -0.34213754534721375
+   ],
+   "max": [
+    0.39960777759552,
+    0.20795433223247528,
+    0.1367742121219635
+   ],
+   "materials": [
+    "RB_plain_colour_0",
+    "RB_plain_colour_3",
+    "RB_plain_colour_1",
+    "RB_glow_colour_5",
+    "RB_plain_colour_2"
+   ],
+   "triangles": 5744
+  },
+  "surron_front": {
+   "file": "surron",
+   "min": [
+    -0.06333333253860474,
+    -0.31949999928474426,
+    -0.319578617811203
+   ],
+   "max": [
+    0.06333333253860474,
+    0.31949999928474426,
+    0.319578617811203
+   ],
+   "materials": [
+    "RB_plain_colour_3",
+    "RB_plain_colour_4",
+    "RB_plain_colour_0"
+   ],
+   "triangles": 4764
+  },
+  "car_sedan": {
+   "file": "cars",
+   "min": [
+    -1.085444688796997,
+    0.0024303793907165527,
+    -2.5687334537506104
+   ],
+   "max": [
+    1.085444688796997,
+    1.4666666984558105,
+    2.4616668224334717
+   ],
+   "materials": [
+    "RB_car_trim",
+    "RB_car_body",
+    "RB_car_lamp4",
+    "RB_car_lamp3",
+    "RB_car_lamp2",
+    "RB_car_lamp1",
+    "RB_car_metal"
+   ],
+   "triangles": 6728
+  },
+  "car_cop": {
+   "file": "cars",
+   "min": [
+    -1.085444688796997,
+    0.0024303793907165527,
+    -2.609999895095825
+   ],
+   "max": [
+    1.085444688796997,
+    1.5450000762939453,
+    2.4616668224334717
+   ],
+   "materials": [
+    "RB_car_trim",
+    "RB_car_body",
+    "RB_car_lamp4",
+    "RB_car_lamp3",
+    "RB_car_lamp2",
+    "RB_car_lamp1",
+    "RB_car_metal",
+    "RB_car_lamp8",
+    "RB_car_lamp7"
+   ],
+   "triangles": 8180
+  },
+  "car_hatch": {
+   "file": "cars",
+   "min": [
+    -1.052230715751648,
+    0.0023817752953618765,
+    -2.2823333740234375
+   ],
+   "max": [
+    1.052230715751648,
+    1.5399999618530273,
+    2.137500047683716
+   ],
+   "materials": [
+    "RB_car_trim",
+    "RB_car_body",
+    "RB_car_lamp4",
+    "RB_car_lamp3",
+    "RB_car_lamp2",
+    "RB_car_lamp1",
+    "RB_car_metal"
+   ],
+   "triangles": 6480
+  },
+  "car_suv": {
+   "file": "cars",
+   "min": [
+    -1.1255213022232056,
+    0.0027220232877880335,
+    -2.4809999465942383
+   ],
+   "max": [
+    1.1255213022232056,
+    1.8183332681655884,
+    2.3996665477752686
+   ],
+   "materials": [
+    "RB_car_trim",
+    "RB_car_body",
+    "RB_car_lamp4",
+    "RB_car_lamp3",
+    "RB_car_lamp2",
+    "RB_car_lamp1",
+    "RB_car_metal"
+   ],
+   "triangles": 6684
+  },
+  "car_pickup": {
+   "file": "cars",
+   "min": [
+    -1.1490801572799683,
+    0.002916439436376095,
+    -2.9780666828155518
+   ],
+   "max": [
+    1.1490801572799683,
+    1.9266667366027832,
+    2.9566667079925537
+   ],
+   "materials": [
+    "RB_car_trim",
+    "RB_car_body",
+    "RB_car_lamp4",
+    "RB_car_lamp3",
+    "RB_car_lamp2",
+    "RB_car_lamp1",
+    "RB_car_metal"
+   ],
+   "triangles": 6508
+  },
+  "car_van": {
+   "file": "cars",
+   "min": [
+    -1.150826096534729,
+    0.0025762112345546484,
+    -3.126333236694336
+   ],
+   "max": [
+    1.150826096534729,
+    2.6066668033599854,
+    2.969877004623413
+   ],
+   "materials": [
+    "RB_car_trim",
+    "RB_car_body",
+    "RB_car_lamp4",
+    "RB_car_lamp3",
+    "RB_car_lamp2",
+    "RB_car_lamp1",
+    "RB_car_metal",
+    "RB_car_lamp5"
+   ],
+   "triangles": 6054
+  },
+  "car_box": {
+   "file": "cars",
+   "min": [
+    -1.2100000381469727,
+    -7.947286384535346e-9,
+    -4.247666835784912
+   ],
+   "max": [
+    1.2100000381469727,
+    3.443333387374878,
+    4.150000095367432
+   ],
+   "materials": [
+    "RB_car_trim",
+    "RB_car_body",
+    "RB_car_lamp4",
+    "RB_car_lamp3",
+    "RB_car_lamp2",
+    "RB_car_lamp1",
+    "RB_car_metal",
+    "RB_car_lamp5",
+    "RB_car_lamp6"
+   ],
+   "triangles": 5946
+  },
+  "car_semi": {
+   "file": "cars",
+   "min": [
+    -1.3533333539962769,
+    0,
+    -3.614333391189575
+   ],
+   "max": [
+    1.3533333539962769,
+    4.166666507720947,
+    3.4666664600372314
+   ],
+   "materials": [
+    "RB_car_trim",
+    "RB_car_body",
+    "RB_car_lamp4",
+    "RB_car_lamp3",
+    "RB_car_lamp2",
+    "RB_car_metal",
+    "RB_car_lamp1",
+    "RB_car_lamp6"
+   ],
+   "triangles": 7858
+  },
+  "car_trailer": {
+   "file": "cars",
+   "min": [
+    -1.2866666316986084,
+    0,
+    -7.333333492279053
+   ],
+   "max": [
+    1.2866666316986084,
+    4.110000133514404,
+    7.406666278839111
+   ],
+   "materials": [
+    "RB_car_trim",
+    "RB_car_metal",
+    "RB_car_lamp1",
+    "RB_car_lamp3",
+    "RB_car_lamp5",
+    "RB_car_lamp6",
+    "RB_car_lamp2"
+   ],
+   "triangles": 5098
+  }
+ },
+ "materials": {
+  "RB_plain_colour_0": {
+   "color": "#ffffff",
+   "rough": 0.36,
+   "metal": 0.7,
+   "vc": true,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_colour_1": {
+   "color": "#ffffff",
+   "rough": 0.62,
+   "metal": 0,
+   "vc": true,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_colour_2": {
+   "color": "#eceae6",
+   "rough": 0.38,
+   "metal": 0,
+   "vc": false,
+   "two": true,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_colour_3": {
+   "color": "#ffffff",
+   "rough": 0.92,
+   "metal": 0,
+   "vc": true,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_colour_4": {
+   "color": "#ffffff",
+   "rough": 0.36,
+   "metal": 0.7,
+   "vc": true,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_glow_colour_5": {
+   "color": "#ffffff",
+   "rough": 0.8,
+   "metal": 0,
+   "vc": true,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "glow"
+  },
+  "RB_car_trim": {
+   "kind": "car_trim",
+   "color": "#ffffff",
+   "rough": 0.7,
+   "metal": 0,
+   "vc": true,
+   "cut": 0,
+   "two": false,
+   "map": null,
+   "normal": null,
+   "lamp": 0
+  },
+  "RB_car_body": {
+   "kind": "car_body",
+   "color": "#ffffff",
+   "rough": 0.3,
+   "metal": 0,
+   "vc": false,
+   "cut": 0,
+   "two": false,
+   "map": null,
+   "normal": null,
+   "lamp": 0
+  },
+  "RB_car_lamp4": {
+   "kind": "lamp",
+   "color": "#ffffff",
+   "rough": 0.7,
+   "metal": 0,
+   "vc": true,
+   "cut": 0,
+   "two": false,
+   "map": null,
+   "normal": null,
+   "lamp": 4
+  },
+  "RB_car_lamp3": {
+   "kind": "lamp",
+   "color": "#ffffff",
+   "rough": 0.7,
+   "metal": 0,
+   "vc": true,
+   "cut": 0,
+   "two": false,
+   "map": null,
+   "normal": null,
+   "lamp": 3
+  },
+  "RB_car_lamp2": {
+   "kind": "lamp",
+   "color": "#ffffff",
+   "rough": 0.7,
+   "metal": 0,
+   "vc": true,
+   "cut": 0,
+   "two": false,
+   "map": null,
+   "normal": null,
+   "lamp": 2
+  },
+  "RB_car_lamp1": {
+   "kind": "lamp",
+   "color": "#ffffff",
+   "rough": 0.7,
+   "metal": 0,
+   "vc": true,
+   "cut": 0,
+   "two": false,
+   "map": null,
+   "normal": null,
+   "lamp": 1
+  },
+  "RB_car_metal": {
+   "kind": "car_metal",
+   "color": "#ffffff",
+   "rough": 0.25,
+   "metal": 1,
+   "vc": true,
+   "cut": 0,
+   "two": false,
+   "map": null,
+   "normal": null,
+   "lamp": 0
+  },
+  "RB_car_lamp8": {
+   "kind": "lamp",
+   "color": "#ffffff",
+   "rough": 0.7,
+   "metal": 0,
+   "vc": true,
+   "cut": 0,
+   "two": false,
+   "map": null,
+   "normal": null,
+   "lamp": 8
+  },
+  "RB_car_lamp7": {
+   "kind": "lamp",
+   "color": "#ffffff",
+   "rough": 0.7,
+   "metal": 0,
+   "vc": true,
+   "cut": 0,
+   "two": false,
+   "map": null,
+   "normal": null,
+   "lamp": 7
+  },
+  "RB_car_lamp5": {
+   "kind": "lamp",
+   "color": "#ffffff",
+   "rough": 0.7,
+   "metal": 0,
+   "vc": true,
+   "cut": 0,
+   "two": false,
+   "map": null,
+   "normal": null,
+   "lamp": 5
+  },
+  "RB_car_lamp6": {
+   "kind": "lamp",
+   "color": "#ffffff",
+   "rough": 0.7,
+   "metal": 0,
+   "vc": true,
+   "cut": 0,
+   "two": false,
+   "map": null,
+   "normal": null,
+   "lamp": 6
+  }
+ },
+ "hinges": {
+  "varg": {
+   "rear": {
+    "at": [
+     0,
+     0.020000000000000018,
+     0.0049402556479284
+    ],
+    "turn": [
+     -0.019697133837835414,
+     0,
+     0,
+     0.9998059926398594
+    ]
+   },
+   "fender": {
+    "at": [
+     0,
+     0.6564277588168372,
+     0.014789533560853366
+    ],
+    "turn": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "turn": {
+    "at": [
+     0,
+     0.7588168373151307,
+     -1.0466439135381052
+    ],
+    "turn": [
+     0.2527307109399279,
+     0.025508192512268005,
+     0.006665482194069379,
+     0.9671773835288315
+    ]
+   },
+   "front": {
+    "at": [
+     0,
+     -0.0277938391215596,
+     -1.4878658058527585
+    ],
+    "turn": [
+     0.2527307109399279,
+     0.025508192512268005,
+     0.006665482194069379,
+     0.9671773835288315
+    ]
+   }
+  },
+  "surron": {
+   "rear": {
+    "at": [
+     0,
+     0,
+     0
+    ],
+    "turn": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "fender": {
+    "at": [
+     0,
+     0.547695605573419,
+     -0.12540192926045016
+    ],
+    "turn": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "turn": {
+    "at": [
+     0,
+     0.5819935691318328,
+     -0.9013933547695605
+    ],
+    "turn": [
+     0.23187035491168678,
+     0,
+     0,
+     0.9727466980222182
+    ]
+   },
+   "front": {
+    "at": [
+     0,
+     0.005359056806002312,
+     -1.2593783494105035
+    ],
+    "turn": [
+     0.23187035491168678,
+     0,
+     0,
+     0.9727466980222182
+    ]
+   }
+  }
+ }
+}

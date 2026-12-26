@@ -1,0 +1,2604 @@
+{
+ "meshes": {
+  "world_north_east_road_asphalt_0": {
+   "file": "world_north",
+   "min": [
+    -7.974330425262451,
+    0,
+    171.46018981933594
+   ],
+   "max": [
+    111,
+    0,
+    610.9917602539062
+   ],
+   "materials": [
+    "RB_road_asphalt_0"
+   ],
+   "triangles": 330
+  },
+  "world_north_west_road_asphalt_0": {
+   "file": "world_north",
+   "min": [
+    -111,
+    0,
+    321.34954833984375
+   ],
+   "max": [
+    -6.393832683563232,
+    0,
+    610.7131958007812
+   ],
+   "materials": [
+    "RB_road_asphalt_0"
+   ],
+   "triangles": 220
+  },
+  "world_north_east_plain_paint_1bhb0nu_2": {
+   "file": "world_north",
+   "min": [
+    -0.38924089074134827,
+    -0.16459161043167114,
+    249.11875915527344
+   ],
+   "max": [
+    126.55299377441406,
+    0.8981891870498657,
+    627.5318603515625
+   ],
+   "materials": [
+    "RB_plain_paint_1bhb0nu_2"
+   ],
+   "triangles": 6972
+  },
+  "world_north_west_plain_paint_1bhb0nu_2": {
+   "file": "world_north",
+   "min": [
+    -127.80516815185547,
+    -0.16507329046726227,
+    249.32554626464844
+   ],
+   "max": [
+    0.8209908604621887,
+    0.9140844941139221,
+    627.6719970703125
+   ],
+   "materials": [
+    "RB_plain_paint_1bhb0nu_2"
+   ],
+   "triangles": 10224
+  },
+  "world_north_west_plain_colour_4": {
+   "file": "world_north",
+   "min": [
+    -111,
+    0.5,
+    181.83087158203125
+   ],
+   "max": [
+    17.225141525268555,
+    0.8666666150093079,
+    610.9998779296875
+   ],
+   "materials": [
+    "RB_plain_colour_4"
+   ],
+   "triangles": 2736
+  },
+  "world_north_east_plain_colour_4": {
+   "file": "world_north",
+   "min": [
+    -0.8929159045219421,
+    0.5,
+    182.8333282470703
+   ],
+   "max": [
+    111,
+    0.8666666150093079,
+    609.6553344726562
+   ],
+   "materials": [
+    "RB_plain_colour_4"
+   ],
+   "triangles": 1872
+  },
+  "world_north_west_plain_colour_5": {
+   "file": "world_north",
+   "min": [
+    -111.13333129882812,
+    -0.13333332538604736,
+    252.25833129882812
+   ],
+   "max": [
+    -1.4768105745315552,
+    0.8666666746139526,
+    611.0711669921875
+   ],
+   "materials": [
+    "RB_plain_colour_5"
+   ],
+   "triangles": 2088
+  },
+  "world_north_east_plain_colour_5": {
+   "file": "world_north",
+   "min": [
+    1.3169950246810913,
+    -0.13333332538604736,
+    251.59165954589844
+   ],
+   "max": [
+    111.11618041992188,
+    0.8666666746139526,
+    611.1255493164062
+   ],
+   "materials": [
+    "RB_plain_colour_5"
+   ],
+   "triangles": 1464
+  },
+  "world_north_east_plain_paint_fn74ro_6": {
+   "file": "world_north",
+   "min": [
+    110.6833267211914,
+    0,
+    183.8095245361328
+   ],
+   "max": [
+    111.3166732788086,
+    0.8333333134651184,
+    500
+   ],
+   "materials": [
+    "RB_plain_paint_fn74ro_6"
+   ],
+   "triangles": 1120
+  },
+  "world_north_east_plain_colour_9": {
+   "file": "world_north",
+   "min": [
+    50.67885971069336,
+    0,
+    287.5506591796875
+   ],
+   "max": [
+    111.94000244140625,
+    8.858333587646484,
+    598.8450927734375
+   ],
+   "materials": [
+    "RB_plain_colour_9"
+   ],
+   "triangles": 408
+  },
+  "world_north_west_plain_colour_9": {
+   "file": "world_north",
+   "min": [
+    -111.94000244140625,
+    0,
+    257.0779724121094
+   ],
+   "max": [
+    -16.290239334106445,
+    8.858333587646484,
+    610.6431884765625
+   ],
+   "materials": [
+    "RB_plain_colour_9"
+   ],
+   "triangles": 476
+  },
+  "world_north_east_glow_colour_10": {
+   "file": "world_north",
+   "min": [
+    50.747413635253906,
+    8.75333309173584,
+    287.5840148925781
+   ],
+   "max": [
+    108.98332977294922,
+    8.779999732971191,
+    596.2736206054688
+   ],
+   "materials": [
+    "RB_glow_colour_10"
+   ],
+   "triangles": 72
+  },
+  "world_north_west_glow_colour_10": {
+   "file": "world_north",
+   "min": [
+    -108.98332977294922,
+    8.75333309173584,
+    257.1112976074219
+   ],
+   "max": [
+    -16.335834503173828,
+    8.779999732971191,
+    607.7359619140625
+   ],
+   "materials": [
+    "RB_glow_colour_10"
+   ],
+   "triangles": 84
+  },
+  "world_north_east_plain_bark_11": {
+   "file": "world_north",
+   "min": [
+    0.3024400770664215,
+    -0.20338888466358185,
+    255.56089782714844
+   ],
+   "max": [
+    116.89035034179688,
+    14.48971939086914,
+    607.432861328125
+   ],
+   "materials": [
+    "RB_plain_bark_11"
+   ],
+   "triangles": 18144
+  },
+  "world_north_west_plain_bark_11": {
+   "file": "world_north",
+   "min": [
+    -116.39236450195312,
+    -0.20331336557865143,
+    259.1823425292969
+   ],
+   "max": [
+    0.023925917223095894,
+    13.741106033325195,
+    615.23681640625
+   ],
+   "materials": [
+    "RB_plain_bark_11"
+   ],
+   "triangles": 9792
+  },
+  "world_north_east_plain_paint_xdbw6_12": {
+   "file": "world_north",
+   "min": [
+    -4.311456680297852,
+    5.9035964012146,
+    251.91378784179688
+   ],
+   "max": [
+    121.15031433105469,
+    14.84115982055664,
+    610.237060546875
+   ],
+   "materials": [
+    "RB_plain_paint_xdbw6_12"
+   ],
+   "triangles": 45864
+  },
+  "world_north_west_plain_paint_xdbw6_12": {
+   "file": "world_north",
+   "min": [
+    -120.46092224121094,
+    5.825832366943359,
+    254.97979736328125
+   ],
+   "max": [
+    3.3554797172546387,
+    14.09677791595459,
+    617.8699951171875
+   ],
+   "materials": [
+    "RB_plain_paint_xdbw6_12"
+   ],
+   "triangles": 24752
+  },
+  "world_north_east_plain_colour_34": {
+   "file": "world_north",
+   "min": [
+    118.81666564941406,
+    -1.5894572769070692e-8,
+    250
+   ],
+   "max": [
+    118.91667175292969,
+    1.1833332777023315,
+    500.0433349609375
+   ],
+   "materials": [
+    "RB_plain_colour_34"
+   ],
+   "triangles": 1740
+  },
+  "world_north_east_plain_colour_22": {
+   "file": "world_north",
+   "min": [
+    124.65252685546875,
+    -2.1079866886138916,
+    331.5
+   ],
+   "max": [
+    144.54396057128906,
+    4.289141654968262,
+    490.4739990234375
+   ],
+   "materials": [
+    "RB_plain_colour_22"
+   ],
+   "triangles": 1904
+  },
+  "world_north_west_facade_0": {
+   "file": "world_north",
+   "min": [
+    -251.88706970214844,
+    -0.3333333432674408,
+    300.7597351074219
+   ],
+   "max": [
+    -233.9864501953125,
+    13.666666984558105,
+    324.1266174316406
+   ],
+   "materials": [
+    "RB_facade_0"
+   ],
+   "triangles": 8
+  },
+  "world_north_west_facade_1": {
+   "file": "world_north",
+   "min": [
+    -323.2021179199219,
+    -0.3333333432674408,
+    314.23260498046875
+   ],
+   "max": [
+    -168.0055694580078,
+    24.16666603088379,
+    661.0315551757812
+   ],
+   "materials": [
+    "RB_facade_1"
+   ],
+   "triangles": 32
+  },
+  "world_north_west_facade_2": {
+   "file": "world_north",
+   "min": [
+    -351.5978088378906,
+    -0.3333333432674408,
+    199.1407928466797
+   ],
+   "max": [
+    -162.0026397705078,
+    96.26666259765625,
+    535.7589721679688
+   ],
+   "materials": [
+    "RB_facade_2"
+   ],
+   "triangles": 40
+  },
+  "world_north_west_facade_3": {
+   "file": "world_north",
+   "min": [
+    -307.3169250488281,
+    -0.3333333432674408,
+    236.21253967285156
+   ],
+   "max": [
+    -167.22303771972656,
+    48.66666793823242,
+    675.2105102539062
+   ],
+   "materials": [
+    "RB_facade_3"
+   ],
+   "triangles": 32
+  },
+  "world_north_west_facade_4": {
+   "file": "world_north",
+   "min": [
+    -322.6736145019531,
+    -0.3333333432674408,
+    410.4741516113281
+   ],
+   "max": [
+    -170.87477111816406,
+    89.66666412353516,
+    464.5093688964844
+   ],
+   "materials": [
+    "RB_facade_4"
+   ],
+   "triangles": 40
+  },
+  "world_north_west_facade_5": {
+   "file": "world_north",
+   "min": [
+    -344.2022399902344,
+    -0.3333333432674408,
+    221.9852752685547
+   ],
+   "max": [
+    -211.9847412109375,
+    96.86666870117188,
+    678.8746948242188
+   ],
+   "materials": [
+    "RB_facade_5"
+   ],
+   "triangles": 80
+  },
+  "world_north_west_plain_colour_22": {
+   "file": "world_north",
+   "min": [
+    -351.7710876464844,
+    10.066666603088379,
+    198.96751403808594
+   ],
+   "max": [
+    -161.8323516845703,
+    98.32233428955078,
+    679.065185546875
+   ],
+   "materials": [
+    "RB_plain_colour_22"
+   ],
+   "triangles": 3712
+  },
+  "world_north_west_grass_grass_28": {
+   "file": "world_north",
+   "min": [
+    -88.33333587646484,
+    -0.10666666179895401,
+    211.6666717529297
+   ],
+   "max": [
+    88.33333587646484,
+    6.393083572387695,
+    588.3333129882812
+   ],
+   "materials": [
+    "RB_grass_grass_28"
+   ],
+   "triangles": 26194
+  },
+  "world_north_west_plain_asphalt_39": {
+   "file": "world_north",
+   "min": [
+    -69.44281768798828,
+    -0.8352674841880798,
+    320.07977294921875
+   ],
+   "max": [
+    -6.077941417694092,
+    2.190084457397461,
+    567.7982788085938
+   ],
+   "materials": [
+    "RB_plain_asphalt_39"
+   ],
+   "triangles": 5040
+  },
+  "world_north_east_plain_asphalt_39": {
+   "file": "world_north",
+   "min": [
+    -0.35089513659477234,
+    -0.9477560520172119,
+    327.24627685546875
+   ],
+   "max": [
+    60.3568115234375,
+    2.423490047454834,
+    540.7543334960938
+   ],
+   "materials": [
+    "RB_plain_asphalt_39"
+   ],
+   "triangles": 5760
+  },
+  "world_middle_east_road_asphalt_0": {
+   "file": "world_middle",
+   "min": [
+    89,
+    0,
+    -321.34954833984375
+   ],
+   "max": [
+    111,
+    0,
+    171.46018981933594
+   ],
+   "materials": [
+    "RB_road_asphalt_0"
+   ],
+   "triangles": 330
+  },
+  "world_middle_west_road_asphalt_0": {
+   "file": "world_middle",
+   "min": [
+    -111,
+    0,
+    -171.46018981933594
+   ],
+   "max": [
+    -89,
+    0,
+    321.34954833984375
+   ],
+   "materials": [
+    "RB_road_asphalt_0"
+   ],
+   "triangles": 330
+  },
+  "world_middle_west_grass_grass_1": {
+   "file": "world_middle",
+   "min": [
+    -1066.6666259765625,
+    -0.11666666716337204,
+    -1400
+   ],
+   "max": [
+    117.33333587646484,
+    -0.11666666716337204,
+    1400
+   ],
+   "materials": [
+    "RB_grass_grass_1"
+   ],
+   "triangles": 640
+  },
+  "world_middle_east_plain_paint_1bhb0nu_2": {
+   "file": "world_middle",
+   "min": [
+    71.76792907714844,
+    -0.16476508975028992,
+    -133.03529357910156
+   ],
+   "max": [
+    89.5899429321289,
+    0.903914213180542,
+    250.27182006835938
+   ],
+   "materials": [
+    "RB_plain_paint_1bhb0nu_2"
+   ],
+   "triangles": 4956
+  },
+  "world_middle_west_plain_paint_1bhb0nu_2": {
+   "file": "world_middle",
+   "min": [
+    -128.0065460205078,
+    -0.16565020382404327,
+    -132.5323486328125
+   ],
+   "max": [
+    -71.82807159423828,
+    0.9331228137016296,
+    250.4178924560547
+   ],
+   "materials": [
+    "RB_plain_paint_1bhb0nu_2"
+   ],
+   "triangles": 6414
+  },
+  "world_middle_west_plain_colour_3": {
+   "file": "world_middle",
+   "min": [
+    -666.6666870117188,
+    -86.66666412353516,
+    -933.0742797851562
+   ],
+   "max": [
+    124.9208755493164,
+    62.80148696899414,
+    933.0742797851562
+   ],
+   "materials": [
+    "RB_plain_colour_3"
+   ],
+   "triangles": 520
+  },
+  "world_middle_west_plain_colour_4": {
+   "file": "world_middle",
+   "min": [
+    -111,
+    0.5,
+    -134.3333282470703
+   ],
+   "max": [
+    -89,
+    0.8666666150093079,
+    248.16517639160156
+   ],
+   "materials": [
+    "RB_plain_colour_4"
+   ],
+   "triangles": 1392
+  },
+  "world_middle_west_plain_colour_5": {
+   "file": "world_middle",
+   "min": [
+    -111.13333129882812,
+    -0.13333332538604736,
+    -133.40834045410156
+   ],
+   "max": [
+    -88.86666870117188,
+    0.8666666746139526,
+    249.40834045410156
+   ],
+   "materials": [
+    "RB_plain_colour_5"
+   ],
+   "triangles": 1368
+  },
+  "world_middle_east_plain_paint_fn74ro_6": {
+   "file": "world_middle",
+   "min": [
+    88.6833267211914,
+    0,
+    -291.77777099609375
+   ],
+   "max": [
+    111.3166732788086,
+    0.8333333134651184,
+    183.8095245361328
+   ],
+   "materials": [
+    "RB_plain_paint_fn74ro_6"
+   ],
+   "triangles": 2240
+  },
+  "world_middle_west_plain_paint_fn74ro_6": {
+   "file": "world_middle",
+   "min": [
+    -111.3166732788086,
+    0,
+    -285.8288879394531
+   ],
+   "max": [
+    -88.6833267211914,
+    0.8333333134651184,
+    106.66666412353516
+   ],
+   "materials": [
+    "RB_plain_paint_fn74ro_6"
+   ],
+   "triangles": 1876
+  },
+  "world_middle_east_plain_colour_4": {
+   "file": "world_middle",
+   "min": [
+    89,
+    0.5,
+    -134.3333282470703
+   ],
+   "max": [
+    89.07333374023438,
+    0.8666666150093079,
+    182.8333282470703
+   ],
+   "materials": [
+    "RB_plain_colour_4"
+   ],
+   "triangles": 960
+  },
+  "world_middle_east_plain_colour_5": {
+   "file": "world_middle",
+   "min": [
+    88.86666870117188,
+    -0.13333332538604736,
+    -131.0749969482422
+   ],
+   "max": [
+    88.96666717529297,
+    0.8666666746139526,
+    247.0749969482422
+   ],
+   "materials": [
+    "RB_plain_colour_5"
+   ],
+   "triangles": 984
+  },
+  "world_middle_west_plain_paint_1f6kdda_7": {
+   "file": "world_middle",
+   "min": [
+    -106,
+    0.009999999776482582,
+    -494.1592712402344
+   ],
+   "max": [
+    106,
+    7.8366217613220215,
+    603.4232788085938
+   ],
+   "materials": [
+    "RB_plain_paint_1f6kdda_7"
+   ],
+   "triangles": 896
+  },
+  "world_middle_west_plain_colour_8": {
+   "file": "world_middle",
+   "min": [
+    -106.02020263671875,
+    -0.02999008260667324,
+    -494.1826171875
+   ],
+   "max": [
+    106.02020263671875,
+    7.820532321929932,
+    603.4465942382812
+   ],
+   "materials": [
+    "RB_plain_colour_8"
+   ],
+   "triangles": 27000
+  },
+  "world_middle_east_plain_colour_9": {
+   "file": "world_middle",
+   "min": [
+    108.19999694824219,
+    0,
+    -225.29196166992188
+   ],
+   "max": [
+    111.94000244140625,
+    8.858333587646484,
+    223.71200561523438
+   ],
+   "materials": [
+    "RB_plain_colour_9"
+   ],
+   "triangles": 544
+  },
+  "world_middle_west_plain_colour_9": {
+   "file": "world_middle",
+   "min": [
+    -111.94000244140625,
+    0,
+    -191.6593475341797
+   ],
+   "max": [
+    -108.19999694824219,
+    8.858333587646484,
+    193.23928833007812
+   ],
+   "materials": [
+    "RB_plain_colour_9"
+   ],
+   "triangles": 476
+  },
+  "world_middle_east_glow_colour_10": {
+   "file": "world_middle",
+   "min": [
+    26.366666793823242,
+    8.010000228881836,
+    -245.78334045410156
+   ],
+   "max": [
+    108.98332977294922,
+    8.779999732971191,
+    223.67868041992188
+   ],
+   "materials": [
+    "RB_glow_colour_10"
+   ],
+   "triangles": 192
+  },
+  "world_middle_west_glow_colour_10": {
+   "file": "world_middle",
+   "min": [
+    -108.98332977294922,
+    8.010000228881836,
+    -245.78334045410156
+   ],
+   "max": [
+    -26.366666793823242,
+    8.779999732971191,
+    193.20596313476562
+   ],
+   "materials": [
+    "RB_glow_colour_10"
+   ],
+   "triangles": 180
+  },
+  "world_middle_east_plain_bark_11": {
+   "file": "world_middle",
+   "min": [
+    3.696085214614868,
+    -0.2033458650112152,
+    -244.3092803955078
+   ],
+   "max": [
+    116.92282104492188,
+    13.539488792419434,
+    248.86404418945312
+   ],
+   "materials": [
+    "RB_plain_bark_11"
+   ],
+   "triangles": 20736
+  },
+  "world_middle_west_plain_bark_11": {
+   "file": "world_middle",
+   "min": [
+    -116.51519012451172,
+    -0.20340527594089508,
+    -235.3430938720703
+   ],
+   "max": [
+    -0.340740442276001,
+    19.741573333740234,
+    242.73036193847656
+   ],
+   "materials": [
+    "RB_plain_bark_11"
+   ],
+   "triangles": 11520
+  },
+  "world_middle_east_plain_paint_xdbw6_12": {
+   "file": "world_middle",
+   "min": [
+    0.7484980821609497,
+    5.643094062805176,
+    -247.65325927734375
+   ],
+   "max": [
+    121.40628814697266,
+    13.87466049194336,
+    252.78564453125
+   ],
+   "materials": [
+    "RB_plain_paint_xdbw6_12"
+   ],
+   "triangles": 52416
+  },
+  "world_middle_west_plain_paint_xdbw6_12": {
+   "file": "world_middle",
+   "min": [
+    -121.15869903564453,
+    5.479311466217041,
+    -239.1595458984375
+   ],
+   "max": [
+    3.2319369316101074,
+    20.004270553588867,
+    245.85501098632812
+   ],
+   "materials": [
+    "RB_plain_paint_xdbw6_12"
+   ],
+   "triangles": 29120
+  },
+  "world_middle_west_plain_asphalt_13": {
+   "file": "world_middle",
+   "min": [
+    -300,
+    -0.006666666362434626,
+    -483.3333435058594
+   ],
+   "max": [
+    -111,
+    -0.006666666362434626,
+    166.6666717529297
+   ],
+   "materials": [
+    "RB_plain_asphalt_13"
+   ],
+   "triangles": 2
+  },
+  "world_middle_west_plain_pavers_15": {
+   "file": "world_middle",
+   "min": [
+    -25.33333396911621,
+    0,
+    -204.3333282470703
+   ],
+   "max": [
+    25.33333396911621,
+    0.07999999821186066,
+    -151.3333282470703
+   ],
+   "materials": [
+    "RB_plain_pavers_15"
+   ],
+   "triangles": 224
+  },
+  "world_middle_west_plain_slabs_14": {
+   "file": "world_middle",
+   "min": [
+    -193.3333282470703,
+    0,
+    -461.6666564941406
+   ],
+   "max": [
+    -112,
+    0.07999999821186066,
+    106
+   ],
+   "materials": [
+    "RB_plain_slabs_14"
+   ],
+   "triangles": 2016
+  },
+  "world_middle_west_facade_1": {
+   "file": "world_middle",
+   "min": [
+    -379.3197326660156,
+    -0.3333333432674408,
+    -264.8333435058594
+   ],
+   "max": [
+    -4.166666507720947,
+    213.8666534423828,
+    188.2262420654297
+   ],
+   "materials": [
+    "RB_facade_1"
+   ],
+   "triangles": 176
+  },
+  "world_middle_west_facade_2": {
+   "file": "world_middle",
+   "min": [
+    -325.42059326171875,
+    -0.3333333432674408,
+    -264.8333435058594
+   ],
+   "max": [
+    -40.33333206176758,
+    188.6666717529297,
+    120.17794036865234
+   ],
+   "materials": [
+    "RB_facade_2"
+   ],
+   "triangles": 128
+  },
+  "world_middle_west_facade_3": {
+   "file": "world_middle",
+   "min": [
+    -353.887939453125,
+    -0.3333333432674408,
+    -264.8333435058594
+   ],
+   "max": [
+    57.83333206176758,
+    222.26666259765625,
+    208.14695739746094
+   ],
+   "materials": [
+    "RB_facade_3"
+   ],
+   "triangles": 104
+  },
+  "world_middle_west_facade_6": {
+   "file": "world_middle",
+   "min": [
+    4.166666507720947,
+    4.746666431427002,
+    -264.8333435058594
+   ],
+   "max": [
+    82.66666412353516,
+    36.246665954589844,
+    -169
+   ],
+   "materials": [
+    "RB_facade_6"
+   ],
+   "triangles": 64
+  },
+  "world_middle_west_facade_7": {
+   "file": "world_middle",
+   "min": [
+    -21.66666603088379,
+    4.746666431427002,
+    -264.8333435058594
+   ],
+   "max": [
+    82.66666412353516,
+    36.246665954589844,
+    -155
+   ],
+   "materials": [
+    "RB_facade_7"
+   ],
+   "triangles": 24
+  },
+  "world_middle_west_plain_colour_22": {
+   "file": "world_middle",
+   "min": [
+    -402.2503967285156,
+    -3.973643192267673e-9,
+    -265.1333312988281
+   ],
+   "max": [
+    84.86666870117188,
+    249.8655548095703,
+    214.42649841308594
+   ],
+   "materials": [
+    "RB_plain_colour_22"
+   ],
+   "triangles": 20820
+  },
+  "world_middle_west_plain_paint_197m1xi_23": {
+   "file": "world_middle",
+   "min": [
+    -136.67332458496094,
+    0.07999999821186066,
+    -266.4140319824219
+   ],
+   "max": [
+    84.79999542236328,
+    40.246665954589844,
+    102.33999633789062
+   ],
+   "materials": [
+    "RB_plain_paint_197m1xi_23"
+   ],
+   "triangles": 1164
+  },
+  "world_middle_west_facade_0": {
+   "file": "world_middle",
+   "min": [
+    -347.4544677734375,
+    -0.3333333432674408,
+    -264.8333435058594
+   ],
+   "max": [
+    21.66666603088379,
+    205.4666748046875,
+    214.26019287109375
+   ],
+   "materials": [
+    "RB_facade_0"
+   ],
+   "triangles": 88
+  },
+  "world_middle_west_facade_5": {
+   "file": "world_middle",
+   "min": [
+    -369.7672119140625,
+    -0.3333333432674408,
+    -264.8333435058594
+   ],
+   "max": [
+    -40.33333206176758,
+    183.26666259765625,
+    77.83333587646484
+   ],
+   "materials": [
+    "RB_facade_5"
+   ],
+   "triangles": 160
+  },
+  "world_middle_west_facade_4": {
+   "file": "world_middle",
+   "min": [
+    -406.9947204589844,
+    -0.3333333432674408,
+    -200.5
+   ],
+   "max": [
+    -117.33333587646484,
+    248.06666564941406,
+    168.2954559326172
+   ],
+   "materials": [
+    "RB_facade_4"
+   ],
+   "triangles": 112
+  },
+  "world_middle_east_plain_colour_22": {
+   "file": "world_middle",
+   "min": [
+    -38.1390380859375,
+    -8.666666984558105,
+    -639.3069458007812
+   ],
+   "max": [
+    505.6356201171875,
+    36.845848083496094,
+    468.2333068847656
+   ],
+   "materials": [
+    "RB_plain_colour_22"
+   ],
+   "triangles": 21862
+  },
+  "world_middle_west_glow_colour_29": {
+   "file": "world_middle",
+   "min": [
+    -109.02999877929688,
+    5.213333606719971,
+    -217.54933166503906
+   ],
+   "max": [
+    -24.15333366394043,
+    6.519999980926514,
+    -138.11734008789062
+   ],
+   "materials": [
+    "RB_glow_colour_29"
+   ],
+   "triangles": 1344
+  },
+  "world_middle_east_glow_colour_29": {
+   "file": "world_middle",
+   "min": [
+    24.15333366394043,
+    1.3333333730697632,
+    -216.84666442871094
+   ],
+   "max": [
+    251.4956512451172,
+    36.828983306884766,
+    -128.23333740234375
+   ],
+   "materials": [
+    "RB_glow_colour_29"
+   ],
+   "triangles": 3940
+  },
+  "world_middle_east_plain_sand_32": {
+   "file": "world_middle",
+   "min": [
+    117,
+    -6.133333206176758,
+    -1400
+   ],
+   "max": [
+    256.6462707519531,
+    -0.23333333432674408,
+    1400
+   ],
+   "materials": [
+    "RB_plain_sand_32"
+   ],
+   "triangles": 5472
+  },
+  "world_middle_east_water_colour_33": {
+   "file": "world_middle",
+   "min": [
+    136.47935485839844,
+    -2.303333282470703,
+    -1400
+   ],
+   "max": [
+    1159.9796142578125,
+    -1.8501249551773071,
+    1400
+   ],
+   "materials": [
+    "RB_water_colour_33"
+   ],
+   "triangles": 4446
+  },
+  "world_middle_east_plain_pavers_15": {
+   "file": "world_middle",
+   "min": [
+    111,
+    0.006666666362434626,
+    -510
+   ],
+   "max": [
+    119.20000457763672,
+    0.006666666362434626,
+    510
+   ],
+   "materials": [
+    "RB_plain_pavers_15"
+   ],
+   "triangles": 6
+  },
+  "world_middle_east_plain_colour_34": {
+   "file": "world_middle",
+   "min": [
+    118.81666564941406,
+    -1.5894572769070692e-8,
+    -250.0433349609375
+   ],
+   "max": [
+    118.91667175292969,
+    1.1833332777023315,
+    250.0433349609375
+   ],
+   "materials": [
+    "RB_plain_colour_34"
+   ],
+   "triangles": 3492
+  },
+  "world_middle_east_plain_paint_197m1xi_23": {
+   "file": "world_middle",
+   "min": [
+    114.19066619873047,
+    0.09999993443489075,
+    -409.566650390625
+   ],
+   "max": [
+    115.6760025024414,
+    3.3000001907348633,
+    412.8999938964844
+   ],
+   "materials": [
+    "RB_plain_paint_197m1xi_23"
+   ],
+   "triangles": 32
+  },
+  "world_middle_east_plain_planks_35": {
+   "file": "world_middle",
+   "min": [
+    119,
+    -0.23333333432674408,
+    -166.3333282470703
+   ],
+   "max": [
+    253.3333282470703,
+    0.03333333507180214,
+    -125
+   ],
+   "materials": [
+    "RB_plain_planks_35"
+   ],
+   "triangles": 24
+  },
+  "world_middle_east_plain_colour_36": {
+   "file": "world_middle",
+   "min": [
+    250.69659423828125,
+    -1.269278883934021,
+    -639.1332397460938
+   ],
+   "max": [
+    506.2749938964844,
+    16.320871353149414,
+    303.2041015625
+   ],
+   "materials": [
+    "RB_plain_colour_36"
+   ],
+   "triangles": 14
+  },
+  "world_middle_west_grass_grass_28": {
+   "file": "world_middle",
+   "min": [
+    -88.33333587646484,
+    -0.10666666179895401,
+    -138.3333282470703
+   ],
+   "max": [
+    88.33333587646484,
+    10.376018524169922,
+    211.6666717529297
+   ],
+   "materials": [
+    "RB_grass_grass_28"
+   ],
+   "triangles": 18570
+  },
+  "world_middle_west_plain_asphalt_39": {
+   "file": "world_middle",
+   "min": [
+    -78.9532699584961,
+    -0.6284738183021545,
+    -71.1698226928711
+   ],
+   "max": [
+    -5.21901798248291,
+    2.3576550483703613,
+    158.95042419433594
+   ],
+   "materials": [
+    "RB_plain_asphalt_39"
+   ],
+   "triangles": 3600
+  },
+  "world_middle_east_plain_asphalt_39": {
+   "file": "world_middle",
+   "min": [
+    5.020330429077148,
+    -0.9286684989929199,
+    5.756387233734131
+   ],
+   "max": [
+    82.80448150634766,
+    6.961092472076416,
+    167.65672302246094
+   ],
+   "materials": [
+    "RB_plain_asphalt_39"
+   ],
+   "triangles": 5040
+  },
+  "world_middle_west_plain_paint_1f6kdda_40": {
+   "file": "world_middle",
+   "min": [
+    -60.193119049072266,
+    -0.10666666179895401,
+    -450
+   ],
+   "max": [
+    56.01812744140625,
+    7.719954967498779,
+    443
+   ],
+   "materials": [
+    "RB_plain_paint_1f6kdda_40"
+   ],
+   "triangles": 728
+  },
+  "world_middle_west_plain_colour_41": {
+   "file": "world_middle",
+   "min": [
+    -60.21332931518555,
+    -0.14665675163269043,
+    -450.0233154296875
+   ],
+   "max": [
+    56.038333892822266,
+    7.7038655281066895,
+    443.0233154296875
+   ],
+   "materials": [
+    "RB_plain_colour_41"
+   ],
+   "triangles": 22248
+  },
+  "world_south_east_road_asphalt_0": {
+   "file": "world_south",
+   "min": [
+    6.393832683563232,
+    0,
+    -610.7131958007812
+   ],
+   "max": [
+    111,
+    0,
+    -321.34954833984375
+   ],
+   "materials": [
+    "RB_road_asphalt_0"
+   ],
+   "triangles": 220
+  },
+  "world_south_west_road_asphalt_0": {
+   "file": "world_south",
+   "min": [
+    -111,
+    0,
+    -610.9917602539062
+   ],
+   "max": [
+    7.974330425262451,
+    0,
+    -171.46018981933594
+   ],
+   "materials": [
+    "RB_road_asphalt_0"
+   ],
+   "triangles": 330
+  },
+  "world_south_east_plain_paint_1bhb0nu_2": {
+   "file": "world_south",
+   "min": [
+    50.835391998291016,
+    -0.16426575183868408,
+    -594.909912109375
+   ],
+   "max": [
+    117.53335571289062,
+    0.8874358534812927,
+    -480.0736389160156
+   ],
+   "materials": [
+    "RB_plain_paint_1bhb0nu_2"
+   ],
+   "triangles": 1962
+  },
+  "world_south_west_plain_paint_1bhb0nu_2": {
+   "file": "world_south",
+   "min": [
+    -128.01881408691406,
+    -0.16280829906463623,
+    -532.9578247070312
+   ],
+   "max": [
+    -70.09564971923828,
+    0.8393402099609375,
+    -480.2447814941406
+   ],
+   "materials": [
+    "RB_plain_paint_1bhb0nu_2"
+   ],
+   "triangles": 1176
+  },
+  "world_south_east_plain_paint_fn74ro_6": {
+   "file": "world_south",
+   "min": [
+    42.83808898925781,
+    0,
+    -597.4683227539062
+   ],
+   "max": [
+    111.3166732788086,
+    0.8333333134651184,
+    -290.4761962890625
+   ],
+   "materials": [
+    "RB_plain_paint_fn74ro_6"
+   ],
+   "triangles": 2240
+  },
+  "world_south_west_plain_paint_fn74ro_6": {
+   "file": "world_south",
+   "min": [
+    -111.3166732788086,
+    0,
+    -550.9020385742188
+   ],
+   "max": [
+    -78.86844635009766,
+    0.8333333134651184,
+    -272.0530700683594
+   ],
+   "materials": [
+    "RB_plain_paint_fn74ro_6"
+   ],
+   "triangles": 1904
+  },
+  "world_south_east_plain_colour_9": {
+   "file": "world_south",
+   "min": [
+    97.04476165771484,
+    0,
+    -549.4335327148438
+   ],
+   "max": [
+    111.94000244140625,
+    8.858333587646484,
+    -289.130615234375
+   ],
+   "materials": [
+    "RB_plain_colour_9"
+   ],
+   "triangles": 340
+  },
+  "world_south_west_plain_colour_9": {
+   "file": "world_south",
+   "min": [
+    -111.94000244140625,
+    0,
+    -513.5521850585938
+   ],
+   "max": [
+    -107.3990249633789,
+    8.858333587646484,
+    -255.49801635742188
+   ],
+   "materials": [
+    "RB_plain_colour_9"
+   ],
+   "triangles": 340
+  },
+  "world_south_east_glow_colour_10": {
+   "file": "world_south",
+   "min": [
+    26.366666793823242,
+    8.010000228881836,
+    -548.1651000976562
+   ],
+   "max": [
+    108.98332977294922,
+    8.779999732971191,
+    -288.2166748046875
+   ],
+   "materials": [
+    "RB_glow_colour_10"
+   ],
+   "triangles": 204
+  },
+  "world_south_west_glow_colour_10": {
+   "file": "world_south",
+   "min": [
+    -108.98332977294922,
+    8.010000228881836,
+    -513.202880859375
+   ],
+   "max": [
+    -26.366666793823242,
+    8.779999732971191,
+    -255.53134155273438
+   ],
+   "materials": [
+    "RB_glow_colour_10"
+   ],
+   "triangles": 204
+  },
+  "world_south_east_plain_bark_11": {
+   "file": "world_south",
+   "min": [
+    0.640850841999054,
+    -0.2031993567943573,
+    -619.5670166015625
+   ],
+   "max": [
+    159.82000732421875,
+    35.10456466674805,
+    -255.6909637451172
+   ],
+   "materials": [
+    "RB_plain_bark_11"
+   ],
+   "triangles": 15048
+  },
+  "world_south_west_plain_bark_11": {
+   "file": "world_south",
+   "min": [
+    -170.42054748535156,
+    -0.20291109383106232,
+    -681.2344970703125
+   ],
+   "max": [
+    -1.18105149269104,
+    38.76457977294922,
+    -255.64059448242188
+   ],
+   "materials": [
+    "RB_plain_bark_11"
+   ],
+   "triangles": 9312
+  },
+  "world_south_east_plain_paint_xdbw6_12": {
+   "file": "world_south",
+   "min": [
+    -3.52791428565979,
+    5.599970817565918,
+    -621.833251953125
+   ],
+   "max": [
+    163.30491638183594,
+    35.34961700439453,
+    -252.041015625
+   ],
+   "materials": [
+    "RB_plain_paint_xdbw6_12"
+   ],
+   "triangles": 38208
+  },
+  "world_south_west_plain_paint_xdbw6_12": {
+   "file": "world_south",
+   "min": [
+    -172.75668334960938,
+    5.488406658172607,
+    -684.4047241210938
+   ],
+   "max": [
+    3.51139235496521,
+    39.03312301635742,
+    -252.2353057861328
+   ],
+   "materials": [
+    "RB_plain_paint_xdbw6_12"
+   ],
+   "triangles": 23992
+  },
+  "world_south_west_plain_asphalt_13": {
+   "file": "world_south",
+   "min": [
+    -89,
+    -1.0419703802848259e-14,
+    -476.6666564941406
+   ],
+   "max": [
+    89,
+    1.0419703802848259e-14,
+    -136.3333282470703
+   ],
+   "materials": [
+    "RB_plain_asphalt_13"
+   ],
+   "triangles": 2
+  },
+  "world_south_west_plain_slabs_14": {
+   "file": "world_south",
+   "min": [
+    -88,
+    0,
+    -476.6666564941406
+   ],
+   "max": [
+    88,
+    0.07999999821186066,
+    -136.3333282470703
+   ],
+   "materials": [
+    "RB_plain_slabs_14"
+   ],
+   "triangles": 3584
+  },
+  "world_south_west_facade_0": {
+   "file": "world_south",
+   "min": [
+    -377.3426208496094,
+    -0.3333333432674408,
+    -524.7815551757812
+   ],
+   "max": [
+    -4.166666507720947,
+    251.6666717529297,
+    -159.81719970703125
+   ],
+   "materials": [
+    "RB_facade_0"
+   ],
+   "triangles": 160
+  },
+  "world_south_west_facade_3": {
+   "file": "world_south",
+   "min": [
+    -401.3006286621094,
+    -0.3333333432674408,
+    -492.015380859375
+   ],
+   "max": [
+    82.66666412353516,
+    243.26666259765625,
+    -190.1799774169922
+   ],
+   "materials": [
+    "RB_facade_3"
+   ],
+   "triangles": 136
+  },
+  "world_south_west_facade_5": {
+   "file": "world_south",
+   "min": [
+    -381.1598205566406,
+    -0.3333333432674408,
+    -457.8333435058594
+   ],
+   "max": [
+    -40.33333206176758,
+    172.4666748046875,
+    -156.63182067871094
+   ],
+   "materials": [
+    "RB_facade_5"
+   ],
+   "triangles": 88
+  },
+  "world_south_west_facade_6": {
+   "file": "world_south",
+   "min": [
+    4.166666507720947,
+    4.746666431427002,
+    -443.8333435058594
+   ],
+   "max": [
+    82.66666412353516,
+    39.746665954589844,
+    -283.6666564941406
+   ],
+   "materials": [
+    "RB_facade_6"
+   ],
+   "triangles": 48
+  },
+  "world_south_west_facade_7": {
+   "file": "world_south",
+   "min": [
+    4.166666507720947,
+    4.746666431427002,
+    -457.8333435058594
+   ],
+   "max": [
+    82.66666412353516,
+    36.246665954589844,
+    -283.6666564941406
+   ],
+   "materials": [
+    "RB_facade_7"
+   ],
+   "triangles": 56
+  },
+  "world_south_west_plain_colour_22": {
+   "file": "world_south",
+   "min": [
+    -398.5191345214844,
+    -3.973643192267673e-9,
+    -575.4452514648438
+   ],
+   "max": [
+    84.86666870117188,
+    286.8387145996094,
+    -159.76876831054688
+   ],
+   "materials": [
+    "RB_plain_colour_22"
+   ],
+   "triangles": 21200
+  },
+  "world_south_west_plain_paint_197m1xi_23": {
+   "file": "world_south",
+   "min": [
+    -136.67332458496094,
+    0.07999999821186066,
+    -459.4140319824219
+   ],
+   "max": [
+    84.79999542236328,
+    36.746665954589844,
+    -282.0859680175781
+   ],
+   "materials": [
+    "RB_plain_paint_197m1xi_23"
+   ],
+   "triangles": 1182
+  },
+  "world_south_west_facade_1": {
+   "file": "world_south",
+   "min": [
+    -397.697021484375,
+    -0.3333333432674408,
+    -459.5115661621094
+   ],
+   "max": [
+    -4.166666507720947,
+    285.26666259765625,
+    -264.5403747558594
+   ],
+   "materials": [
+    "RB_facade_1"
+   ],
+   "triangles": 104
+  },
+  "world_south_west_facade_4": {
+   "file": "world_south",
+   "min": [
+    -375.7640075683594,
+    -0.3333333432674408,
+    -495.0048522949219
+   ],
+   "max": [
+    21.66666603088379,
+    172.4666748046875,
+    -217.3214874267578
+   ],
+   "materials": [
+    "RB_facade_4"
+   ],
+   "triangles": 160
+  },
+  "world_south_west_facade_2": {
+   "file": "world_south",
+   "min": [
+    -371.3566589355469,
+    -0.3333333432674408,
+    -575.2761840820312
+   ],
+   "max": [
+    -40.33333206176758,
+    176.06666564941406,
+    -204.71409606933594
+   ],
+   "materials": [
+    "RB_facade_2"
+   ],
+   "triangles": 112
+  },
+  "world_south_west_plain_asphalt_27": {
+   "file": "world_south",
+   "min": [
+    -22.33333396911621,
+    0.09333333373069763,
+    -458.6666564941406
+   ],
+   "max": [
+    22.33333396911621,
+    0.09333333373069763,
+    -411.6666564941406
+   ],
+   "materials": [
+    "RB_plain_asphalt_27"
+   ],
+   "triangles": 2
+  },
+  "world_south_west_grass_grass_28": {
+   "file": "world_south",
+   "min": [
+    -88.33333587646484,
+    -0.10666666179895401,
+    -588.3333129882812
+   ],
+   "max": [
+    88.33333587646484,
+    5.851293087005615,
+    -283.3333435058594
+   ],
+   "materials": [
+    "RB_grass_grass_28"
+   ],
+   "triangles": 3452
+  },
+  "world_south_east_plain_colour_22": {
+   "file": "world_south",
+   "min": [
+    -107.9217758178711,
+    -2.284963607788086,
+    -605.6551513671875
+   ],
+   "max": [
+    147.6060791015625,
+    24,
+    0.09333333373069763
+   ],
+   "materials": [
+    "RB_plain_colour_22"
+   ],
+   "triangles": 16878
+  },
+  "world_south_west_glow_colour_29": {
+   "file": "world_south",
+   "min": [
+    -109.02999877929688,
+    5.213333606719971,
+    -474.8826599121094
+   ],
+   "max": [
+    -24.15333366394043,
+    6.519999980926514,
+    -266.78399658203125
+   ],
+   "materials": [
+    "RB_glow_colour_29"
+   ],
+   "triangles": 2688
+  },
+  "world_south_east_glow_colour_29": {
+   "file": "world_south",
+   "min": [
+    24.15333366394043,
+    5.213333606719971,
+    -474.17999267578125
+   ],
+   "max": [
+    94.64666748046875,
+    6.519999980926514,
+    -266.78399658203125
+   ],
+   "materials": [
+    "RB_glow_colour_29"
+   ],
+   "triangles": 2496
+  },
+  "world_south_west_plain_colour_30": {
+   "file": "world_south",
+   "min": [
+    -184.4566650390625,
+    0.03302904590964317,
+    -686.229248046875
+   ],
+   "max": [
+    0.258074551820755,
+    35.82615280151367,
+    -289.6310729980469
+   ],
+   "materials": [
+    "RB_plain_colour_30"
+   ],
+   "triangles": 7904
+  },
+  "world_south_east_plain_colour_30": {
+   "file": "world_south",
+   "min": [
+    -0.7754783630371094,
+    0.03305429220199585,
+    -684.8045043945312
+   ],
+   "max": [
+    135.62554931640625,
+    34.96501541137695,
+    -284.9586181640625
+   ],
+   "materials": [
+    "RB_plain_colour_30"
+   ],
+   "triangles": 5016
+  },
+  "world_south_west_plain_paint_249rdk_31": {
+   "file": "world_south",
+   "min": [
+    -186.0064697265625,
+    2.165437936782837,
+    -688.1979370117188
+   ],
+   "max": [
+    2.5872538089752197,
+    40.032936096191406,
+    -287.79052734375
+   ],
+   "materials": [
+    "RB_plain_paint_249rdk_31"
+   ],
+   "triangles": 4784
+  },
+  "world_south_east_plain_paint_249rdk_31": {
+   "file": "world_south",
+   "min": [
+    -3.435502767562866,
+    2.2747445106506348,
+    -687.6006469726562
+   ],
+   "max": [
+    137.75962829589844,
+    38.4121208190918,
+    -282.3723449707031
+   ],
+   "materials": [
+    "RB_plain_paint_249rdk_31"
+   ],
+   "triangles": 3036
+  },
+  "world_south_east_plain_colour_34": {
+   "file": "world_south",
+   "min": [
+    118.81666564941406,
+    -1.5894572769070692e-8,
+    -500.0433349609375
+   ],
+   "max": [
+    118.91667175292969,
+    1.1833332777023315,
+    -250
+   ],
+   "materials": [
+    "RB_plain_colour_34"
+   ],
+   "triangles": 1740
+  },
+  "world_south_west_plain_rock_37": {
+   "file": "world_south",
+   "min": [
+    -226.6666717529297,
+    -5.333333492279053,
+    -726.6613159179688
+   ],
+   "max": [
+    224.6548309326172,
+    30.613000869750977,
+    -457.4925842285156
+   ],
+   "materials": [
+    "RB_plain_rock_37"
+   ],
+   "triangles": 2928
+  },
+  "world_south_east_glow_paint_1ps0pyy_38": {
+   "file": "world_south",
+   "min": [
+    9.250801086425781,
+    0,
+    -610.3987426757812
+   ],
+   "max": [
+    53.61805725097656,
+    9,
+    -577.927978515625
+   ],
+   "materials": [
+    "RB_glow_paint_1ps0pyy_38"
+   ],
+   "triangles": 360
+  },
+  "world_south_west_glow_paint_1ps0pyy_38": {
+   "file": "world_south",
+   "min": [
+    -98.71524810791016,
+    0,
+    -610.9996337890625
+   ],
+   "max": [
+    11.537516593933105,
+    9,
+    -540.697265625
+   ],
+   "materials": [
+    "RB_glow_paint_1ps0pyy_38"
+   ],
+   "triangles": 1080
+  },
+  "world_south_east_plain_paint_197m1xi_23": {
+   "file": "world_south",
+   "min": [
+    -96.3910140991211,
+    -0.3333333432674408,
+    -593.5961303710938
+   ],
+   "max": [
+    115,
+    13.449999809265137,
+    0.11666666716337204
+   ],
+   "materials": [
+    "RB_plain_paint_197m1xi_23"
+   ],
+   "triangles": 32
+  },
+  "world_south_east_plain_asphalt_39": {
+   "file": "world_south",
+   "min": [
+    13.482232093811035,
+    -0.5488455891609192,
+    -561.5068969726562
+   ],
+   "max": [
+    72.36013793945312,
+    2.357051372528076,
+    -494.08026123046875
+   ],
+   "materials": [
+    "RB_plain_asphalt_39"
+   ],
+   "triangles": 3600
+  },
+  "world_south_west_plain_asphalt_39": {
+   "file": "world_south",
+   "min": [
+    -83.5671615600586,
+    -0.7326862812042236,
+    -542.5667724609375
+   ],
+   "max": [
+    -35.25265121459961,
+    1.4147791862487793,
+    -506.99407958984375
+   ],
+   "materials": [
+    "RB_plain_asphalt_39"
+   ],
+   "triangles": 1440
+  }
+ },
+ "materials": {
+  "RB_road_asphalt_0": {
+   "color": "#ffffff",
+   "rough": 0.86,
+   "metal": 0,
+   "vc": false,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "asphalt.jpg",
+   "normal": "asphalt-n.jpg",
+   "kind": "road"
+  },
+  "RB_grass_grass_1": {
+   "color": "#ffffff",
+   "rough": 1,
+   "metal": 0,
+   "vc": false,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "grass.jpg",
+   "normal": "grass-n.jpg",
+   "kind": "grass",
+   "world": 5.7
+  },
+  "RB_plain_paint_1bhb0nu_2": {
+   "color": "#a9b47c",
+   "rough": 1,
+   "metal": 0,
+   "vc": false,
+   "two": true,
+   "cut": 0.25,
+   "glow": 0,
+   "map": "paint-1bhb0nu.png",
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_colour_3": {
+   "color": "#77705a",
+   "rough": 1,
+   "metal": 0,
+   "vc": false,
+   "two": true,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_colour_4": {
+   "color": "#9da0a2",
+   "rough": 0.46,
+   "metal": 0.85,
+   "vc": false,
+   "two": true,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_colour_5": {
+   "color": "#6d6468",
+   "rough": 0.8,
+   "metal": 0,
+   "vc": false,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_paint_fn74ro_6": {
+   "color": "#ffffff",
+   "rough": 0.82,
+   "metal": 0,
+   "vc": false,
+   "two": true,
+   "cut": 0,
+   "glow": 0,
+   "map": "paint-fn74ro.png",
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_paint_1f6kdda_7": {
+   "color": "#ffffff",
+   "rough": 0.8,
+   "metal": 0,
+   "vc": false,
+   "two": true,
+   "cut": 0,
+   "glow": 0,
+   "map": "paint-1f6kdda.png",
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_colour_8": {
+   "color": "#ffffff",
+   "rough": 0.55,
+   "metal": 0.35,
+   "vc": true,
+   "two": true,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_colour_9": {
+   "color": "#ffffff",
+   "rough": 0.5,
+   "metal": 0.5,
+   "vc": true,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_glow_colour_10": {
+   "color": "#ffe2b0",
+   "rough": 0.8,
+   "metal": 0,
+   "vc": false,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "glow"
+  },
+  "RB_plain_bark_11": {
+   "color": "#ffffff",
+   "rough": 0.95,
+   "metal": 0,
+   "vc": true,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "bark.jpg",
+   "normal": "bark-n.jpg",
+   "kind": "plain"
+  },
+  "RB_plain_paint_xdbw6_12": {
+   "color": "#ffffff",
+   "rough": 0.62,
+   "metal": 0,
+   "vc": false,
+   "two": true,
+   "cut": 0.25,
+   "glow": 0,
+   "map": "paint-xdbw6.png",
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_asphalt_13": {
+   "color": "#ffffff",
+   "rough": 0.88,
+   "metal": 0,
+   "vc": false,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "asphalt.jpg",
+   "normal": "asphalt-n.jpg",
+   "kind": "plain",
+   "world": 3.7
+  },
+  "RB_plain_slabs_14": {
+   "color": "#ffffff",
+   "rough": 0.84,
+   "metal": 0,
+   "vc": false,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "slabs.jpg",
+   "normal": null,
+   "kind": "plain",
+   "world": 4
+  },
+  "RB_plain_pavers_15": {
+   "color": "#ffffff",
+   "rough": 0.84,
+   "metal": 0,
+   "vc": false,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "pavers.jpg",
+   "normal": null,
+   "kind": "plain",
+   "world": 3
+  },
+  "RB_facade_1": {
+   "color": "#ffffff",
+   "rough": 0.9,
+   "metal": 0,
+   "vc": true,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "facade-1.jpg",
+   "normal": null,
+   "kind": "facade",
+   "mask": "panes-1.png",
+   "cells": [
+    6,
+    6
+   ]
+  },
+  "RB_facade_2": {
+   "color": "#ffffff",
+   "rough": 0.9,
+   "metal": 0,
+   "vc": true,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "facade-2.jpg",
+   "normal": null,
+   "kind": "facade",
+   "mask": "panes-2.png",
+   "cells": [
+    16,
+    10
+   ]
+  },
+  "RB_facade_3": {
+   "color": "#ffffff",
+   "rough": 0.9,
+   "metal": 0,
+   "vc": true,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "facade-3.jpg",
+   "normal": null,
+   "kind": "facade",
+   "mask": "panes-3.png",
+   "cells": [
+    14,
+    8
+   ]
+  },
+  "RB_facade_6": {
+   "color": "#ffffff",
+   "rough": 0.9,
+   "metal": 0,
+   "vc": true,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "facade-6.jpg",
+   "normal": null,
+   "kind": "facade",
+   "mask": "panes-6.png",
+   "cells": [
+    6,
+    6
+   ]
+  },
+  "RB_facade_7": {
+   "color": "#ffffff",
+   "rough": 0.9,
+   "metal": 0,
+   "vc": true,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "facade-7.jpg",
+   "normal": null,
+   "kind": "facade",
+   "mask": "panes-7.png",
+   "cells": [
+    6,
+    6
+   ]
+  },
+  "RB_plain_colour_22": {
+   "color": "#ffffff",
+   "rough": 0.8,
+   "metal": 0,
+   "vc": true,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_paint_197m1xi_23": {
+   "color": "#ffffff",
+   "rough": 0.62,
+   "metal": 0,
+   "vc": false,
+   "two": true,
+   "cut": 0,
+   "glow": 0,
+   "map": "paint-197m1xi.png",
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_facade_0": {
+   "color": "#ffffff",
+   "rough": 0.9,
+   "metal": 0,
+   "vc": true,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "facade-0.jpg",
+   "normal": null,
+   "kind": "facade",
+   "mask": "panes-0.png",
+   "cells": [
+    6,
+    6
+   ]
+  },
+  "RB_facade_5": {
+   "color": "#ffffff",
+   "rough": 0.9,
+   "metal": 0,
+   "vc": true,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "facade-5.jpg",
+   "normal": null,
+   "kind": "facade",
+   "mask": "panes-5.png",
+   "cells": [
+    12,
+    12
+   ]
+  },
+  "RB_facade_4": {
+   "color": "#ffffff",
+   "rough": 0.9,
+   "metal": 0,
+   "vc": true,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "facade-4.jpg",
+   "normal": null,
+   "kind": "facade",
+   "mask": "panes-4.png",
+   "cells": [
+    12,
+    12
+   ]
+  },
+  "RB_plain_asphalt_27": {
+   "color": "#9a9691",
+   "rough": 0.9,
+   "metal": 0,
+   "vc": false,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "asphalt.jpg",
+   "normal": null,
+   "kind": "plain",
+   "world": 3.7
+  },
+  "RB_grass_grass_28": {
+   "color": "#ffffff",
+   "rough": 1,
+   "metal": 0,
+   "vc": false,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "grass.jpg",
+   "normal": "grass-n.jpg",
+   "kind": "grass",
+   "world": 5.7
+  },
+  "RB_glow_colour_29": {
+   "color": "#f3f3f3",
+   "rough": 0.8,
+   "metal": 0,
+   "vc": true,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "glow"
+  },
+  "RB_plain_colour_30": {
+   "color": "#ffffff",
+   "rough": 0.95,
+   "metal": 0,
+   "vc": true,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_paint_249rdk_31": {
+   "color": "#ffffff",
+   "rough": 0.9,
+   "metal": 0,
+   "vc": true,
+   "two": true,
+   "cut": 0.35,
+   "glow": 0,
+   "map": "paint-249rdk.png",
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_sand_32": {
+   "color": "#ffffff",
+   "rough": 0.95,
+   "metal": 0,
+   "vc": false,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "sand.jpg",
+   "normal": "sand-n.jpg",
+   "kind": "plain",
+   "world": 4
+  },
+  "RB_water_colour_33": {
+   "color": "#ffffff",
+   "rough": 0.14,
+   "metal": 0,
+   "vc": false,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "water"
+  },
+  "RB_plain_colour_34": {
+   "color": "#efece4",
+   "rough": 0.5,
+   "metal": 0,
+   "vc": false,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_planks_35": {
+   "color": "#b59a7c",
+   "rough": 0.9,
+   "metal": 0,
+   "vc": false,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "planks.jpg",
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_colour_36": {
+   "color": "#ffffff",
+   "rough": 0.9,
+   "metal": 0,
+   "vc": true,
+   "two": true,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_rock_37": {
+   "color": "#ffffff",
+   "rough": 0.95,
+   "metal": 0,
+   "vc": false,
+   "two": true,
+   "cut": 0,
+   "glow": 0,
+   "map": "rock.jpg",
+   "normal": null,
+   "kind": "plain",
+   "world": 6
+  },
+  "RB_glow_paint_1ps0pyy_38": {
+   "color": "#ffffff",
+   "rough": 0.8,
+   "metal": 0,
+   "vc": false,
+   "two": true,
+   "cut": 0,
+   "glow": 0,
+   "map": "paint-1ps0pyy.png",
+   "normal": null,
+   "kind": "glow"
+  },
+  "RB_plain_asphalt_39": {
+   "color": "#d2cdc6",
+   "rough": 0.96,
+   "metal": 0,
+   "vc": false,
+   "two": false,
+   "cut": 0,
+   "glow": 0,
+   "map": "asphalt.jpg",
+   "normal": null,
+   "kind": "plain",
+   "world": 3.7
+  },
+  "RB_plain_paint_1f6kdda_40": {
+   "color": "#ffffff",
+   "rough": 0.8,
+   "metal": 0,
+   "vc": false,
+   "two": true,
+   "cut": 0,
+   "glow": 0,
+   "map": "paint-1f6kdda.png",
+   "normal": null,
+   "kind": "plain"
+  },
+  "RB_plain_colour_41": {
+   "color": "#ffffff",
+   "rough": 0.55,
+   "metal": 0.35,
+   "vc": true,
+   "two": true,
+   "cut": 0,
+   "glow": 0,
+   "map": null,
+   "normal": null,
+   "kind": "plain"
+  }
+ }
+}
