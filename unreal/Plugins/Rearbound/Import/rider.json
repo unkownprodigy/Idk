@@ -11,6 +11,10 @@
    "glow": 0,
    "map": "skin.jpg",
    "normal": null,
+   "tile": [
+    1,
+    1
+   ],
    "kind": "rider"
   },
   "RB_rider_hair": {
@@ -59,6 +63,14 @@
    "glow": 0,
    "map": "hoodie.jpg",
    "normal": "knit-n.jpg",
+   "tile": [
+    1,
+    1
+   ],
+   "normalTile": [
+    14,
+    8
+   ],
    "kind": "rider"
   },
   "RB_rider_sleeves": {
@@ -71,6 +83,14 @@
    "glow": 0,
    "map": "hoodie.jpg",
    "normal": "knit-n.jpg",
+   "tile": [
+    1,
+    1
+   ],
+   "normalTile": [
+    14,
+    8
+   ],
    "kind": "rider"
   },
   "RB_rider_tee": {
@@ -95,6 +115,14 @@
    "glow": 0,
    "map": "jeans.jpg",
    "normal": "twill-n.jpg",
+   "tile": [
+    1,
+    1
+   ],
+   "normalTile": [
+    14,
+    10
+   ],
    "kind": "rider"
   },
   "RB_rider_soles": {
@@ -119,6 +147,10 @@
    "glow": 0,
    "map": "shoes.jpg",
    "normal": null,
+   "tile": [
+    1,
+    1
+   ],
    "kind": "rider"
   },
   "RB_rider_laces": {
@@ -191,6 +223,10 @@
    "glow": 0,
    "map": "print.png",
    "normal": null,
+   "tile": [
+    1,
+    1
+   ],
    "kind": "rider"
   }
  }

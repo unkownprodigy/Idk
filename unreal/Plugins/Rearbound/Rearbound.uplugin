@@ -1,0 +1,13 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1",
+	"FriendlyName": "Rearbound",
+	"Description": "The wheelie game: highway, city, bikes, rider and traffic.",
+	"Category": "Game",
+	"CanContainContent": true,
+	"EnabledByDefault": true,
+	"Installed": false,
+	"Modules": [ { "Name": "Rearbound", "Type": "Runtime", "LoadingPhase": "Default" } ],
+	"Plugins": [ { "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] }, { "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": [ "Editor" ] } ]
+}

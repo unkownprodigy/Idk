@@ -9,6 +9,7 @@ function describe(m, g, road) {
   const o = { color: '#' + (m.color?.getHexString() || 'ffffff'), rough: m.roughness ?? 0.8, metal: m.metalness ?? 0, vc: !!(m.vertexColors && g.attributes.color), two: m.side === THREE.DoubleSide, cut: m.alphaTest || 0, glow: 0 };
   const pic = t => { if (!t?.image) return null; const src = t.image.src?.split('/').pop(); if (src) return src; const url = t.image.toDataURL?.('image/png'); if (!url) return null; const n = 'paint-' + hash(url) + '.png'; pictures[n] = url.split(',')[1]; return n; };
   o.map = pic(m.map); o.normal = pic(m.normalMap);
+  if (m.map) o.tile = m.map.repeat.toArray(); if (m.normalMap) o.normalTile = m.normalMap.repeat.toArray();
   o.kind = road ? 'road' : g.attributes.look ? 'facade' : m.isMeshBasicMaterial ? 'glow' : o.map === 'grass.jpg' ? 'grass' : !o.map && o.rough === 0.14 ? 'water' : 'plain';
   if (o.map && LEVELS[o.map] && !road) o.world = LEVELS[o.map];
   if (m.transparent && o.kind === 'plain') o.kind = 'clear';
@@ -50,8 +51,8 @@ function world() {
           if (o.isInstancedMesh) o.getMatrixAt(i, at), at.premultiply(o.matrixWorld); else at.copy(o.matrixWorld);
           if (at.determinant() === 0) continue;
           c.copy(g.boundingSphere.center).applyMatrix4(at);
-          const part = c.z < -750 ? 'south' : c.z > 750 ? 'north' : 'middle', side = c.x > 0 ? 'east' : 'west';
-          const bag = 'world_' + part + '_' + side, look = g.attributes.look;
+          const part = c.z < -750 ? 'south' : c.z > 750 ? 'north' : 'middle';
+          const bag = 'world_' + part, look = g.attributes.look;
           if (!look) put(bag, mat, o, at, g, road);
           else for (let l = 0; l < 8; l++) { // each kind of front by itself
             const list = []; for (let t = 0; t < g.index.count; t += 3) if (Math.round(look.getX(g.index.getX(t))) === l) list.push(g.index.getX(t), g.index.getX(t + 1), g.index.getX(t + 2));
@@ -82,7 +83,8 @@ function machine(bike, name) { // each part about its own hinge, so that Unreal 
     o.children.forEach(k => walk(k, part, base));
   };
   walk(bike.root, 'body', inv);
-  return Object.fromEntries(Object.entries(homes).map(([k, m]) => { const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); m.decompose(p, q, s); return [k, { at: p.multiplyScalar(K).toArray(), turn: q.toArray() }]; }));
+  const grip = bike.grips[0].getWorldPosition(new THREE.Vector3()).applyMatrix4(inv).multiplyScalar(K).toArray();
+  return Object.fromEntries([['grip', { at: grip }], ...Object.entries(homes).map(([k, m]) => { const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); m.decompose(p, q, s); return [k, { at: p.multiplyScalar(K).toArray(), turn: q.toArray() }]; })]);
 }
 async function cars() {
   const { model } = await import('/js/vehicles.js');
@@ -103,8 +105,14 @@ async function cars() {
 function glb(start, whole) {
   const J = { asset: { version: '2.0', generator: 'Rearbound' }, scene: 0, scenes: [{ nodes: [] }], nodes: [], meshes: [], materials: [], accessors: [], bufferViews: [], buffers: [{}] }, chunks = []; let size = 0; const mats = {};
   const add = (arr, type, comp, target, bounds) => { const a = arr, n = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[type]; J.bufferViews.push({ buffer: 0, byteOffset: size, byteLength: a.byteLength, target }); chunks.push(a); size += a.byteLength; const pad = (4 - size % 4) % 4; if (pad) { chunks.push(new Uint8Array(pad)); size += pad; } const acc = { bufferView: J.bufferViews.length - 1, componentType: comp, count: a.length / n, type }; if (comp === 5123) acc.normalized = true; if (bounds) { acc.min = [1e9, 1e9, 1e9]; acc.max = [-1e9, -1e9, -1e9]; for (let i = 0; i < a.length; i++) { const k = i % 3; acc.min[k] = Math.min(acc.min[k], a[i]); acc.max[k] = Math.max(acc.max[k], a[i]); } } J.accessors.push(acc); return J.accessors.length - 1; };
-  const groups = {};
+  const groups = {}, list_ = [];
   for (const o of Object.values(bags)) if (o.bag.startsWith(start)) {
+    if (whole) { list_.push(o); continue; }
+    // The world in blocks of 100 metres: Lumen and Nanite like that better than one shape from end to end.
+    const cells = {}; for (let t = 0; t < o.i.length; t += 3) { const mid = k => (o.p[o.i[t] * 3 + k] + o.p[o.i[t + 1] * 3 + k] + o.p[o.i[t + 2] * 3 + k]) / 3, cell = [0, 2].map(k => Math.max(-9, Math.min(9, Math.round(mid(k) / 100)))).join('_').replace(/-/g, 'm'); (cells[cell] ||= []).push(o.i[t], o.i[t + 1], o.i[t + 2]); }
+    for (const c in cells) list_.push({ ...o, i: cells[c], bag: 'world_' + c });
+  }
+  for (const o of list_) {
     // The same corner only once.
     const at = new Map(), p = [], n = [], uv = [], c = [], idx = [];
     for (const i of o.i) {
@@ -145,7 +153,7 @@ function dressed() {
     }
     for (const [k, a, s] of [['position', P, 3], ['normal', N, 3], ['color', C, 4], ['uv', U, 2], ['skinWeight', W, 4]]) o.setAttribute(k, new THREE.Float32BufferAttribute(a, s));
     o.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(I, 4)); if (g.index) o.setIndex([...g.index.array]);
-    const m = new THREE.SkinnedMesh(o, new THREE.MeshStandardMaterial({ name: mat, vertexColors: true })); m.name = name; rig.add(m); m.bind(skeleton, new THREE.Matrix4());
+    const m = new THREE.SkinnedMesh(o, new THREE.MeshStandardMaterial({ name: mat, vertexColors: true })); m.name = 'skin_' + name; rig.add(m); m.bind(skeleton, new THREE.Matrix4());
   };
   for (const m of f.meshes) { if (/^open/.test(m.name)) continue; const mat = 'RB_rider_' + m.name; const o = { ...materials[describe(m.material, m.geometry)], kind: 'rider', vc: true }; materials[mat] = o; if (m.name !== 'hair' || !f.hair.userData || f.hair.userData.off) add(m.geometry, m.name, mat); }
 }

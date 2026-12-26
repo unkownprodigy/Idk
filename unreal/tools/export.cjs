@@ -38,7 +38,7 @@ const server = http.createServer((q, r) => { const u = q.url.split('?')[0]; try 
     console.log(log.join('\n'));
     const data = Buffer.from(await p.evaluate(() => port.rider()), 'base64'); fs.writeFileSync(path.join(OUT, 'rider.glb'), data); console.log('rider', (data.length / 1e6).toFixed(1), 'MB');
   } else {
-    more.hinges = await p.evaluate(async () => { const o = { varg: port.machine(game.state.bike, 'varg') }; const { buildSurron } = await import('/js/surron.js'); o.surron = port.machine(buildSurron(), 'surron'); await port.cars(); return o; });
+    more.hinges = await p.evaluate(async () => { const { buildBike } = await import('/js/bike.js'), o = { varg: port.machine(buildBike(), 'varg') }; const { buildSurron } = await import('/js/surron.js'); o.surron = port.machine(buildSurron(), 'surron'); await port.cars(); return o; });
     await save('varg', 'varg', true); await save('surron', 'surron', true); await save('car_', 'cars', true);
   }
   const { materials, pictures } = await p.evaluate(() => ({ materials: port.materials, pictures: port.pictures }));
