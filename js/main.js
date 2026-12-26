@@ -2005,7 +2005,19 @@ setTimeout(function next() {
 window.game = { fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt) { world.tick(dt, camera); tick(dt); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
-if (self === top && 'serviceWorker' in navigator && location.protocol === 'https:') {
+if (self === window.top && 'serviceWorker' in navigator && location.protocol === 'https:') {
   document.head.insertAdjacentHTML('beforeend', '<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">');
   navigator.serviceWorker.register('sw.js').catch(() => {});
+  // A button in the settings, unless he has opened it from there already. Android asks by itself; on an iPhone he has to do it by hand.
+  const row = $('install'), apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+  if (!navigator.standalone && !matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches) {
+    let offer = null;
+    row.hidden = !(PHONE || apple);
+    addEventListener('beforeinstallprompt', e => { e.preventDefault(); offer = e; row.hidden = false; });
+    addEventListener('appinstalled', () => { row.hidden = true; });
+    row.addEventListener('click', () => {
+      if (offer) { offer.prompt(); offer = null; return; }
+      row.querySelector('small').textContent = apple ? 'Tap the Share button (the square with an arrow), then Add to Home Screen' : 'Open the browser menu, then tap Add to Home screen or Install app';
+    });
+  }
 }

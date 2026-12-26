@@ -1,7 +1,8 @@
 // Playing together by code, through server/worker.js. Looks to friends.js like the room a page in Claude has.
 import { ONLINE } from './config.js';
 
-const server = () => ONLINE || (/^https?:$/.test(location.protocol) ? location.origin : '');
+// GitHub's pages only give out files, so nobody can meet there.
+const server = () => ONLINE || (/^https?:$/.test(location.protocol) && !/\.github\.io$/.test(location.hostname) ? location.origin : '');
 export const canPlay = () => !window.claude && !!server();
 export const newCode = () => String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
 const WHY = { full: 'That game is full', none: 'No game with that code', taken: 'taken' };

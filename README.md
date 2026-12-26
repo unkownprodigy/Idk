@@ -19,6 +19,8 @@ towards levels, and each level pays cash.
 works (GitHub Pages, Netlify and so on): upload `index.html`, `js/`, `assets/`, `icons/`, `vendor/`, `licenses.txt`,
 `manifest.webmanifest` and `sw.js`. Opening
 `index.html` by double-clicking does not work, because browsers block modules from files.
+On GitHub: Settings, Pages, pick the branch and `/ (root)`, Save. Opened from there on a phone, Settings has **Add to Home Screen**; after the first
+time it plays without a connection.
 Three.js is bundled in `vendor/three/`, so nothing loads from other sites.
 
 | | Keyboard | Gamepad | Phone |

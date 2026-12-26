@@ -20,7 +20,7 @@ const out = await esbuild.build({
     b.onResolve({ filter: /^three\/addons\// }, a => ({ path: at('vendor/' + a.path) }));
     b.onLoad({ filter: /js[\\/]kit\.js$/ }, a => ({ contents: `const PHOTOS=${JSON.stringify(photos)};\n` + swap(read(a.path, 'utf8'), 'new URL(`../assets/${name}.${kind}`, import.meta.url).href', 'PHOTOS[`${name}.${kind}`]') }));
     b.onLoad({ filter: /js[\\/]audio\.js$/ }, a => ({ contents: `const SOUNDS=${JSON.stringify(sounds)};\n` + swap(read(a.path, 'utf8'), 'new URL(`../assets/sound/${name}.mp3`, import.meta.url)', 'SOUNDS[name]') }));
-    b.onLoad({ filter: /js[\\/]main\.js$/ }, a => ({ contents: swap(read(a.path, 'utf8'), "fetch('licenses.txt').then(r => r.text())", `Promise.resolve(${JSON.stringify(read(at('licenses.txt'), 'utf8'))})`) }));
+    b.onLoad({ filter: /js[\\/]main\.js$/ }, a => ({ contents: swap(swap(read(a.path, 'utf8'), 'self === window.top', 'false'), "fetch('licenses.txt').then(r => r.text())", `Promise.resolve(${JSON.stringify(read(at('licenses.txt'), 'utf8'))})`) }));
   } }],
 });
 html = html.replace(/<link rel="preload"[^>]*>/g, '').replace(/<link[^>]*(?:manifest\.webmanifest|icons\/)[^>]*>/g, '').replace(/<script type="importmap">.*?<\/script>\n?/s, '');
