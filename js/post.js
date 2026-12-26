@@ -12,6 +12,7 @@ const PLACE = `uniform sampler2D depth; uniform mat4 lens, unlens;
   vec3 seen(vec2 uv){ vec4 p=unlens*vec4(vec3(uv,texture2D(depth,uv).r)*2.-1.,1.); return p.xyz/p.w; }
   float grit(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }`;
 
+const UP = new THREE.Vector3(0, 1, 0);
 export class Lens {
   constructor(renderer) {
     this.renderer = renderer;
@@ -31,7 +32,7 @@ export class Lens {
     this.blur = pass({ map: none, way: v2() }, `uniform sampler2D map;uniform vec2 way;
       void main(){ vec3 c=texture2D(map,at).rgb*.227; c+=(texture2D(map,at+way*1.385).rgb+texture2D(map,at-way*1.385).rgb)*.316; c+=(texture2D(map,at+way*3.231).rgb+texture2D(map,at-way*3.231).rgb)*.0703; gl_FragColor=vec4(c,1.); }`);
     // How boxed in each place is by what stands near it: under a car, between his arms and the tank, where a wall meets the ground.
-    this.occlude = pass({ depth: none, lens: mat(), unlens: mat(), px: v2(), turn: 0 }, `${PLACE} uniform vec2 px; uniform float turn;
+    this.occlude = pass({ depth: none, lens: mat(), unlens: mat(), px: v2(), turn: 0, sun: v3(), touch: 0 }, `${PLACE} uniform vec2 px; uniform float turn, touch; uniform vec3 sun;
       void main(){
         float d=texture2D(depth,at).r; if(d>.99999){ gl_FragColor=vec4(1.); return; }
         vec3 p=seen(at), l=p-seen(at-vec2(px.x,0.)), r=seen(at+vec2(px.x,0.))-p, u=seen(at+vec2(0.,px.y))-p, o=p-seen(at-vec2(0.,px.y));
@@ -43,7 +44,15 @@ export class Lens {
           vec3 v=seen(at+s)-p; float q=dot(v,v);
           sum+=max(0.,dot(v,n)-.02-far*.0012)/(q+.05)*smoothstep(7.5,1.,q);
         }
-        gl_FragColor=vec4(vec3(mix(clamp(1.-sum*.21,0.,1.),1.,smoothstep(130.,260.,far))),1.);
+        float open_=mix(clamp(1.-sum*.27,0.,1.),1.,smoothstep(130.,260.,far));
+        // Small shadows the shadow map is too coarse for: a step towards the sun at a time, until something is in the way.
+        if(touch>0.&&far<70.&&dot(n,sun)>.05){
+          float step_=(.05+far*.011), t=step_*(.4+.6*grit(gl_FragCoord.yx+turn)), hit=0.;
+          for(int i=0;i<9;i++){ vec3 s=p+n*(.012+far*.0016)+sun*t; vec4 c=lens*vec4(s,1.); vec2 uv=c.xy/c.w*.5+.5; if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.) break;
+            float over=seen(uv).z-s.z; if(over>.01+far*.0012&&over<.35+far*.02){ hit=1.-float(i)/11.; break; } t+=step_; }
+          open_*=1.-touch*hit*(1.-smoothstep(40.,70.,far));
+        }
+        gl_FragColor=vec4(vec3(open_),1.);
       }`);
     this.even = pass({ map: none, depth: none, lens: mat(), unlens: mat(), way: v2() }, `${PLACE} uniform sampler2D map; uniform vec2 way;
       void main(){ float z=seen(at).z, sum=texture2D(map,at).r, all=1.;
@@ -101,6 +110,10 @@ export class Lens {
         vec3 drop=drops>.01?water(at,clock/60.)*drops*smoothstep(.12,.34,distance(at,vec2(.5,.45))):vec3(0.); vec2 here=at-drop.xy*vec2(.05/aspect,.05);
         vec2 off=at-.5; float r=dot(off,off)*2., j=grit(gl_FragCoord.xy+clock);
         vec3 c=texture2D(map,here).rgb;
+        { // the grain of things, a little clearer than a screen shows it. Not round lamps, or they would ring
+          vec3 a=texture2D(map,here+vec2(px.x,0.)).rgb, b=texture2D(map,here-vec2(px.x,0.)).rgb, d=texture2D(map,here+vec2(0.,px.y)).rgb, e=texture2D(map,here-vec2(0.,px.y)).rgb;
+          vec3 low=min(min(a,b),min(d,e)), top=max(max(a,b),max(d,e)); float most=max(top.r,max(top.g,top.b));
+          c=mix(c,clamp(c+(c*4.-a-b-d-e)*.16,min(low,c)*.94,max(top,c)*1.05),focus>0.?0.:1.-smoothstep(.8,1.,most)); }
         if(level>1.5){
           float d=texture2D(depth,at).r; vec4 v=unlens*vec4(vec3(at,d)*2.-1.,1.); v/=v.w;
           if(focus>0.){ // a long lens for photos: he is sharp, what is far behind or in front is not
@@ -117,7 +130,9 @@ export class Lens {
             if(fast>.0008&&was.w>0.){ float all=1.; for(int i=0;i<8;i++){ vec2 q=here-go*((float(i)+j)/8.); vec3 x=(world*vec4(seen(q),1.)).xyz; float k=smoothstep(3.5,5.,distance(x,bike))+step(x.y,bike.y-.95); k=clamp(k,0.,1.); c+=texture2D(map,q).rgb*k; all+=k; } c/=all; }
           }
           float dark=texture2D(shade,at).r; float lum=dot(c,vec3(.3,.59,.11));
-          c*=mix(vec3(1.),mix(vec3(dark),vec3(dark*.92,dark*.96,dark),.5),1.-smoothstep(.55,1.,lum)*.7);
+          // Corners are dark, but a pale thing lights its own corners: white walls less so, black cloth more.
+          vec3 own=clamp(c*1.1,0.,.9), deep=max(vec3(dark),((dark*(2.0404*own-.3324)+(-4.7951*own+.6417))*dark+(2.7552*own+.6903))*dark);
+          c*=mix(vec3(1.),deep*mix(vec3(.93,.96,1.),vec3(1.),dark),1.-smoothstep(.6,1.,lum)*.65);
           if(level>2.5){ vec4 s=texture2D(wet,at); c=c*(1.-s.a)+s.rgb; }
         } else if(rush>.01){ vec3 z=c; vec2 s=off*rush*r*.05; for(int i=1;i<6;i++) z+=texture2D(map,at-s*float(i)).rgb; c=z/6.; }
         vec3 g=(texture2D(near,at).rgb*.55+texture2D(wide,at).rgb*.75)*glow;
@@ -141,7 +156,7 @@ export class Lens {
         gl_FragColor=vec4(c,1.);
       }`);
     this.before = new THREE.Matrix4(); this.now = new THREE.Matrix4(); this.was = new THREE.Vector3(1e9, 0, 0);
-    this.spot = new THREE.Vector3(); this.count = 0;
+    this.spot = new THREE.Vector3(); this.toward = new THREE.Vector3(); this.count = 0;
   }
   get on() { return this.level > 0; }
   #pass(material, to, set) { for (const k in set) material.uniforms[k].value = set[k]; this.quad.material = material; this.renderer.setRenderTarget(to); this.renderer.render(this.stage, this.eye); }
@@ -170,7 +185,7 @@ export class Lens {
     this.now.multiplyMatrices(lens, view);
     if (level > 1) {
       const half = new THREE.Vector2(2 / w, 2 / h);
-      this.#pass(this.occlude, shade, { depth, lens, unlens, px: half, turn });
+      this.#pass(this.occlude, shade, { depth, lens, unlens, px: half, turn, sun: this.toward.copy(o.light || UP).transformDirection(view), touch: o.light && level > 2 ? 0.55 : 0 });
       this.#pass(this.even, shade2, { map: shade.texture, depth, lens, unlens, way: new THREE.Vector2(half.x, 0) });
       this.#pass(this.even, shade, { map: shade2.texture, way: new THREE.Vector2(0, half.y) });
       if (level > 2 && (o.rain || o.night)) {

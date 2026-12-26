@@ -162,6 +162,15 @@ const COLOUR = `
     else if(part==12) rough=.62;
     else if(part==13) rough=.12;
     if(kind>8.5&&part>4&&part<10){ fold=0.; rough=.62; } // bare skin
+    { // Weave, stitching, pockets and soles, as far off as they can still be made out
+      float sharp=1.-smoothstep(.004,.02,max(fwidth(u),fwidth(vPart.z))), y=vPart.z; vec2 q=abs(fract(vec2(u*90.+y*40.,y*120.))-.5);
+      if(sharp>0.){
+        if(part>=4&&part<=9&&fold>0.) c*=1.+sharp*(.14*(q.x+q.y-.5));
+        if(part==4){ float open=1.-smoothstep(.0,.006,abs(u-.25)); c*=1.-sharp*(kind==6.?.35:0.)*open*step(.3,y); c*=1.-sharp*.22*(1.-smoothstep(.004,.012,abs(y-.06)))*step(.4,abs(fract(u*70.)-.5)+.25); }
+        if(part==7&&kind<.5){ vec2 k=abs(vec2(abs(u-.5)-.24,y-.72))-vec2(.07,.13); float edge=abs(max(k.x,k.y)); c*=1.-sharp*.35*(1.-smoothstep(.003,.012,edge)); c*=1.-sharp*.3*(1.-smoothstep(.002,.008,abs(fract(u*2.)-.5))); }
+        if(part==10&&v>.45) c*=1.-sharp*.3*step(.5,fract(v*13.))*(1.-smoothstep(.07,.1,abs(u-.5)));
+      }
+    }
     crease=(crease+.02+.96*vec2(u,vPart.z))*.5;
     if(fold>0.) c*=1.+fold*.5*(texture2D(folds,crease).r-.5);
     diffuseColor.rgb=c*vPart.w;

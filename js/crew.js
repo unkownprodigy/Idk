@@ -3,7 +3,7 @@
 import { PHYSICS as P, UNITS, WHEELIE } from './config.js';
 import { newRide, stepRide, STAND, UP, wrapAngle } from './physics.js';
 import { EDGE, RADIUS, RAMPS, wrap, gap, place, ground, rampNear } from './ramps.js';
-import { TRICKS, KNEES, HANDS, DRAG, CHAIR, SADDLE, LAY } from './score.js';
+import { TRICKS, KNEES, HANDS, DRAG, CHAIR, SADDLE, KNEEL } from './score.js';
 import * as land from './land.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), DEG = 180 / Math.PI;
@@ -118,7 +118,7 @@ export class Mate {
     // Tricks, once he has it steady.
     const steady = this.lifted && ride.rel > ride.balance * 0.7;
     if (plan.trick < 0 && steady && (plan.wait -= dt) < 0 && plan.left > 2.5) {
-      plan.trick = [KNEES, KNEES, 1, HANDS, DRAG, 4, CHAIR, SADDLE][Math.floor(this.random() * 8)];
+      plan.trick = [KNEES, KNEES, 1, HANDS, DRAG, 4, CHAIR, SADDLE, KNEEL, KNEEL][Math.floor(this.random() * 10)];
       plan.hold = Math.min(plan.left - 1, this.between(2.5, 6));
       Object.assign(tricks[plan.trick], { on: true, air: false, t: 0, side: plan.trick === DRAG ? (this.random() < 0.5 ? -1 : 1) : -1 });
     }

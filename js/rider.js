@@ -61,7 +61,7 @@ function reachDown(side, grip, road, [rise, set]) {
 
 // w: how far into the trick he is, 0..1. t: seconds into it. side: 1 right, -1 left, the limb that does the work.
 // o: the ride, and the road for a hand to reach.
-// Each returns any of: hip, bend, tip, twist, feet, hands, knees, free (0: a foot that dangles), arms (0: a hand that has let go),
+// Each returns any of: hip, bend, tip, twist, turn (his hips, on the seat), feet, hands, knees, free (0: a foot that dangles), arms (0: a hand that has let go),
 // trunk (which way his body points, when bend and tip can't say it).
 const swap = (side, moving, other) => side > 0 ? [moving, other] : [other, moving];
 export const KNOCK = 2.1; // knee knocks a second
@@ -69,11 +69,11 @@ export const POSES = [
   { // Knee knocker: off the seat to one side, that foot planted. The other leg comes over the back
     // to the same side and swings, its knee knocking into the back of the planted one.
     ground(t, side) {
-      const apart = Math.abs(Math.sin(t * KNOCK * Math.PI)) ** 0.75, knocked = 1 - apart;
+      const apart = Math.abs(Math.sin(t * KNOCK * Math.PI)) ** 1.5, knocked = 1 - apart;
       return {
-        hip: V(side * 0.66, 2.38 + apart * 0.07, -0.78), bend: 0.78, tip: -side * 0.16, twist: side * 0.1, rock: -side * (0.17 + knocked * 0.05),
-        feet: swap(side, V(side * 0.6, 0.16, -1.55), V(side * (0.74 + apart * 0.85), 0.45 + apart * 0.7, -0.95 + apart * 1.65)),
-        knees: swap(side, V(side * 0.35, 0.3, -1), V(side * (0.1 + apart * 1.1), 0.1, -1 + apart * 0.45)), free: swap(side, 1, 0.45), over: swap(side, 0, 1),
+        hip: V(side * 0.66, 2.38 + apart * 0.07, -0.78), bend: 0.78, tip: -side * 0.16, twist: -side * 0.1, turn: -side * 0.95, rock: -side * (0.17 + knocked * 0.05),
+        feet: swap(side, V(side * 0.6, 0.16, -1.55), V(side * (0.88 + apart * 0.72), 0.42 + apart * 0.72, -0.72 + apart * 1.4)),
+        knees: swap(side, V(side * 0.1, 0.4, -1), V(side * (0.05 + apart * 1.1), 0.1, -1 + apart * 0.45)), free: swap(side, 1, 0.45), over: swap(side, 0, 1),
       };
     },
     // Heel clicker: legs up round the outside of his arms, heels meeting over the bars
@@ -145,8 +145,8 @@ export const POSES = [
     ground(t, side) {
       const beat = Math.sin(t * 4) * 0.16;
       return {
-        hip: V(side * 0.3, 2.42, -1.1), bend: 0.5, tip: side * 0.1, twist: side * 0.35, rock: -side * 0.1,
-        feet: [V(side * 1.3, 0.9 + beat, -1.35), V(side * 1.3, 0.9 - beat, -0.95)], knees: [V(side, 0.5, -0.5), V(side, 0.5, -0.4)], free: [0, 0], over: swap(side, 0, 1),
+        hip: V(side * 0.3, 2.42, -1.1), bend: 0.5, tip: side * 0.1, twist: side * 0.42, turn: side * 0.95, rock: -side * 0.1,
+        feet: [V(side * 1.38, 0.85 + beat, -1.25 + side * 0.36), V(side * 1.38, 0.85 - beat, -1.25 - side * 0.36)], knees: [V(side, 0.5, -0.3 + side * 0.15), V(side, 0.5, -0.3 - side * 0.15)], free: [0, 0], over: swap(side, 0, 1),
       };
     },
     // Nac-nac: one leg over the back of the seat and kicked out behind him, looking back at it
@@ -165,8 +165,27 @@ export const POSES = [
       return { hip: V(0, 3.6, -0.5), bend: 1.45, feet: [V(0.35, 3.45 + kick, 1.8), V(-0.35, 3.45 - kick, 1.8)], knees: [V(0.3, -1, 0.2), V(-0.3, -1, 0.2)], free: [0, 0], head: 0.7, hands: [1, -1].map(s => V(s * 2, 4 - kick * s, -1.9)) };
     },
   },
+  { // Knee ride: one knee down on the seat with that shin laid along it, the other leg standing straight on its peg
+    ground(t, side) {
+      const breath = Math.sin(t * 2.4) * 0.04;
+      return {
+        hip: V(-side * 0.24, 2.92 + breath, -1.6), bend: 0.62, tip: side * 0.06, twist: -side * 0.08, rock: side * 0.03,
+        feet: swap(side, V(side * 0.1, 2.03, 0.66), V(-side * 0.58, 0.16, -1.55)), knees: swap(side, V(side * 0.05, -1, 0.15), V(-side * 0.35, 0.2, -1)), free: [1, 1],
+      };
+    },
+    // Arabesque: the knee stays on the seat, the other leg goes out long behind him and that arm up
+    air(t, side) {
+      const beat = Math.sin(t * 6) * 0.08;
+      return {
+        hip: V(-side * 0.1, 3, -1.5), bend: 1.05, tip: side * 0.1, twist: -side * 0.2, turn: -side * 0.2,
+        feet: swap(side, V(side * 0.12, 2.05, 0.6), V(-side * 0.75, 3.75 + beat, 0.95)), knees: swap(side, V(side * 0.05, -1, 0.15), V(-side * 0.5, -1, 0.2)), free: swap(side, 1, 0.1),
+        hands: swap(side, null, V(-side * 1.5, 5.1 + beat, -2.6)), head: 0.35,
+      };
+    },
+  },
 ];
 
+const ROUND = [0, 6]; // the ones where a leg has to come all the way round the back take a little longer
 export class Body {
   constructor() {
     this.surge = new Spring(8, 0.42); // chest thrown back by the motor, forward by the brakes
@@ -177,7 +196,7 @@ export class Body {
     this.pushed = 0;
     this.rock = 0; // extra lean of the bike, to balance him hanging off it
     this.speed = 0;
-    this.weights = POSES.map((_, i) => ({ ground: new Spring(i ? 13 : 9.5, 0.85), air: new Spring(13, 0.9) }));
+    this.weights = POSES.map((_, i) => ({ ground: new Spring(ROUND.includes(i) ? 8 : 10.5, 0.88), air: new Spring(i === 6 ? 9 : 11.5, 0.92) }));
   }
   land(hard) { this.bob.v -= Math.min(hard, 9) * 0.62; this.nod.v += Math.min(hard, 9) * 0.55; }
   // o: { ride, crouch, slide, sink, tricks: [{ on, air, t, side }], grips, clock, road, fit }
@@ -192,7 +211,7 @@ export class Body {
     const busy = Math.min(1, ride.speed / 30);
     const p = {
       hip: V(hips, 2.18 + fit.seat[0] - o.sink + bob + Math.sin(o.clock * 23) * 0.008 * busy, -1.5 + fit.seat[1] + o.slide - surge * 0.35),
-      bend: o.crouch + surge - bob * 0.55, tip: tip + Math.sin(o.clock * 1.7) * 0.02, twist: lean * 0.3,
+      bend: o.crouch + surge - bob * 0.55, tip: tip + Math.sin(o.clock * 1.7) * 0.02, twist: lean * 0.3, turn: 0,
       feet: PEGS.map(f => fitted(f.clone(), fit)), hands: o.grips.map(g => g.clone()),
       // The knee on the inside of a swerve opens, the other grips the bike.
       knees: [1, -1].map(s => V(s * (0.45 + clamp(lean * s, -0.35, 1) * 1.5), 0.35, -1)),
@@ -206,7 +225,7 @@ export class Body {
         const spring = this.weights[i][kind], w = clamp(spring.step(k.on && k.air === (kind === 'air') ? 1 : 0, dt), 0, 1.06);
         if (w < 0.004) continue;
         const g = POSES[i][kind](k.t, k.side, o);
-        if (!g.trunk) for (const v of [g.hip, ...g.feet || [], ...g.hands || []]) fitted(v, fit);
+        if (!g.trunk) for (const v of [g.hip, ...g.feet || [], ...g.hands || []]) if (v) fitted(v, fit);
         most = Math.max(most, w);
         this.rock += (g.rock || 0) * w;
         p.hip.lerp(g.hip.clone().add(V(hips * 0.6, bob - o.sink * 0.5, 0)), w);
@@ -216,6 +235,7 @@ export class Body {
           p.tip += (tip * 0.7 + (g.tip || 0) - p.tip) * w;
           p.twist += ((g.twist || 0) - p.twist) * w;
         }
+        p.turn += ((g.turn || 0) - p.turn) * w;
         p.head += ((g.head || 0) - p.head) * w;
         [0, 1].forEach(j => {
           if (g.arms && k.on && w > 0.2) p.arms[j] = g.arms[j]; // lets go once he has begun to sit up, and takes hold again at once

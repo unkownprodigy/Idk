@@ -6,6 +6,8 @@ import { ground } from './ramps.js';
 import { Body } from './rider.js';
 import { Rigid, Ragdoll } from './bodies.js';
 import { Figure, pose } from './figure.js';
+import { Legs } from './limbs.js';
+import { Glide } from './glide.js';
 import { finish, thin } from './wardrobe.js';
 import { materials } from './parts.js';
 import { dress, glint } from './livery.js';
@@ -130,7 +132,7 @@ export class Puppet {
     if (who.name !== this.who.name) { this.tag.removeFromParent(); this.tag = tag(who.name); this.group.add(this.tag); }
     this.who = who;
   }
-  reset() { Object.assign(this, { body: new Body(), doll: null, wreck: null, corner: 0, counter: 0, crouch: 0.45, slide: 0, sink: 0, pivot: UP, loosen: 0.1, spin: 0, roll: 0, limp: [0, 0], was: null }); }
+  reset() { Object.assign(this, { body: new Body(), legs: new Legs(), glide: new Glide(), doll: null, wreck: null, corner: 0, counter: 0, crouch: 0.45, slide: 0, sink: 0, pivot: UP, loosen: 0.1, spin: 0, roll: 0, limp: [0, 0], was: null }); }
   hide() { this.group.visible = false; }
   dispose() {
     this.group.removeFromParent();
@@ -186,7 +188,7 @@ export class Puppet {
       if (m.thump > 0.5) body.land(Math.min(m.thump, 9));
       const s = Math.sin(yaw), c = Math.cos(yaw), toBike = q.setFromRotationMatrix(world).invert().clone(), way = (x, y, z) => V(x, y, z).applyQuaternion(toBike);
       const road = k => ({ out: way(c * k, 0, -s * k), up: way(0, 1, 0), back: way(s, 0, c), drop: world.elements[13] - m.under(0, spot).h * UNITS });
-      const p = body.step({ ride, crouch: this.crouch, slide: this.slide, sink: this.sink, tricks, grips, clock, road, fit }, dt), want = pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees, p.trunk);
+      const p = body.step({ ride, crouch: this.crouch, slide: this.slide, sink: this.sink, tricks, grips, clock, road, fit }, dt), want = pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees, p.trunk, p.turn);
       for (const k in want) want[k].applyMatrix4(world);
       let j = want;
       if (close) { // near enough to see him give with the bumps, and his arms swing
@@ -198,7 +200,7 @@ export class Puppet {
       } else this.doll = null;
       const h = body.head, firm = 1 - this.loosen, wrist = V(-s * 0.96, 0.28, -c * 0.96), edge = V(-c, 0, s);
       const hands = p.open.map((open, i) => { this.limp[i] += ((!this.doll || this.doll.grab[i] ? 0 : 1) - this.limp[i]) * Math.min(1, dt * 11); return { open, hang: this.limp[i], flat: p.trunk ? open * open : 0, wrist, edge }; });
-      this.figure.draw(j, clamp((-ride.pitch * 0.85 + 0.05) * firm + h.pitch, -0.95, 0.6), h.yaw, h.roll, hands, { to: V(-s, 0.05, -c), w: h.hung });
+      this.figure.draw(this.legs.apart(j, p.free.map(f => 1 - f)), clamp((-ride.pitch * 0.85 + 0.05) * firm + h.pitch, -0.95, 0.6), h.yaw, h.roll, hands, { to: V(-s, 0.05, -c), w: h.hung });
     }
     this.name(far);
   }
@@ -232,11 +234,11 @@ export class Puppet {
     if (dt > 0) { rigid.step(dt); this.doll.step(dt); }
     bike.root.matrix.compose(holder.position, holder.quaternion, ONE).multiply(m1.makeTranslation(-shapes.middle.x, -shapes.middle.y, -shapes.middle.z));
     bike.root.updateMatrixWorld(true);
-    this.figure.draw(this.doll.now, 0, 0, 0, FLUNG);
+    this.figure.draw(this.legs.apart(this.doll.now, LIMP), 0, 0, 0, FLUNG);
     bike.detail(far < near); this.figure.detail(far < near);
   }
 }
-const spot = {}, FLUNG = [{ open: 0 }, { open: 0 }];
+const spot = {}, FLUNG = [{ open: 0 }, { open: 0 }], LIMP = [1, 1];
 
 // The three who ride with him. bike: which of BIKES. paint: its colour, and in look the colour of what is on his head.
 const THREE_OF_THEM = [
@@ -313,9 +315,12 @@ export class Gang {
     this.each((m, i) => {
       if (this.rival ? i !== RIVAL : i >= places) { m.on = false; m.down = 0; } else {
         m.thump = 0;
-        for (let k = 0; k < n; k++) { m.step(STEP, him, cars, mates, BIKES[this.riders[i].bike].maps[him.motor]); m.thump = Math.max(m.thump, m.ride.landing); }
+        for (let k = 0; k < n; k++) { this.puppets[i].glide.note(m); m.step(STEP, him, cars, mates, BIKES[this.riders[i].bike].maps[him.motor]); m.thump = Math.max(m.thump, m.ride.landing); }
       }
+      const { glide } = this.puppets[i], easy = m.on && !m.down;
+      if (easy) glide.to(m, this.spare / STEP); else glide.forget();
       this.puppets[i].draw(m, dt, eye, clock, this.near);
+      if (easy) glide.back(m);
     });
   }
   // Has he ridden into one of them? They give way. Returns the side they were on, or 0.

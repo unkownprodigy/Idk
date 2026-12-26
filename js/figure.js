@@ -85,8 +85,8 @@ async function wardrobe(phone) {
   knit.repeat.set(14, 8); twill.repeat.set(14, 10);
   const made = {}, make = (name, roughness, more) => { made[name] = worn(lit(new THREE.MeshStandardMaterial({ name, roughness, metalness: 0, vertexColors: true, ...more }), 0, 0.3), true); };
   make('skin', 0.64, { map: skin }); make('hands', 0.55); make('hair', 0.92); make('cotton', 0.9); make('rubber', 0.6); make('cord', 0.85); make('metal', 0.25, { metalness: 0.9 });
-  make('fleece', 0.95, { map: hoodie, normalMap: knit, normalScale: new THREE.Vector2(0.5, -0.5) });
-  make('denim', 0.9, { map: jeans, normalMap: twill, normalScale: new THREE.Vector2(0.4, -0.4) });
+  make('fleece', 0.95, { map: hoodie, normalMap: knit, normalScale: new THREE.Vector2(0.8, -0.8) });
+  make('denim', 0.9, { map: jeans, normalMap: twill, normalScale: new THREE.Vector2(0.75, -0.75) });
   make('leather', 0.42, { map: shoes });
   make('print', 0.7, { map: print, transparent: true, depthWrite: false });
   return made;
@@ -102,11 +102,11 @@ const joint = (a, b, l1, l2, pole) => {
 };
 // Where every joint goes.
 // hip: seat position, bend: torso forward lean, hands/feet: targets, tip: torso leaning sideways,
-// twist: shoulders turning, knees: which way each knee points (right first). trunk: { along, across, w } instead of those angles.
-export function pose(hip, bend, hands, feet, tip = 0, twist = 0, knees = null, trunk = null) {
+// twist: shoulders turning, turn: hips turning, knees: which way each knee points (right first). trunk: { along, across, w } instead of those angles.
+export function pose(hip, bend, hands, feet, tip = 0, twist = 0, knees = null, trunk = null, turn = 0) {
   const along = V(Math.sin(tip), Math.cos(bend) * Math.cos(tip), -Math.sin(bend) * Math.cos(tip)), j = { pelvis: hip.clone() };
   const across = V(Math.cos(tip) * Math.cos(twist), -Math.sin(tip), Math.sin(twist));
-  const seat = V(1, 0, 0), crown = V(0, 0.36, -0.08); // his hips' line, and where his head is from his neck
+  const seat = V(Math.cos(turn), 0, Math.sin(turn)), crown = V(0, 0.36, -0.08); // his hips' line, and where his head is from his neck
   if (trunk) {
     const to = (v, end) => v.lerp(end, trunk.w).normalize();
     to(along, trunk.along); to(across, trunk.across); to(seat, trunk.across);

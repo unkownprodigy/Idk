@@ -8,6 +8,8 @@ import * as road from './track.js';
 import * as land from './land.js';
 import { RAMPS } from './ramps.js';
 import { buildBike } from './bike.js';
+import { Legs } from './limbs.js';
+import { Glide } from './glide.js';
 import { loadRider, Figure, pose, FUN } from './figure.js';
 import { Gang, away } from './mates.js';
 import { Friends, plain } from './friends.js';
@@ -71,7 +73,7 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, p
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.95;
+renderer.toneMappingExposure = 1.02;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 2600);
 const mirror = new Mirror(renderer), lens = new Lens(renderer);
@@ -114,6 +116,7 @@ studio.light(rider.group);
 let showroom = false, tab = 0, trying = null; // the garage is open, which of its pages, and what he is trying on: { kind, i }
 const wheel = V(0, 0, 0);
 let drawn = 0; // the time of the last picture
+const toLight = V(0, 1, 0);
 const paint = () => {
   flash.value = showroom ? 0 : night.value * (0.4 + 0.6 * Math.max(cine, rush)) + (1 - night.value) * 0.4;
   lightUp(materials(), glow, clock, showroom ? 1 : Math.max(night.value, dusk.value * 0.5));
@@ -123,7 +126,7 @@ const paint = () => {
   camera.updateMatrixWorld();
   mirror.draw(scene, camera, wheel.setFromMatrixPosition(bike.root.matrixWorld), free ? 99 : mode === 'crash' ? 0 : (ride.height - UP + 0.24) * UNITS);
   const [glow_, floor_] = night.value ? [0.75, 0.62] : dusk.value ? [0.36, 0.86] : [0.26, 0.93];
-  lens.draw(scene, camera, { bike: V(0, 2.4, -1.6).applyMatrix4(mode === 'crash' && !tape.on ? new THREE.Matrix4().setPosition(doll.now.pelvis) : bike.root.matrixWorld), sun: free || Math.abs(onRoad().x) > EDGE || d < TUNNEL.from || d > TUNNEL.to ? world.sun() : null, rain: rain.value, drops: storm.value * (view === EYES || tape.on ? 0.5 : 1) * shower.uniforms.much.value, flash: bolt.value, alarm: alarm(), night: night.value, dt: paused ? 0 : clock - drawn, focus: orbit ? orbit.away : tape.on ? seenFrom : 0, rush: calm || mode !== 'ride' ? 0 : clamp((ride.speed - 60) / 90, 0, 0.6) + rush * 0.7 + (1 - bullet) * 0.6, clock, glow: glow_, floor: floor_, warm: night.value ? 0.4 : 1 });
+  lens.draw(scene, camera, { bike: V(0, 2.4, -1.6).applyMatrix4(mode === 'crash' && !tape.on ? new THREE.Matrix4().setPosition(doll.now.pelvis) : bike.root.matrixWorld), sun: free || Math.abs(onRoad().x) > EDGE || d < TUNNEL.from || d > TUNNEL.to ? world.sun() : null, light: storm.value || !world.light.castShadow || !free && d > TUNNEL.from && d < TUNNEL.to ? null : toLight.subVectors(world.light.position, world.light.target.position).normalize(), rain: rain.value, drops: storm.value * (view === EYES || tape.on ? 0.5 : 1) * shower.uniforms.much.value, flash: bolt.value, alarm: alarm(), night: night.value, dt: paused ? 0 : clock - drawn, focus: orbit ? orbit.away : tape.on ? seenFrom : 0, rush: calm || mode !== 'ride' ? 0 : clamp((ride.speed - 60) / 90, 0, 0.6) + rush * 0.7 + (1 - bullet) * 0.6, clock, glow: glow_, floor: floor_, warm: night.value ? 0.4 : 1 });
   drawn = clock;
 };
 
@@ -419,6 +422,7 @@ const velocity = () => {
 
 // ---------------------------------------------------------------- crash and recovery
 let crashTimer = 0, bikeBody, doll, loosen = 0.1;
+const legs = new Legs(), LIMP = [1, 1];
 const bikeHolder = new THREE.Group();
 scene.add(bikeHolder);
 function crash(message, out) { // out: into the wall, if it was one
@@ -481,8 +485,9 @@ function recover(lane = 7) {
 
 // ---------------------------------------------------------------- input
 const keys = {}, touch = { throttle: 0, brake: 0, steer: 0, weight: 0, nitro: 0, tricks: TRICKS.map(() => 0) };
-const TRICK_KEYS = ['KeyJ', 'KeyK', 'KeyL', 'KeyH', 'KeyU', 'KeyI', 'KeyO', 'KeyY'];
-let deck = 0; // which four tricks the round buttons have
+const TRICK_KEYS = ['KeyJ', 'KeyK', 'KeyL', 'KeyH', 'KeyU', 'KeyI', 'KeyO', 'KeyY', 'KeyN'];
+const PAGES = [[0, 1, 2, 3], [4, 5, 6, 7], [8]]; // which tricks the round buttons have
+let deck = 0;
 addEventListener('keydown', e => {
   if (e.target.id === 'nick' || e.target.id === 'code') { if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.target.blur(); if (e.target.id === 'code') together('join'); } return; }
   if (e.target.closest?.('button') && (e.code === 'Space' || e.code === 'Enter') && page) return;
@@ -566,7 +571,7 @@ function joystick() {
 // Right thumb: anywhere is gas. Slide on to a trick (or tap it) and the gas stays on.
 function buttons() {
   const zone = $('gas'), thumbs = new Map(), circles = [...zone.querySelectorAll('.trick')];
-  const turn = () => { deck = 4 - deck; shownAir = null; buzz(8); click(0.4); $('flip').setAttribute('aria-pressed', !!deck); };
+  const turn = () => { deck = (deck + 1) % PAGES.length; shownAir = null; buzz(8); click(0.4); $('flip').setAttribute('aria-pressed', !!deck); circles.forEach((c, i) => { c.hidden = PAGES[deck][i] === undefined; }); };
   $('flip').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); turn(); });
   const read = () => {
     touch.throttle = thumbs.size ? 1 : 0;
@@ -574,12 +579,12 @@ function buttons() {
     touch.nitro = 0;
     for (const p of thumbs.values()) {
       let best = -1, near = circles[0].offsetWidth * 0.66;
-      circles.forEach((c, i) => { const r = c.getBoundingClientRect(), away = Math.hypot(p.x - r.left - r.width / 2, p.y - r.top - r.height / 2); if (away < near) { near = away; best = i; } });
+      circles.forEach((c, i) => { if (c.hidden) return; const r = c.getBoundingClientRect(), away = Math.hypot(p.x - r.left - r.width / 2, p.y - r.top - r.height / 2); if (away < near) { near = away; best = i; } });
       { const r = blue.getBoundingClientRect(); if (r.width && Math.hypot(p.x - r.left - r.width / 2, p.y - r.top - r.height / 2) < Math.min(near, r.width * 0.72)) { best = -1; touch.nitro = 1; } }
       if (best >= 0) on[best] = 1;
     }
-    circles.forEach((c, i) => { if (on[i] && !touch.tricks[deck + i]) buzz(10); c.classList.toggle('on', !!on[i]); });
-    touch.tricks = TRICKS.map((_, i) => i >= deck && i < deck + 4 ? on[i - deck] : 0);
+    circles.forEach((c, i) => { if (on[i] && !touch.tricks[PAGES[deck][i]]) buzz(10); c.classList.toggle('on', !!on[i]); });
+    touch.tricks = TRICKS.map((_, i) => on[PAGES[deck].indexOf(i)] || 0);
     $('go').classList.toggle('on', thumbs.size > 0);
     blue.classList.toggle('on', !!touch.nitro);
   };
@@ -651,6 +656,7 @@ function readInput(dt) {
     steer += curve(p.axes[0], 0.14);
     weight += curve(p.axes[1], 0.18);
     want.nitro ||= p.buttons[5].pressed; want.slow ||= p.buttons[10].pressed;
+    held[8] ||= p.buttons[12].pressed; // up on the cross
     [2, 3, 1, 0].forEach((b, i) => { held[i + (p.buttons[4].pressed ? 4 : 0)] ||= p.buttons[b].pressed; });
   }
   const ease = k => 1 - Math.exp(-k * dt);
@@ -1045,10 +1051,10 @@ function drawBike(dt) {
   const tall = view === EYES ? 0.42 * clamp(1 - high, 0, 1) : 0; // sits up so the bars come into view
   crouch += (0.46 - tall - shift * 0.24 - high * 0.18 + ride.speed * 0.0016 - crouch) * Math.min(1, dt * 9);
   if (mode === 'crash') {
-    rider.draw(doll.now, 0, 0, 0, FLUNG);
+    rider.draw(legs.apart(doll.now, LIMP), 0, 0, 0, FLUNG);
   } else if (dt > 0 || !doll) {
     const grips = bike.grips.map(g => bike.root.worldToLocal(g.getWorldPosition(V(0, 0, 0))));
-    const p = body.step({ ride, crouch, slide, sink, tricks, grips, clock, road: roadside, fit: bike.fit }, dt), want = pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees, p.trunk);
+    const p = body.step({ ride, crouch, slide, sink, tricks, grips, clock, road: roadside, fit: bike.fit }, dt), want = pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees, p.trunk, p.turn);
     for (const k in want) want[k].applyMatrix4(bike.root.matrixWorld);
     headAim.copy(want.head);
     doll ||= new Ragdoll(want);
@@ -1072,7 +1078,7 @@ function drawBike(dt) {
     // A hand on the road lies flat, palm down, with its fingers trailing behind.
     const wrist = V(-s * 0.96, 0.28, -c * 0.96), edge = V(-c, 0, s);
     const hands = p.open.map((open, i) => { limp[i] += ((doll.grab[i] ? 0 : 1) - limp[i]) * Math.min(1, dt * 11); return { open, hang: limp[i], flat: p.trunk ? open * open : 0, wrist, edge }; });
-    rider.draw(doll.now, clamp((-ride.pitch * 0.85 + 0.05) * firm + h.pitch, -0.95, 0.6), h.yaw, h.roll, hands, { to: V(-s, 0.05, -c), w: h.hung });
+    rider.draw(legs.apart(doll.now, p.free.map(f => 1 - f)), clamp((-ride.pitch * 0.85 + 0.05) * firm + h.pitch, -0.95, 0.6), h.yaw, h.roll, hands, { to: V(-s, 0.05, -c), w: h.hung });
   }
   // His hand on the road: dust, and a scuff to hear and feel.
   const down = mode === 'ride' && !ride.air && tricks[DRAG].on && ride.speed > 4 && body.short < (input.palm ? 0.2 : GIVE);
@@ -1306,7 +1312,7 @@ function draw() {
   const flips = Math.floor(Math.abs(ride.flip) / (Math.PI * 2) + 0.35), spins = Math.floor(Math.abs(ride.turned) / (Math.PI * 2) + 0.15);
   write('trick', flying ? [flips && `${flips > 1 ? flips + 'x ' : ''}${ride.flip < 0 ? 'Frontflip' : 'Backflip'}`, spins && spins * 360].filter(Boolean).join('  ') || `${ride.air.toFixed(1)}s  ${feet()} ft` : mode === 'ride' && rush > 0.55 ? nitro > 0.4 ? 'Nitro' : 'Boost' : '');
   { const n = Math.round(flow * 50) / 50; if (texts.flow !== n) $('wallet').style.setProperty('--flow', texts.flow = n), $('nitro').style.setProperty('--flow', n); }
-  if (shownAir !== flying) { shownAir = flying; for (let i = 0; i < 4; i++) $(`t${i}`).textContent = TRICKS[deck + i][flying ? 'air' : 'ground'].short; }
+  if (shownAir !== flying) { shownAir = flying; PAGES[deck].forEach((n, i) => { $(`t${i}`).textContent = TRICKS[n][flying ? 'air' : 'ground'].short; }); }
 }
 
 // ---------------------------------------------------------------- menus
@@ -1532,7 +1538,7 @@ function sit() {
   const b = guest || bike, dt = clamp(clock - seated2.last, 0, 0.05), { body } = seated2, still = { ...stand(), rel: 0.52, pitch: 0.52, body: 0.4, speed: 0 };
   seated2.last = clock;
   const grips = b.grips.map(g => b.root.worldToLocal(g.getWorldPosition(V(0, 0, 0)))), none = tricks.map((k, i) => ({ ...k, on: tab === 2 && i === HANDS })); // his arms out of the way when it is his face we look at
-  const p = body.step({ ride: still, crouch: 0.3, slide: 0.2, sink: 0, tricks: none, grips, clock, road: () => null, fit: b.fit }, dt || 1 / 60), want = pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees, p.trunk);
+  const p = body.step({ ride: still, crouch: 0.3, slide: 0.2, sink: 0, tricks: none, grips, clock, road: () => null, fit: b.fit }, dt || 1 / 60), want = pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees, p.trunk, p.turn);
   for (const k in want) want[k].applyMatrix4(b.root.matrixWorld);
   const turnedTo = Math.sin(clock * 0.32 + 0.6);
   rider.draw(want, -0.2 + 0.05 * Math.sin(clock * 0.9), (0.35 + 0.25 * turnedTo) * (tab === 2 ? -1 : 1), 0);
@@ -1875,13 +1881,22 @@ function weather(dt) {
   if (strike) thunder(strike, 0.4 + (1 - strike) * 3);
   pour(storm.value && mode !== 'menu' ? dry ? 0.12 : 0.75 + clamp(ride.speed / 300, 0, 0.25) : 0);
 }
+// Where he is, for the picture: see glide.js.
+const glide = new Glide(), spot_ = () => ({ ride, d, x, heading, px: here.x, pz: here.z, yaw: here.yaw });
+const sit_ = o => { d = o.d; x = o.x; heading = o.heading; here.x = o.px; here.z = o.pz; here.yaw = o.yaw; };
+function between(draw) {
+  if (mode !== 'ride') { glide.forget(); return draw(); }
+  const o = glide.to(spot_(), clamp(spare / STEP, 0, 1));
+  sit_(o);
+  try { draw(); } finally { sit_(glide.back(o)); }
+}
 function tick(dt) {
   clock += dt;
   if (mode === 'ride') {
     readInput(dt);
     flowing(dt);
     spare = Math.min(spare + dt, 0.1);
-    while (spare >= STEP && mode === 'ride') { spare -= STEP; step(); }
+    while (spare >= STEP && mode === 'ride') { spare -= STEP; glide.note(spot_()); step(); }
   } else if (nitro = 0, want.on = false, mode === 'crash' && (crashTimer -= dt) <= 0) recover();
   const pushed = mode === 'ride' && (ride.boost || ride.air && ride.lift > 0.01);
   rush += ((pushed ? 1 : 0) - rush) * Math.min(1, dt * (pushed ? 8 : 1.1));
@@ -1890,7 +1905,7 @@ function tick(dt) {
   shown += (Math.max(ride.speed, ride.owed * UNITS) - shown) * Math.min(1, dt * 10); // the speed he is being given, not what the climb leaves him
   drive(dt);
   tumble(dt);
-  drawBike(dt);
+  between(() => drawBike(dt));
   rideAlong(dt);
   watch(dt);
   people.update(dt, clock, { x: bike.root.matrixWorld.elements[12], y: bike.root.matrixWorld.elements[13], z: bike.root.matrixWorld.elements[14], up: mode === 'ride' && (ride.air > 0.3 || up(ride, score)) });
@@ -1898,10 +1913,9 @@ function tick(dt) {
   moveSparks(dt);
   movePuffs(dt);
   blow(dt);
-  placeCamera(dt);
+  between(() => { placeCamera(dt); follow(dt); });
   weather(dt);
   trace(dt);
-  follow(dt);
   surroundings();
   updateAudio(ride.speed, input.throttle, ride.scraping && mode === 'ride', mode === 'ride', Math.max(ride.slip, ride.skid, ride.slide * 1.6), (ride.rearSpin || 0) * UNITS, input.palm, BIKES[save.bike].whine);
   draw();
@@ -2002,7 +2016,7 @@ setTimeout(function next() {
 }, 1500);
 
 // Used by tests/browser.js
-window.game = { fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt) { world.tick(dt, camera); tick(dt); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, scene, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
+window.game = { fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt) { world.tick(dt, camera); tick(dt); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === window.top && 'serviceWorker' in navigator && location.protocol === 'https:') {

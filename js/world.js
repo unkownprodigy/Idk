@@ -2,13 +2,14 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Mesher, at, box, tube, loft } from './mesher.js';
-import { TOTAL, ROAD, HALF, RADIUS, frame } from './track.js';
+import { TOTAL, ROAD, HALF, RADIUS, frame, place } from './track.js';
 import { RAMPS, RAMP_HALF, TUNNEL, profile } from './ramps.js';
 import * as country from './land.js';
 import { photo, random, canvasTexture, patch, sweep, scatter, thin } from './kit.js';
 import { night, dusk, dash, lit, LAMP, LAMPLIGHT, CAVE, DEEP, Glows } from './night.js';
 import { buildCity, facades, Walls, roof } from './city.js';
 import { buildCoast, WALL } from './coast.js';
+import { buildRoadside } from './roadside.js';
 import { rain, storm, flash, gust, POOL, leafy, Field } from './nature.js';
 import { LOOKS, CROSS, PITCH, SOUTH, NORTH } from './town.js';
 
@@ -150,7 +151,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   const road = patch(new THREE.MeshStandardMaterial({ map: asphalt, normalMap: asphaltN, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.86 }), { night, mirror: { value: mirror.target.texture }, lay: { value: mirror.lay }, mirrored: { value: mirror.at }, rain, dusk }, `${LAMPLIGHT}${POOL}uniform float rain, dusk;
     uniform sampler2D mirror; uniform mat4 lay; uniform vec3 mirrored;${CAVE}
     float band(float x,float at,float half_,float soft){return 1.-smoothstep(half_-soft,half_+soft,abs(x-at));}
-    float paintAmount=0., wet=0., stand=0.;`, {
+    float paintAmount=0., wet=0., stand=0., studs=0.;`, {
     map_fragment: `{
       vec2 m=vec2(vMapUv.x*11.-${(wide / 2).toFixed(1)},vMapUv.y*11.);
       float soft=max(fwidth(m.x),.02);
@@ -179,13 +180,23 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       c=mix(c,vec3(mix(dot(c,vec3(.3,.59,.11)),.055,.45*(1.-paintAmount)))*mix(.42,1.,paintAmount),night);
       // Up close the stones show, each its own shade, and the tar that cracks are filled with.
       float close_=1.-smoothstep(.02,.16,soft); if(close_>0.){ vec3 fine=texture2D(map,vMapUv*3.7).rgb; c*=mix(1.,.55+fine.r*3.4,close_*.55); }
+      // Mended places, each cut square and sealed round with tar; iron covers in town; drains by the kerb.
+      { vec2 slot=vec2(floor((m.x+28.)/14.),floor(m.y/52.)); vec3 r=fract(sin(vec3(dot(slot,vec2(12.71,31.17)),dot(slot,vec2(26.95,18.33)),dot(slot,vec2(11.35,27.19))))*4375.85);
+        if(abs(m.x)<28.){ vec2 q=vec2(mod(m.x+28.,14.)-7.-(r.y-.5)*5.,mod(m.y,52.)-14.-r.z*24.), e=abs(q)-vec2(1.5+r.y*2.8,2.4+r.z*8.); float rim_=max(e.x,e.y), some=step(r.x,.3);
+          c*=1.-some*(1.-smoothstep(0.,soft+.03,rim_))*(.2+.2*r.z); c*=1.-some*.5*band(rim_+grain*.05,0.,.08,soft+.03);
+          vec2 g=vec2(mod(m.x+28.,14.)-7.-sign(r.y-.5)*3.6,mod(m.y,52.)-8.-r.x*30.); float hole=length(g), here=step(.72,r.z)*step(some,.5);
+          if(here>0.&&hole<1.35){ float lid=1.-smoothstep(1.0,1.0+soft,hole), tread=smoothstep(.3,.7,abs(sin(g.x*9.)*sin(g.y*9.))); vec3 iron=vec3(.075,.07,.066)*(.6+.8*mix(.5,tread,1.-smoothstep(.02,.12,soft)));
+            c=mix(c*.72,iron,lid); c*=1.-.75*band(hole,1.04,.05,soft); } }
+        float side=abs(abs(m.x)-30.6), far_=abs(mod(m.y,96.)-48.); if(side<.7&&far_<1.7) c=mix(c,vec3(.02)+.09*step(.5,fract(m.y*2.4)),1.-smoothstep(.55,.55+soft,side)); }
+      // Studs between the dashes, that shine back at him after dark.
+      { float s_=mod(m.y,36.)-6.; float stud=band(abs(m.x),14.,.16,soft*.6)*band(s_,0.,.2,aw*.6)+band(abs(m.x),26.9,.16,soft*.6)*band(mod(m.y,18.)-9.,0.,.2,aw*.6); studs=clamp(stud,0.,1.); c=mix(c,mix(vec3(.5,.5,.46),vec3(.6,.32,.05),step(20.,abs(m.x))),studs*.85); }
       float snake=dew(m*vec2(.35,.05)+3.)+dew(m*vec2(1.3,.22))*.18; c*=1.-.3*smoothstep(.012+soft*.2,.0,abs(snake-.62))*(1.-paintAmount);
       if(rain>0.){ stand=pool(vSpot.xz); wet=max(wet,rain*(.62+.38*stand)*(1.-.35*paintAmount)); c*=mix(1.,mix(.6,.38,stand),rain); }
       diffuseColor.rgb=c;
     }`,
     roughnessmap_fragment: 'roughnessFactor=mix(mix(roughnessFactor-.16*(1.-smoothstep(.02,.12,diffuseColor.r)),.6,paintAmount),.17,wet); roughnessFactor=mix(roughnessFactor,mix(.3,.045,stand),rain*(1.-.4*paintAmount));',
     normal_fragment_maps: 'normal=normalize(mix(normal,nonPerturbedNormal,wet*.92));',
-    emissivemap_fragment: 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(.94,.97,1.)*5.5*lamplight(vSpot,1.);',
+    emissivemap_fragment: 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(.94,.97,1.)*5.5*lamplight(vSpot,1.); totalEmissiveRadiance+=studs*diffuseColor.rgb*(night*3.+dusk*1.4)*(1.-smoothstep(90.,220.,length(vViewPosition)));',
     lights_fragment_end: `${DEEP('vSpot', 'normal')} reflectedLight.directSpecular*=1.-.72*night;
       if(night>.5){ // the bike and rider in the wet road
         vec4 q=lay*vec4(vSpot,1.); vec2 at=q.xy/q.w; float close=1.-smoothstep(9.,15.,distance(vSpot,mirrored));
@@ -304,6 +315,9 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   }
 
   scene.add(buildRamps(RAMPS, (r, u, x, y, m) => frame(r.d + u * 3, r.x + x, y, 0, m)));
+
+  const beside = buildRoadside({ X, paved, place, frame, phone });
+  scene.add(beside.group); inner.push(beside.inside);
 
   // Street lights
   const glows = new Glows(scene, Math.ceil(TOTAL / LAMP.every) + 1), bulb = new THREE.MeshBasicMaterial();

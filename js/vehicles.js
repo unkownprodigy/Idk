@@ -17,7 +17,7 @@ class Builder {
   constructor() { this.position = []; this.normal = []; this.color = []; this.surf = []; this.axle = []; }
   put(p, n, s, hub) {
     this.position.push(...p); this.normal.push(...n); this.color.push(s[0], s[1], s[2]); this.surf.push(s[3], s[4], s[5], s[6]);
-    this.axle.push(...(hub || [0, 0, 0]));
+    this.axle.push(...(hub || (s === GLASS ? this.seat || [0, 0, 0] : [0, 0, 0])));
   }
   add(geometry, surface, matrix, hub) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
@@ -113,7 +113,7 @@ function hull(b, s, near) {
     const point = (k, f) => [h[k][0] * f, h[k][1], h[k][2] + bulge * (1 - Math.abs(f) ** 2.6) * (0.72 + 0.28 * Math.sin(Math.min(1, k / 9) * Math.PI))];
     for (let k = 1; k < h.length - 1; k++) for (let c = 0; c < cols.length - 1; c++) list.push([point(k, cols[c]), point(k, cols[c + 1]), point(k + 1, cols[c + 1]), point(k + 1, cols[c]), skin(end, k - 1, h[0][2], column((cols[c] + cols[c + 1]) / 2), null)]);
   }
-  b.faces(list, m => [0, Math.min(m[1] + 0.5, 2.2), Math.max(body[0][0] + 1.2, Math.min(body[body.length - 1][0] - 1.2, m[2]))]);
+  b.faces(list, m => [0, Math.min(m[1] + 0.5, 2.2, read(body, m[2])[2] - 0.5), Math.max(body[0][0] + 1.2, Math.min(body[body.length - 1][0] - 1.2, m[2]))]);
   return half;
 }
 
@@ -149,6 +149,10 @@ function wheel(b, x, z, r, near, style = 0) {
   }
   for (let i = 0; i < 5; i++) for (const s of [0.13, -0.13]) b.add(new THREE.BoxGeometry(rim * 0.8, w * 0.22, rim * 0.13).rotateZ(-0.08).translate(rim * 0.52, w * 0.72, rim * s).rotateY(i * 1.2566), ALLOY, spot, hub);
   b.add(new THREE.CylinderGeometry(rim * 0.2, rim * 0.24, w * 0.3, 12).translate(0, w * 0.72, 0), ALLOY, spot, hub);
+  // The brake disc behind the spokes, the nuts, and a cap in the middle
+  b.add(new THREE.CylinderGeometry(rim * 0.7, rim * 0.7, w * 0.05, 22).translate(0, w * 0.42, 0), CHROME, spot, hub);
+  for (let i = 0; i < 5; i++) b.add(new THREE.CylinderGeometry(rim * 0.035, rim * 0.035, w * 0.1, 6).translate(Math.cos(i * 1.2566 + 0.63) * rim * 0.14, w * 0.88, Math.sin(i * 1.2566 + 0.63) * rim * 0.14), STEEL, spot, hub);
+  b.add(new THREE.CylinderGeometry(rim * 0.07, rim * 0.08, w * 0.08, 10).translate(0, w * 0.9, 0), PLASTIC, spot, hub);
 }
 
 // Thin dark line down the side of the body: the edge of a door.
@@ -191,6 +195,24 @@ const carSkin = o => (part, row, z, across) => {
   return PAINT;
 };
 
+// The lines and small parts that make a car look built: the bonnet's edges, lips round the arches, a sill, fog lamps, a fuel flap and an aerial.
+function panels(b, s, o) {
+  const body = curve(s.body), front = s.body[0], cab = s.cab[0][0], wide = q => q * 0.81;
+  const over = (z, dx) => { const [w, , top, crown] = read(body, z); return [wide(w) + dx, top + crown * 0.8 * (0.87 - 0.81) / 0.42 + 0.014, z]; };
+  for (const x of [1, -1]) {
+    const line = [], from = front[0] + 0.55, n = 14;
+    for (let i = 0; i < n; i++) { const z = from + (cab - 0.1 - from) * i / n, y = from + (cab - 0.1 - from) * (i + 1) / n; line.push([...[over(z, -0.02), over(z, 0.02), over(y, 0.02), over(y, -0.02)].map(q => [q[0] * x, q[1], q[2]]), GAP]); }
+    b.faces(line, q => [q[0], q[1] - 1, q[2]]);
+    for (const z of s.wheels) { const [w] = read(body, z); b.add(new THREE.TorusGeometry(s.r * 1.17, 0.055, 6, 22, Math.PI).rotateY(Math.PI / 2), o.chrome || o.big ? PLASTIC : PAINT, at(x * w * 0.985, s.r, z)); }
+    if (s.wheels.length > 1) { const [w, low] = read(body, 0); block(b, 0.1, 0.16, s.wheels[1] - s.wheels[0] - s.r * 2.6, x * w * 0.95, low + 0.06, (s.wheels[0] + s.wheels[1]) / 2, PLASTIC); }
+    b.add(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 14).rotateX(Math.PI / 2), HEAD, at(x * front[1] * 0.66, front[2] + 0.3, front[0] - (s.nose ?? 0.35) * 0.95)); // fog lamps
+    b.add(new THREE.TorusGeometry(0.14, 0.035, 6, 14), PLASTIC, at(x * front[1] * 0.66, front[2] + 0.3, front[0] - (s.nose ?? 0.35) * 0.97));
+    { const z = s.wheels[0] + s.r * 1.17 + 0.32, [w, low, top] = read(body, z); block(b, 0.04, 0.09, 0.26, x * w * 1.0, low + (top - low) * 0.62, z, MARK); } // a side marker
+  }
+  if (s.wheels.length > 1) { const z = s.wheels[1] + 0.2, [w, low, top] = read(body, z); b.add(new THREE.TorusGeometry(0.24, 0.014, 4, 18).rotateY(Math.PI / 2), GAP, at(w * 0.992 + 0.012, low + (top - low) * 0.8, z)); }
+  const roof = s.cab.at(-2); if (!o.big) b.add(new THREE.ConeGeometry(0.13, 0.42, 8).scale(0.4, 1, 1.6).rotateX(0.5), PLASTIC, at(0, roof[4] + 0.2, roof[0] - 0.35));
+}
+
 function trim(b, s, o) { // mirrors, handles, door edges, wipers and exhaust
   const [w] = read(s.body, o.mirror);
   for (const z of o.doors) seam(b, s.body, z);
@@ -214,6 +236,7 @@ function trim(b, s, o) { // mirrors, handles, door edges, wipers and exhaust
     b.add(new THREE.CylinderGeometry(0.17, 0.17, 0.07, 16).rotateX(Math.PI / 2), CHROME, at(0, front[2] + (front[3] - front[2]) * 0.8, front[0] - (s.nose ?? 0.35) * 1.36));
     block(b, front[1] * 1.5, 0.07, 0.22, 0, front[2] + 0.05, front[0] - (s.nose ?? 0.35), PLASTIC); // splitter
   }
+  panels(b, s, o);
   for (const x of o.pipes || []) rod(b, 0.13, 0.6, x, s.body[0][2] + 0.12, s.body.at(-1)[0] - 0.12, CHROME, Math.PI / 2);
 }
 
@@ -350,8 +373,12 @@ const MODELS = {
     return { r: 1.5, wheels: [], own: true };
   },
 };
+// Where the driver sits, for the look through the windows: how far back, and how high the roof is.
+const SEATS = { sedan: [0.6, 4.3], cop: [0.6, 4.3], hatch: [0.5, 4.52], suv: [0.5, 5.2], pickup: [-0.95, 5.68], van: [-2.7, 7.1], box: [-7.2, 7.3], semi: [-2.1, 9.3] };
 export function model(kind, near) {
-  const b = new Builder(), s = MODELS[kind](b, near);
+  const b = new Builder();
+  b.seat = SEATS[kind] && [...SEATS[kind], 0];
+  const s = MODELS[kind](b, near);
   for (const z of s.wheels) for (const x of [1, -1]) wheel(b, x * (read(s.body, z)[0] - s.r * 0.37 - 0.05), z, s.r, near, kind === 'van' ? 1 : 0);
   return b.geometry();
 }
@@ -364,14 +391,15 @@ const paintwork = () => {
     s.uniforms.dusk_ = dusk;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       attribute vec4 surf; attribute vec3 axle; attribute vec3 paint; attribute vec4 lamps; attribute vec4 motion;
-      varying vec4 vSurf; varying vec4 vLamps; varying vec4 vPaint; varying float vHigh; varying vec3 vBody; varying vec3 vFacing;
+      varying vec4 vSurf; varying vec4 vLamps; varying vec4 vPaint; varying float vHigh; varying vec3 vBody; varying vec3 vFacing; varying vec3 vFrom; varying vec2 vSeat;
       vec3 roll(vec3 p){ float c=cos(motion.x), s=sin(motion.x); return vec3(p.x, p.y*c-p.z*s, p.y*s+p.z*c); }`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif(axle.z>.5) objectNormal=roll(objectNormal);')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       if(axle.z>.5) transformed=roll(transformed-vec3(0.,axle.xy))+vec3(0.,axle.xy);
       else transformed.y+=motion.y*transformed.z+motion.z*transformed.x;
-      vSurf=surf; vLamps=lamps; vPaint=vec4(paint,motion.w); vHigh=transformed.y; vBody=position; vFacing=normal;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vSurf; varying vec4 vLamps; varying vec4 vPaint; varying float vHigh; varying vec3 vBody; varying vec3 vFacing;\nuniform float dusk_; float bulb, bars, pane_;')
+      vSurf=surf; vLamps=lamps; vPaint=vec4(paint,motion.w); vHigh=transformed.y; vBody=position; vFacing=normal; vSeat=axle.xy;
+      vFrom=(cameraPosition-instanceMatrix[3].xyz)*mat3(instanceMatrix);`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vSurf; varying vec4 vLamps; varying vec4 vPaint; varying float vHigh; varying vec3 vBody; varying vec3 vFacing; varying vec3 vFrom; varying vec2 vSeat;\nuniform float dusk_; float bulb, bars, pane_;\nfloat ball(vec3 o, vec3 d, vec3 c, vec3 r, out vec3 n){ o=(o-c)/r; d/=r; float a=dot(d,d), b=dot(o,d), e=b*b-a*(dot(o,o)-1.); if(e<0.) return 1e3; float t=(-b-sqrt(e))/a; n=normalize((o+d*t)/r); return t<0.?1e3:t; }')
       .replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb*=mix(vec3(1.),vPaint.rgb,vSurf.x);
       { // What is inside the lamps and the grille, drawn on: reflector bowls, light strips and slats.
@@ -382,6 +410,16 @@ const paintwork = () => {
         bars=step(.95,vSurf.y)*step(.55,-vFacing.z)*step(vBody.z,-5.2)*smoothstep(.26,.34,abs(fract(vBody.y*4.2)-.5))*sharp;
         diffuseColor.rgb+=bars*vec3(.055);
         pane_=step(vSurf.y,.045)*step(.5,vSurf.z);
+        // Through the glass: whoever is driving, the seats and the wheel, found by following the look into the car.
+        if(pane_>.5&&vSeat.y>1.&&distance(vFrom,vBody)<130.){
+          vec3 d=normalize(vBody-vFrom), n=vec3(0.), m, c=vec3(.012,.013,.015); float best=1e3, t, y=vSeat.y, z=vSeat.x;
+          vec3 skin=mix(vec3(.3,.17,.1),vec3(.09,.045,.025),step(.5,fract(vPaint.r*17.+vPaint.b*31.))), shirt=.12+.3*fract(vPaint.grb*vec3(41.,23.,57.)+.3);
+          #define SEEN(C,R,K) t=ball(vBody,d,vec3 C,vec3 R,m); if(t<best){ best=t; n=m; c=K; }
+          SEEN((-1.05,y-.86,z-.1),(.27,.36,.3),skin) SEEN((-1.05,y-.72,z+.02),(.29,.3,.3),vec3(.016,.012,.01)) SEEN((-1.05,y-2.,z),(.62,.85,.4),shirt)
+          SEEN((-1.05,y-.92,z+.52),(.36,.28,.14),vec3(.045,.045,.05)) SEEN((1.05,y-.92,z+.52),(.36,.28,.14),vec3(.045,.045,.05)) SEEN((-1.05,y-2.05,z+.62),(.72,1.02,.24),vec3(.035,.035,.04)) SEEN((1.05,y-2.05,z+.62),(.72,1.02,.24),vec3(.035,.035,.04))
+          SEEN((-1.05,y-1.5,z-1.5),(.5,.5,.09),vec3(.02))
+          diffuseColor.rgb=best<9.?1.15*c*(.35+.65*clamp(.55*n.y+.35*abs(n.x)+.3,0.,1.)):c*.8;
+        }
       }
       float grime=vPaint.a*(1.-smoothstep(.5,3.4,vHigh))*step(vSurf.w,.5)*step(vSurf.y,.95);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.135,.105),grime*.5);`)
@@ -392,7 +430,7 @@ const paintwork = () => {
         if(k>0.){ vec3 h=fract(sin(vec3(dot(floor(q),vec3(12.99,78.23,37.72)),dot(floor(q),vec3(39.35,11.14,83.16)),dot(floor(q),vec3(73.16,52.24,9.15))))*43758.5453)-.5; normal=normalize(normal+h*.035*k); }
       }`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vSurf.z*(1.-grime*.6)*(1.-pane_);')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat*=vSurf.x*(1.-grime*.7); if(pane_>.5){ material.specularColor=vec3(.2,.215,.22); material.clearcoat=.6; } if(vSurf.y>.95&&bars<.3){ material.specularColor=vec3(0.); material.specularF90=0.; }')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat*=vSurf.x*(1.-grime*.7); if(pane_>.5){ material.specularColor=vec3(.075,.08,.085); material.clearcoat=.35; } if(vSurf.y>.95&&bars<.3){ material.specularColor=vec3(0.); material.specularF90=0.; }')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       int lamp=int(vSurf.w+.5);
       if(lamp==1) totalEmissiveRadiance+=vec3(1.,.012,.012)*(.3+1.1*bulb)*(.03+.5*max(night,dusk_)+1.5*vLamps.x);

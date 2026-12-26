@@ -13,8 +13,9 @@ export const TRICKS = [
   { ground: { name: 'High chair', short: 'High chair' }, air: { name: 'Cliffhanger', short: 'Cliff hanger' }, hard: true },
   { ground: { name: 'Side saddle', short: 'Side saddle' }, air: { name: 'Nac-nac', short: 'Nac-nac' }, hard: true },
   { ground: { name: 'Lay back', short: 'Lay back' }, air: { name: 'Rock solid', short: 'Rock solid' }, hard: true },
+  { ground: { name: 'Knee ride', short: 'Knee ride' }, air: { name: 'Arabesque', short: 'Arabesque' }, hard: true },
 ];
-export const [KNEES, , HANDS, DRAG, , CHAIR, SADDLE, LAY] = TRICKS.keys();
+export const [KNEES, , HANDS, DRAG, , CHAIR, SADDLE, LAY, KNEEL] = TRICKS.keys();
 export const HOLD = 0.35; // seconds before a trick counts
 
 export const newScore = () => ({ active: false, time: 0, longest: 0, cash: 0, down: 0, moves: 0, count: 0, recent: [], last: '' });

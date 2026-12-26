@@ -2,7 +2,7 @@
 // Bike space: origin at the rear axle, forward is -z, right is +x.
 import * as THREE from 'three';
 import { Mesher, at, box, tube, panel } from './mesher.js';
-import { BLACK, METAL, GOLD, plan, slope, flare, guard, wheel, materials } from './parts.js';
+import { BLACK, METAL, GOLD, plan, slope, flare, guard, wheel, materials, links, bolt, hose } from './parts.js';
 import { lit } from './night.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -90,10 +90,12 @@ export function buildBike(road = false) {
     b.add('metal', new THREE.TorusGeometry(0.115, 0.024, 6, 16).rotateX(Math.PI / 2), '#1b1c1e', at(0, y, z, -0.17));
   }
   // Chain, on the left
-  pipe(arm, -0.2, '345,848 600,803 790,770', 0.026, GOLD);
-  pipe(arm, -0.2, '365,1066 640,935 800,850', 0.026, GOLD);
+  for (const run of ['345,848 600,803 790,770', '365,1066 640,935 800,850']) outline(run).forEach((p, i, all) => { if (i) links(arm, -0.2, all[i - 1], p); });
+  arm.add('plastic', panel(outline('420,1010 520,965 545,985 520,1030 440,1052'), 0.1, -0.2, 0.01), BLACK); // the guide the chain runs through
+  arm.add('plastic', panel(outline('640,808 770,784 790,800 760,816 650,838'), 0.09, -0.2, 0.01), '#26282b');
   // Rear caliper
   arm.add('metal', box(0.1, 0.16, 0.24), '#6d7073', at(0.24, 0.24, -0.22, 0.4));
+  details(b, arm);
   part(b);
   const [pz, py] = px(792, 838), swing = new THREE.Group(), carried = new THREE.Group();
   swing.position.set(0, py, pz);
@@ -142,6 +144,20 @@ export function buildBike(road = false) {
     s.add('metal', box(0.5, h * 0.8, 0.28), '#c3c6c8', at(0, yy, z));
     for (const k of [1, -1]) s.add('metal', tube([0.29 * k, yy - h / 2, z], [0.29 * k, yy + h / 2, z], 0.135, 0.135, 18), '#c3c6c8');
   }
+  // Hoses and wires: the front brake's down his right fork leg, and the ones from the switches into the frame.
+  { const low_ = S(1452, 690), top_ = S(1245, 178), mid = S(1330, 430);
+    hose(s, [[0.62, top_[1], top_[0] - 0.05], [0.5, top_[1] - 0.05, top_[0] - 0.24], [0.4, mid[1] + 0.35, mid[0] - 0.2], [0.41, mid[1], mid[0] - 0.12], [0.4, low_[1], low_[0] + 0.02]], 0.02);
+    for (const [k, r] of [[1, 0.016], [-1, 0.016], [-1.18, 0.013]]) hose(s, [[0.6 * k, top_[1], top_[0] + 0.05], [0.34 * k, top_[1] - 0.12, top_[0] - 0.12], [0.16 * k, top_[1] - 0.42, top_[0] + 0.1], [0.08 * k, top_[1] - 0.6, top_[0] + 0.2]], r);
+    for (const y of [mid[1] + 0.12, mid[1] - 0.22]) s.add('plastic', box(0.05, 0.05, 0.07), BLACK, at(0.4, y, mid[0] - 0.1)); }
+  for (const k of [1, -1]) {
+    for (const [x, y] of [[1243, 246], [1352, 392]]) { const [z, yy] = S(x, y); for (const d of [0.045, -0.045]) s.add('metal', tube([0.2 * k, yy + d, z - 0.13], [0.2 * k, yy + d, z - 0.155], 0.02, 0.02, 6), '#34373b'); }
+    for (const [x, y] of [[1503, 700], [1530, 780], [1590, 915]]) { const [z, yy] = S(x, y); bolt(low, (0.29 + 0.1) * k, z, yy, k, 0.016); }
+    const g = S(1184, 163), e = S(1160, 156); for (let i = 0; i < 7; i++) { const t = i / 6; s.add('rubber', tube([(0.84 + t * 0.32) * k, g[1] + 0.012 + (e[1] - g[1]) * (t - 0.4), g[0] + (e[0] - g[0]) * (t - 0.4)], [(0.852 + t * 0.32) * k, g[1] + 0.012 + (e[1] - g[1]) * (t - 0.4), g[0] + (e[0] - g[0]) * (t - 0.4)], 0.086, 0.086, 14), '#1b1c1d'); }
+    s.add('metal', tube([1.2 * k, e[1], e[0]], [1.225 * k, e[1], e[0]], 0.07, 0.06, 14), '#8f9398');
+  }
+  // The number board: a border, and the slots that let air through
+  s.add('plastic', panel(steerOutline('1292,216 1300,228 1392,346 1398,348'), 0.36, 0, 0.056), '#26282b');
+  for (const [x, y] of [[1318, 236], [1372, 306]]) { const [z, yy] = S(x, y); for (const k of [1, -1]) s.add('metal', tube([0.15 * k, yy, z - 0.02], [0.15 * k, yy + 0.008, z - 0.045], 0.02, 0.018, 8), '#34373b'); }
   const screen = S(1222, 190);
   s.add('plastic', box(0.26, 0.34, 0.05), BLACK, at(0, screen[1] - 0.02, screen[0] - 0.02, -0.75)).add('glow', box(0.21, 0.28, 0.01), '#7fd3ee', at(0, screen[1], screen[0] + 0.002, -0.75));
   s.add('paint', panel(steerOutline('1272,195 1292,216 1398,348 1400,366 1348,372 1322,318 1284,235'), 0.42, 0, 0.05), '#fff');
@@ -170,4 +186,50 @@ export function buildBike(road = false) {
     hull: [[0, -1, 0], [0, -0.7, 0.7], [0, -1, -4.4], [0, -0.7, -5.1], [0, 0, -5.4], [0, 0, 1], [1.15, 2.75, -2.85], [-1.15, 2.75, -2.85], [0.55, 0.1, -1.55], [-0.55, 0.1, -1.55], [0, 2, 1], [0, 2.1, -0.4], [0, 2.6, -3.3], [0.4, 1.6, -2.4], [-0.4, 1.6, -2.4], [0.2, 1.8, -4.9], [-0.2, 1.8, -4.9]].map(p => V(...p)),
     fit: { seat: [0, 0], pegs: [0, 0] }, // the rider's poses are made for this bike: see rider.js
   };
+}
+
+// The small things that make it a machine: letters, vents, bolts, cables, pegs with teeth, a brake pedal, stitches on the seat.
+const LETTERS = { V: '0,1 .24,1 .5,.34 .76,1 1,1 .62,0 .38,0', A: '.38,1 .62,1 1,0 .76,0 .5,.66 .24,0 0,0', R: '0,0 0,1 .86,1 1,.86 1,.52 .86,.4 1,0 .74,0 .6,.4 .3,.4 .3,.58 .76,.58 .76,.8 .24,.8 .24,0', G: '1,1 .14,1 0,.86 0,.14 .14,0 .86,0 1,.14 1,.56 .5,.56 .5,.38 .76,.38 .76,.2 .24,.2 .24,.8 1,.8' };
+function details(b, arm) {
+  // How far out the shroud and the side panel are at a place in the photo, as flare() made them.
+  const shroud = x => 0.2 + 0.22 * (x - 525) / 775 + 0.032, tail = x => 0.17 + 0.13 * (x - 325) / 455 + 0.032;
+  const flat = (points, side, x, color, set = 'plastic', thick = 0.006) => b.add(set, flare(panel(outline(points), thick, 0, 0.002), side, X(0), x(0), X(1000), x(1000)), color);
+  for (const s of [1, -1]) {
+    // Its name, slanted along the shroud, the right way round on both sides
+    const word = 'VARG', tall = 58, wide = 46, from = 1010;
+    [...word].forEach((c, i) => {
+      const n = s > 0 ? i : word.length - 1 - i, points = LETTERS[c].split(' ').map(p => { const [u, v] = p.split(',').map(Number), a = (s > 0 ? u : 1 - u) * wide + n * (wide + 11), y = v * tall; return [from + a + s * y * 0.22, 492 - y + a * -0.08]; });
+      flat(points.map(p => p.map(v => v.toFixed(1)).join()).join(' '), s, shroud, '#111214');
+    });
+    // Creases, a flash of grey, and the slots behind the radiator
+    flat('560,432 700,460 850,476 905,470 960,440 965,446 908,480 850,486 700,470 560,440', s, shroud, '#8d9196');
+    flat('1240,520 1262,530 1222,628 1212,612', s, x => shroud(x) + 0.012, '#26282b');
+    for (let i = 0; i < 4; i++) flat(`${1186 + i * 5},${520 + i * 19} ${1226 - i * 3},${512 + i * 19} ${1224 - i * 3},${521 + i * 19} ${1188 + i * 5},${529 + i * 19}`, s, shroud, '#17181a');
+    flat('560,470 640,520 700,590 730,650 724,655 692,598 632,528 556,478', s, tail, '#8d9196');
+    flat('640,600 700,618 742,640 748,656 700,640 646,618', s, tail, '#17181a');
+    flat('650,628 700,648 746,664 750,678 704,664 654,644', s, tail, '#17181a');
+    for (const [x, y] of [[560, 432], [905, 476], [1080, 392], [1345, 408], [1205, 598]]) { const [z, yy] = px(x, y); bolt(b, shroud(x) * s, z, yy, s); }
+    for (const [x, y] of [[420, 420], [520, 505], [762, 690], [655, 672], [740, 520]]) { const [z, yy] = px(x, y); bolt(b, tail(x) * s, z, yy, s); }
+    // Teeth on the pegs, and their brackets
+    for (let i = 0; i < 6; i++) for (const z of [-0.075, 0.075]) b.add('metal', box(0.03, 0.04, 0.03), METAL, at((0.36 + i * 0.058) * s, 0.17, -1.55 + z));
+    b.add('metal', tube([0.3 * s, 0.13, -1.55], [0.38 * s, 0.13, -1.55], 0.045, 0.04, 10), '#55585c');
+    // Swingarm: axle nut, the marks its adjuster lines up with, and the welds
+    arm.add('metal', tube([0.38 * s, 0, 0], [0.43 * s, 0, 0], 0.075, 0.07, 6), '#c9ccd0');
+    for (let i = 0; i < 7; i++) { const [z, y] = px(372 + i * 9, 934 - i * 1.4); arm.add('metal', box(0.004, i % 3 ? 0.03 : 0.045, 0.006), '#3a3c40', at(0.379 * s, y, z)); }
+    { const [z, y] = px(330, 960); arm.add('metal', tube([0.3 * s, y, z], [0.3 * s, y - 0.01, z + 0.11], 0.016, 0.016, 8), '#6d7073'); }
+    // Fine lines pressed into the seat's side
+    for (let i = 0; i < 9; i++) { const [z, y] = px(470 + i * 46, 424 + Math.min(i, 6) * 6.5 + (i > 6 ? 2 : 0)); b.add('rubber', box(0.006, 0.07, 0.014), '#3a3c3f', at(0.197 * s, y - 0.02, z, 0.5)); }
+  }
+  // Ribs across the top of the seat, for grip
+  const top = [[420, 378], [540, 396], [700, 410], [840, 412]];
+  for (let i = 0; i < 11; i++) { const x = 440 + i * 38, k = x < 540 ? 0 : x < 700 ? 1 : 2, t = (x - top[k][0]) / (top[k + 1][0] - top[k][0]), [z, y] = px(x, top[k][1] + (top[k + 1][1] - top[k][1]) * t); b.add('rubber', box(0.23, 0.014, 0.02), '#2f3033', at(0, y + 0.077, z, -0.09)); }
+  // Orange: the thick cables from the battery to the motor, as on every electric machine
+  { const [z1, y1] = px(985, 690), [z2, y2] = px(905, 676); for (let i = -1; i < 2; i++) hose(b, [[0.2 + i * 0.05, y1 + 0.05, z1], [0.27 + i * 0.05, y1 + 0.16, z1 + 0.16], [0.25 + i * 0.05, y2 + 0.13, z2 - 0.02], [0.2 + i * 0.05, y2, z2 + 0.02]], 0.024, '#c4500c', 'plastic'); }
+  // Rear brake: a pedal by the right peg, and its hose along the swingarm
+  { const [z, y] = px(850, 905); hose(b, [[0.37, y + 0.06, z + 0.02], [0.4, y + 0.02, z - 0.15], [0.42, y + 0.06, z - 0.36]], 0.022, METAL, 'metal'); b.add('metal', box(0.13, 0.03, 0.09), METAL, at(0.45, y + 0.08, z - 0.38)); }
+  hose(arm, [[0.27, 0.3, -0.24], [0.3, 0.34, -0.5], [0.34, 0.24, -0.95], [0.3, 0.32, -1.35]], 0.016);
+  arm.add('metal', box(0.05, 0.03, 0.05), '#26282b', at(0.35, 0.24, -0.9));
+  // The plate with its numbers on the frame, and a label by the charging port
+  b.add('metal', box(0.004, 0.09, 0.15), '#d5d7d9', at(0.176, px(0, 330)[1], px(1190, 0)[0]));
+  { const [z, y] = px(1000, 545); for (const s of [1, -1]) b.add('plastic', box(0.012, 0.1, 0.16), '#e0a81c', at(0.312 * s, y, z)).add('plastic', box(0.016, 0.018, 0.12), BLACK, at(0.312 * s, y + 0.015, z)).add('plastic', box(0.016, 0.012, 0.09), BLACK, at(0.312 * s, y - 0.02, z)); }
 }
