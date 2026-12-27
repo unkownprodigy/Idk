@@ -18,7 +18,7 @@ body{margin:0;background:#000;color:#fff;font:500 17px/1.3 'Roboto Condensed','A
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #dusk{position:fixed;inset:0;pointer-events:none;background:radial-gradient(115% 95% at 50% 54%,transparent 50%,rgba(0,0,0,.66) 100%);opacity:0;transition:opacity .45s}.night.riding:not(.studio) #dusk{opacity:1}
 button{font:inherit;letter-spacing:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;text-align:left}
-button:focus-visible{outline:0}.typing button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+button:focus-visible{outline:0}.typing button:focus-visible,.pad button:focus,.pad input:focus{outline:2px solid #fff;outline-offset:3px}.still,.still *{cursor:none!important}
 svg{fill:currentColor;width:24px;height:24px;flex:none}
 [hidden]{display:none!important}
 h1,h2,h3,p,ul{margin:0;padding:0;list-style:none}
@@ -344,6 +344,7 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
       <button class="row switch" id="help" role="switch"><b>Riding help<small>Catches small mistakes in a wheelie</small></b><em></em></button>
       <button class="row" id="hour"><b>Time of day<small>Sunset, after rain, storm, day or night</small></b><span></span></button>
       <button class="row" id="looks"><b>Graphics<small>Auto, best or fast</small></b><span></span></button>
+      <button class="row switch" id="filled" role="switch" hidden><b>Full screen</b><em></em></button>
       <button class="row" id="cam"><b>Camera<small>Tap to change</small></b><span></span></button>
       <button class="row" data-go="tune"><b>Bike physics<small>Weight, power, suspension, grip</small></b><svg aria-hidden="true"><use href="#i-next"/></svg></button>
       <button class="row" data-go="howto"><b>Controls</b><svg aria-hidden="true"><use href="#i-next"/></svg></button>
@@ -403,6 +404,15 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
       <li><b>V, C</b><span>First person / change camera</span></li>
       <li><b>G, M</b><span>Pause / sound</span></li>
     </ul>
+    <h3 class="keys">With a controller</h3>
+    <ul class="how keys">
+      <li><b>RT / LT</b><span>Gas / brake</span></li>
+      <li><b>Left stick</b><span>Back lifts the front, forward sets it down, sideways swerves. In the air: flips and spins</span></li>
+      <li><b>X, Y, B, A</b><span>Hold for a trick. Hold LB too for four more, or up on the cross for the last</span></li>
+      <li><b>RB, L3</b><span>Nitro / slow motion</span></li>
+      <li><b>View, R3</b><span>Change camera / first person</span></li>
+      <li><b>Menu</b><span>Pause</span></li>
+    </ul>
     <p>Work the gas to keep the marker in the white zone. Every ramp gives you a boost and throws you high. Mix tricks, swerves and ramps to raise the combo, then set both wheels down to get paid.</p>
   </section>
 </div>
@@ -433,7 +443,7 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
 // The loading screen. Counts real kilobytes as files arrive, then the work of building the scene.
 {const $=id=>document.getElementById(id),root=$('load'),touch=matchMedia('(pointer: coarse)').matches;
 document.body.classList.toggle('touch',touch);
-const size={'three.module':692,'BufferGeometryUtils':32,'audio.js':21,'beacons.js':8,'bike.js':25,'bodies.js':13,'city.js':37,'coast.js':25,'config.js':12,'crew.js':18,'figure.js':24,'friends.js':9,'garage.js':14,'hair.js':11,'kit.js':5,'land.js':13,'limbs.js':5,'livery.js':8,'main.js':123,'mates.js':22,'missions.js':20,'moped.js':24,'nature.js':16,'night.js':14,'parts.js':10,'js/people.js':25,'physics.js':32,'police.js':5,'post.js':22,'js/rider.js':16,'roadside.js':14,'signs.js':17,'story.js':6,'streets.js':10,'studio.js':9,'surron.js':19,'tape.js':8,'town.js':11,'traffic.js':13,'vehicles.js':47,'wardrobe.js':19,'world.js':44,'asphalt-n.jpg':240,'asphalt.jpg':346,'facades.jpg':788,'foliage.webp':450,'frond.webp':67,'grass-n.jpg':100,'grass.jpg':377,'green.jpg':82,'hoodie.jpg':106,'jeans.jpg':162,'knit-n.jpg':28,'looks.jpg':60,'menu.jpg':135,'palmbark-n.jpg':20,'palmbark.jpg':80,'panes.png':7,'pavers.jpg':30,'assets/people.js':179,'planks.jpg':34,'print.png':19,'assets/rider.js':2253,'riders.jpg':79,'rock.jpg':44,'sand-n.jpg':15,'sand.jpg':9,'shoes.jpg':77,'skin.jpg':68,'sky.jpg':237,'slabs.jpg':24,'sunset.jpg':140,'twill-n.jpg':24,build:900,warm:700},
+const size={'three.module':692,'BufferGeometryUtils':32,'audio.js':21,'beacons.js':8,'bike.js':25,'bodies.js':13,'city.js':37,'coast.js':25,'config.js':12,'crew.js':18,'figure.js':24,'friends.js':9,'garage.js':14,'hair.js':11,'kit.js':5,'land.js':13,'limbs.js':5,'livery.js':8,'main.js':124,'mates.js':22,'missions.js':20,'moped.js':24,'nature.js':16,'night.js':14,'parts.js':10,'js/people.js':25,'physics.js':32,'police.js':5,'post.js':22,'js/rider.js':16,'roadside.js':14,'signs.js':17,'story.js':6,'streets.js':10,'studio.js':9,'surron.js':19,'tape.js':8,'town.js':11,'traffic.js':13,'vehicles.js':47,'wardrobe.js':19,'world.js':44,'asphalt-n.jpg':240,'asphalt.jpg':346,'facades.jpg':788,'foliage.webp':450,'frond.webp':67,'grass-n.jpg':100,'grass.jpg':377,'green.jpg':82,'hoodie.jpg':106,'jeans.jpg':162,'knit-n.jpg':28,'looks.jpg':60,'menu.jpg':135,'palmbark-n.jpg':20,'palmbark.jpg':80,'panes.png':7,'pavers.jpg':30,'assets/people.js':179,'planks.jpg':34,'print.png':19,'assets/rider.js':2253,'riders.jpg':79,'rock.jpg':44,'sand-n.jpg':15,'sand.jpg':9,'shoes.jpg':77,'skin.jpg':68,'sky.jpg':237,'slabs.jpg':24,'sunset.jpg':140,'twill-n.jpg':24,build:900,warm:700},
 got={},total=Object.values(size).reduce((a,b)=>a+b),born=performance.now();
 let shown=0,ended=false,over=false,waiting=false;
 const tips=[touch?'Pull the stick back to lift the front, then work the gas to stay in the white zone':'Hold Space to lift the front, then work the gas to stay in the white zone','Hit the ramps. Every one gives you a boost and throws you high',`In a wheelie, hold ${touch?'Hand drag':'H'} to hang off the side and touch the road`,'Different tricks in a row raise the multiplier. Repeats pay less','Land a flip on the back wheel and it pays double','Set both wheels down to bank the cash. Crash and you lose it','Pass cars close for extra cash, and watch for their turn signals','Swerve one way, then the other, without dropping the front'];

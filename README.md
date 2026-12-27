@@ -123,3 +123,7 @@ Progress is saved in the player's own browser (still under the game's first name
 tries. A public leaderboard would need a server.
 
 `roblox/` holds the earlier Roblox Studio version. The browser game does not use it.
+
+## Steam
+
+`steam/` wraps the game as a Windows app for Steam: see `steam/README.md`.

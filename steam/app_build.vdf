@@ -1,0 +1,14 @@
+"AppBuild"
+{
+	"AppID" "YOUR_APP_ID"
+	"Desc" "Rearbound 1.0.0"
+	"ContentRoot" "out\Rearbound-win32-x64"
+	"BuildOutput" "out\log"
+	"Depots"
+	{
+		"YOUR_DEPOT_ID"
+		{
+			"FileMapping" { "LocalPath" "*" "DepotPath" "." "recursive" "1" }
+		}
+	}
+}

@@ -167,3 +167,6 @@ export const COLORS = [
   { name: 'Gold', hex: '#d9a62e', cost: 16000 },
 ];
 export const mph = v => Math.round(v / 3 * 2.237);
+
+// On Steam (steam/) these three have names of their own.
+if (globalThis.desktop) for (const [model, name] of [['surron', 'Wisp'], ['macfox', 'Stoop X'], ['super73', 'Boardwalk']]) BIKES.find(b => b.model === model).name = name;

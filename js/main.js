@@ -18,6 +18,7 @@ import { drawGarage, outfit, owned, has, give, putOn, list, dressed } from './ga
 import { dressUp, lightUp } from './livery.js';
 import { materials } from './parts.js';
 import { buildSurron } from './surron.js';
+import { padMenus } from './pad.js';
 import { buildMoped } from './moped.js';
 import { buildWorld, groundShadow } from './world.js';
 import { buildStudio } from './studio.js';
@@ -51,7 +52,9 @@ const KEY = 'wheelie-highway'; // the game's first name; changing it would lose 
 const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], bikes: [0, 1], fit: {}, own: {}, fender: 100, fenders: {}, music: true, slowmo: true, looks: 'auto', level: 3, traffic: true, police: true, crew: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {}, name: '', stars: {}, daily: {}, coins: [], fun: {}, points: 0 };
 // Inside the iPhone and iPad app (ios/) this hands saves, vibration and the screen lock to iOS.
 const native = window.webkit?.messageHandlers?.game;
-try { Object.assign(save, JSON.parse(window.savedGame || localStorage.getItem(KEY)) || {}); } catch {}
+// Inside the Windows app (steam/): keeps the save in a file, and closes the window.
+const desktop = window.desktop;
+try { Object.assign(save, JSON.parse(window.savedGame || desktop?.saved || localStorage.getItem(KEY)) || {}); } catch {}
 delete save.night; // from when every ride started at night
 if (save.dark) save.time = 2; // and from when it was a switch
 delete save.dark;
@@ -64,6 +67,7 @@ const motors = () => BIKES[save.bike].maps, motor = () => motors()[save.map], sp
 const loading = window.loading; // the loading screen, in index.html
 const store = () => {
   native?.postMessage({ save: JSON.stringify(save) });
+  desktop?.save(JSON.stringify(save));
   try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {}
 };
 // Lifetime numbers for the rider's page. Saved along with the next thing worth saving.
@@ -1351,6 +1355,10 @@ function show(name) {
   aside();
 }
 const back = () => show(trail.pop() || home());
+padMenus({ page: () => page, view: () => look((view + 1) % (EYES + 1)), eyes: () => look(),
+  back: () => { if (page !== home()) back(); else if (page === 'pause') pause(false); },
+  pause: () => { if (mode !== 'menu') pause(!paused); else if (page === 'title' && ready) begin(); } });
+if (desktop) { document.body.classList.add('desktop'); $('filled').hidden = false; $('filled').setAttribute('aria-checked', desktop.filled); desktop.onfill(on => $('filled').setAttribute('aria-checked', on)); }
 // Keeps the light and its shadows on him.
 const follow = dt => world.follow(mode === 'crash' ? doll.now.pelvis : axle(floor()), free ? here.yaw : road.place(d).yaw, free ? dt : undefined, view === 2 ? Math.PI / 2 + 0.09 : cine * 0.55); // seen from the side, it moves round behind him
 // While a panel is open the frozen ride moves over into the space beside it.
@@ -1454,7 +1462,8 @@ $('menus').addEventListener('click', e => {
   if (b.dataset.fun) { save.fun[b.dataset.fun] = !save.fun[b.dataset.fun]; modes(); store(); return drawPage(); }
   if (b.id === 'start') return begin();
   if (b.id === 'roam') return begin(true);
-  if (b.id === 'leave') return leave();
+  if (b.id === 'leave') { if (desktop) { store(); return desktop.quit(); } return leave(); }
+  if (b.id === 'filled') { desktop.fill(b.getAttribute('aria-checked') !== 'true').then(on => b.setAttribute('aria-checked', on)); return; }
   if (b.id === 'again2') return show('title');
   if (b.id === 'resume') return pause(false);
   if (b.id === 'quit') return quit();
