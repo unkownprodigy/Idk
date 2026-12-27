@@ -89,6 +89,11 @@ export class Ground {
   // How far a camera can go from a to b before a wall is in the way, 0..1.
   sight(a, b) {
     const u = this.rooms.unit, d = V().subVectors(b, a), p = V(); let far = 1;
+    if (u) { // looks through the open door, in as well as out
+      const q = Rooms.local(u, a.x, a.z, {}), e = Rooms.local(u, b.x, b.z, {}), t = (-0.25 - q.z) / (e.z - q.z);
+      if (q.z > -0.95 && q.z < 1 && e.z > 0 && q.x > DOOR[0] * u.w && q.x < DOOR[1] * u.w) return 1; // on the threshold
+      if (t > 0 && t < 1) { const x = mix(q.x, e.x, t) / u.w, m = 0.35 / u.w; if (x > DOOR[0] + m && x < DOOR[1] - m && mix(a.y, b.y, t) < KERB + DOOR[2] - 0.4 && (e.z > 0 || e.z > 0.6 - DEEP && Math.abs(e.x) < u.w / 2 - 0.6)) return 1; }
+    }
     if (u && this.rooms.inside) { // stays in the room with him
       const q = Rooms.local(u, a.x, a.z, {}), e = Rooms.local(u, b.x, b.z, {});
       for (const [from, to, lim] of [[q.x, e.x, u.w / 2 - 0.6], [-q.x, -e.x, u.w / 2 - 0.6], [q.z, e.z, -0.9], [-q.z, -e.z, DEEP - 0.6], [a.y, b.y, 12.6 + KERB]]) if (to > lim && to > from) far = Math.min(far, clamp((lim - from) / (to - from), 0.12));
