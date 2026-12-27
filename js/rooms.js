@@ -319,7 +319,7 @@ export class Rooms {
   // near: whether he is on foot and close enough. Fades the painted front out and the room in behind it.
   update(dt, x, z, scene, eye) {
     const { at: A, size, lamp, day, open } = indoors, u = this.unit;
-    if (!u) { this.shown = 0; open.value = 0; size.value.x = 0; return; }
+    if (!u) { this.inside = false; this.shown = 0; open.value = 0; size.value.x = 0; return; }
     this.shown = Math.min(1, this.shown + dt * 3);
     if (!this.group.visible) { this.group.visible = true; scene.add(this.people.group, ...this.guests || []); }
     open.value = this.shown; A.value.set(u.x, u.z, u.nx, u.nz); size.value.set(u.w, DEEP, HIGH, KERB + 0.02);

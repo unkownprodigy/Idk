@@ -43,6 +43,7 @@ import { record, recording, stop as cut, keep, canRecord } from './clip.js';
 import { Run, FUN as MODES, COINS, find, opened, total, fill, dayOf, levelOf, rank, rankAt } from './missions.js';
 import { drawStory, drawJobs, drawBrief, drawResult } from './story.js';
 import { Beacons } from './beacons.js';
+import { POWERS, Echoes, Twister, Meteors, BLAST, UNDER } from './powers.js';
 import { SOUTH, NORTH, SIDE as EDGE_OF_TOWN } from './town.js';
 import { TUNNEL } from './ramps.js';
 
@@ -55,12 +56,13 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway'; // the game's first name; changing it would lose everyone's progress
-const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], bikes: [0, 1], fit: {}, own: {}, fender: 100, fenders: {}, music: true, slowmo: true, looks: 'auto', level: 3, traffic: true, police: true, crew: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {}, name: '', stars: {}, daily: {}, coins: [], fun: {}, points: 0 };
+const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], bikes: [0, 1], fit: {}, own: {}, fender: 100, fenders: {}, music: true, slowmo: true, looks: 'auto', level: 3, traffic: true, police: true, crew: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {}, name: '', stars: {}, daily: {}, coins: [], fun: {}, points: 0, powers: { rewind: true } };
 // Inside the iPhone and iPad app (ios/) this hands saves, vibration and the screen lock to iOS.
 const native = window.webkit?.messageHandlers?.game;
 // Inside the Windows app (steam/): keeps the save in a file, and closes the window.
 const desktop = window.desktop;
 try { Object.assign(save, JSON.parse(window.savedGame || desktop?.saved || localStorage.getItem(KEY)) || {}); } catch {}
+save.powers = { rewind: true, ...save.powers };
 delete save.night; // from when every ride started at night
 if (save.dark) save.time = 2; // and from when it was a switch
 delete save.dark;
@@ -116,6 +118,7 @@ underBike.matrixAutoUpdate = underWheel.matrixAutoUpdate = false;
 scene.add(underBike, underWheel);
 
 const gang = new Gang(scene, clothes, wheelOut, PHONE); // his crew
+const echoes = new Echoes(scene, clothes), twister = new Twister(scene), meteors = new Meteors(scene);
 fit(save.bike, mine());
 
 const HOURS = [['dusk', 'Sunset'], ['day', 'Day'], ['night', 'Night'], ['rain', 'After rain'], ['storm', 'Storm']];
@@ -137,7 +140,7 @@ const paint = () => {
   camera.updateMatrixWorld();
   mirror.draw(scene, camera, wheel.setFromMatrixPosition(bike.root.matrixWorld), free ? 99 : mode === 'crash' ? 0 : (ride.height - UP + 0.24) * UNITS);
   const [glow_, floor_] = night.value ? [0.75, 0.62] : dusk.value ? [0.36, 0.86] : [0.26, 0.93];
-  lens.draw(scene, camera, { bike: V(0, 2.4, -1.6).applyMatrix4((mode === 'crash' || mode === 'foot') && !tape.on ? new THREE.Matrix4().setPosition(doll.now.pelvis) : bike.root.matrixWorld), sun: rooms.inside ? null : free || Math.abs(onRoad().x) > EDGE || d < TUNNEL.from || d > TUNNEL.to ? world.sun() : null, light: rooms.inside || storm.value || !world.light.castShadow || !free && d > TUNNEL.from && d < TUNNEL.to ? null : toLight.subVectors(world.light.position, world.light.target.position).normalize(), rain: rain.value, drops: storm.value * (view === EYES || tape.on ? 0.5 : 1) * shower.uniforms.much.value, flash: bolt.value, alarm: alarm(), night: night.value, dt: paused ? 0 : clock - drawn, focus: orbit ? orbit.away : tape.on ? seenFrom : 0, rush: calm || mode !== 'ride' ? 0 : clamp((ride.speed - 60) / 90, 0, 0.6) + rush * 0.7 + (1 - bullet) * 0.6, clock, glow: glow_, floor: floor_, warm: night.value ? 0.4 : 1 });
+  lens.draw(scene, camera, { bike: V(0, 2.4, -1.6).applyMatrix4((mode === 'crash' || mode === 'foot') && !tape.on ? new THREE.Matrix4().setPosition(doll.now.pelvis) : bike.root.matrixWorld), sun: rooms.inside ? null : free || Math.abs(onRoad().x) > EDGE || d < TUNNEL.from || d > TUNNEL.to ? world.sun() : null, light: rooms.inside || storm.value || !world.light.castShadow || !free && d > TUNNEL.from && d < TUNNEL.to ? null : toLight.subVectors(world.light.position, world.light.target.position).normalize(), rain: rain.value, drops: storm.value * (view === EYES || tape.on ? 0.5 : 1) * shower.uniforms.much.value, flash: bolt.value, alarm: alarm(), night: night.value, dt: paused ? 0 : clock - drawn, focus: orbit ? orbit.away : tape.on ? seenFrom : 0, rush: calm || mode !== 'ride' ? 0 : clamp((ride.speed - 60) / 90, 0, 0.6) + rush * 0.7 + (1 - bullet) * 0.6, clock, glow: glow_, floor: floor_, warm: night.value ? 0.4 : 1, neon: tape.on ? neon && 2000 : neon, past: tape.on || paused ? 0 : past });
   drawn = clock;
 };
 
@@ -614,7 +617,7 @@ function buttons() {
   zone.addEventListener('pointercancel', stop);
   return () => { thumbs.clear(); read(); };
 }
-const hurry = () => { if (mode === 'crash' && crashTimer < 2) crashTimer = 0; }; // any press gets him straight back up
+const hurry = () => { if (mode === 'crash' && crashTimer < 2 && !wants()) crashTimer = 0; }; // any press gets him straight back up
 addEventListener('contextmenu', e => { if (touching) e.preventDefault(); });
 // On foot: a finger or the mouse anywhere right of the stick looks round.
 function roam() {
@@ -627,6 +630,12 @@ function roam() {
   for (const k of ['hop', 'ridebtn']) $(k).addEventListener('click', e => { e.currentTarget.blur(); if (!paused) getOff(); });
   return () => { id = null; };
 }
+{ // held down, like nitro
+  const b = $('rewind'), off = () => { touch.rewind = 0; };
+  b.addEventListener('pointerdown', e => { e.preventDefault(); touch.rewind = 1; try { b.setPointerCapture(e.pointerId); } catch {} });
+  for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(k, off);
+  addEventListener('blur', off);
+}
 const sticks = [joystick(), buttons(), roam()];
 const showTouch = () => { touching = true; document.body.classList.add('touch'); };
 if (PHONE) showTouch();
@@ -634,6 +643,86 @@ addEventListener('touchstart', showTouch, { once: true, passive: true });
 // The ring around the chosen button shows for keys only
 addEventListener('keydown', () => document.body.classList.add('typing'), true);
 addEventListener('pointerdown', () => document.body.classList.remove('typing'), true);
+
+// ---------------------------------------------------------------- powers
+// In the full game, and not on a mission: those are to be ridden as they are. See powers.js.
+const power = id => !DEMO && !job && save.learned && !!save.powers[id];
+let neon = 0, past = 0, charge = 1, back_ = 0, banked = 0; // neon: how far the world of light has spread. past: how much time is running backwards. charge: what is left to rewind on. banked: how many combos were paid
+// What the ride was at a step of the tape, so that it can go on from there.
+const snap = () => mode !== 'ride' ? null : { ride: { ...ride, trick: null }, score: { ...score, recent: [...score.recent] }, banked, swerve: { ...swerve }, d, x, heading, free, here: { ...here }, spin, frontSpin, wear, camYaw, camX };
+const remembered = () => { const f = tape.frames.at(-1); if (f && f.now === undefined) f.now = snap(); };
+const wants = () => { let pads = []; try { pads = navigator.getGamepads?.() || []; } catch {} return !!(keys.KeyR || touch.rewind || [...pads].some(p => p?.mapping === 'standard' && p.buttons[14]?.pressed)); };
+const canRewind = () => power('rewind') && charge > 0.08 && (mode === 'ride' || mode === 'crash') && tape.frames.some(f => f.now && f.now.free === free);
+// Runs time backwards for as long as it is held: him, his bike and the traffic, off the same tape the replay plays. True while it does.
+function rewind(real) {
+  const on = !paused && wants() && !rewind.spent && canRewind();
+  if (!wants()) rewind.spent = false;
+  if (!on) {
+    past = Math.max(0, past - real * 4);
+    charge = Math.min(1, charge + real / 22);
+    if (rewind.on) { rewind.on = false; surge(); buzz(30); been.length = 0; }
+    return false;
+  }
+  if (!rewind.on) { rewind.on = true; back_ = 0; whoosh(0.8, 380); buzz([12, 20, 12]); echoes.hide(); }
+  past = Math.min(1, past + real * 7);
+  charge = Math.max(0, charge - real / 5);
+  if (charge <= 0.08) { rewind.spent = true; toast('Rewind is filling up again', '', 1600); }
+  if (mode === 'crash') { // up off the road, bike and all
+    while (tape.frames.length && !tape.frames.at(-1).now) tape.frames.pop();
+    loose.delete(bikeBody); loose.delete(doll);
+    bike.root.matrixAutoUpdate = false; scene.add(bike.root);
+    mode = 'ride'; doll = null; body = new Body(); loosen = 0.1;
+  }
+  back_ += real * 45; // half as fast again as it went forwards
+  let f = null;
+  while (back_ >= 1 && tape.frames.length > 1) { back_--; const last = tape.frames.pop(); if (last.now && last.now.free === free) f = last; }
+  if (!f) return true;
+  const n = f.now;
+  ride = { ...n.ride };
+  score = n.banked === banked ? { ...n.score, recent: [...n.score.recent] } : newScore(); // what has been paid isn't paid twice
+  swerve = { ...n.swerve };
+  ({ d, x, heading, spin, frontSpin, wear, camYaw, camX } = n);
+  Object.assign(here, n.here);
+  tape.cars.forEach((c, i) => { const was = f.cars[i]; if (was) Object.assign(c, was); });
+  tricks.forEach(k => { k.on = false; k.paid = false; });
+  glide.forget(); spare = 0; wasAir = ride.air; boosted = false;
+  return true;
+}
+// Thrown up off the ground, by the wind or a blast: metres a second.
+function launch(up_, spin_ = 0) {
+  ride.rise = Math.max(ride.rise, up_); ride.height += 0.12; ride.hill = false;
+  ride.pitchVel += spin_;
+  rush = 1; shake = Math.max(shake, 0.6);
+  thud(0.7, 260, 0.5); whoosh(0.9, 700); buzz([30, 20, 60]);
+}
+const way_ = (far, across) => { const p = free ? { x: here.x - Math.sin(here.yaw) * far + Math.cos(here.yaw) * across, z: here.z - Math.cos(here.yaw) * far - Math.sin(here.yaw) * across } : (([px, pz]) => ({ x: px, z: pz }))(spotAt(d + far, clamp(x + across, -30, 30))); return p; };
+let howl = 0;
+function empower(dt) {
+  neon = power('neon') && mode !== 'menu' ? Math.min(2000, neon + dt * (90 + neon * 1.6)) : 0;
+  const riding_ = mode === 'ride', p = axle(), up_ = Math.max(floor(), 0), o = { ahead: way_, height: (px, pz) => free ? land.height(px, pz) : 0, from: p, eye: camera.position, neon: neon > 0, speed: riding_ ? ride.speed : 0, dark: night.value ? 1 : dusk.value * 0.4 + storm.value * 0.4, loose: riding_ && ride.height * UNITS - up_ < 26 };
+  if (power('echo') && riding_ && !rewind.on) { const yaw = place(d).yaw - heading; echoes.step(dt, { bike, figure: rider, look: outfit(save).look, floor: ground(d, x, under).h * UNITS, right: V(Math.cos(yaw), 0, -Math.sin(yaw)), on: V(-Math.sin(yaw), 0, -Math.cos(yaw)), clock }); } else if (echoes.all) echoes.hide();
+  const deep = !free && d > TUNNEL.from - 200 && d < TUNNEL.to + 60, out = mode !== 'menu' && !(mode === 'foot' && rooms.inside) && !deep;
+  if (power('twister') && out) {
+    const { near, throws } = twister.step(dt, o);
+    if (near > 0 && riding_) { // it draws him in, and round
+      const go = V(twister.at.x - p.x, 0, twister.at.z - p.z).normalize(), yaw = place(d).yaw - heading, side = go.x * Math.cos(yaw) - go.z * Math.sin(yaw), pull = near * near * 15 * dt;
+      if (free) { const nx = here.x + go.x * pull, nz = here.z + go.z * pull; if (land.roomy(nx, nz)) { here.x = nx; here.z = nz; } } else x += clamp(side, -1, 1) * pull;
+      shake = Math.max(shake, near * 0.22);
+    }
+    if (near > 0.05 && clock > howl) { howl = clock + 0.5; whoosh(0.2 + near * 0.6, 160 + near * 240); }
+    if (throws) { launch(21, 0.6); ride.turnVel += (Math.random() < 0.5 ? -1 : 1) * 5; move('Tornado', 150); }
+  } else if (twister.group.visible) twister.hide();
+  if (power('meteors') && out) {
+    for (const m of meteors.step(dt, o)) {
+      const far = Math.hypot(m.at.x - p.x, m.at.z - p.z), wide = BLAST * m.size, loud = clamp(1.2 - far / 230, 0, 1);
+      thud(loud, 90, 0.8); shake = Math.max(shake, loud * 0.7);
+      emit(m.at, V(0, 16, 0), 40, 46); puff(m.at, V(0, 7, 0), 12, 2.6);
+      if (!riding_ || ride.air > 0.5) continue;
+      if (far < UNDER * m.size) { crash('Hit by a meteor'); break; }
+      if (far < wide) { launch(9 + 9 * (1 - far / wide)); move('Meteor blast', 90); }
+    }
+  } else if (meteors.all.some(m => m.on)) meteors.hide();
+}
 
 // Nitro and slow motion run on flow: riding on one wheel and doing tricks fills it.
 const want = { nitro: false, slow: false };
@@ -902,6 +991,7 @@ function step() {
   const done = stepScore(score, ride, STEP, paying);
   if (talk.errand) talk.saw('wheelie', Math.max(score.time, done?.longest || 0));
   if (done) {
+    banked++;
     const record = done.longest > save.best;
     save.cash += done.cash;
     earn(done.cash * 0.2);
@@ -1627,6 +1717,7 @@ function drawMate() {
   if (pill.lastElementChild.textContent !== far) pill.lastElementChild.textContent = far;
 }
 function draw() {
+  { const can = power('rewind') && (mode === 'ride' || mode === 'crash'), b = $('rewind'); if (b.hidden === can) b.hidden = !can; if (can) { const n = Math.round(charge * 40) / 40; if (texts.charge !== n) b.style.setProperty('--full', texts.charge = n); b.classList.toggle('now', mode === 'crash'); b.classList.toggle('on', !!rewind.on); } }
   document.body.classList.toggle('learned', !!save.learned);
   drawGoal();
   { const off = !canLeave(); if ($('hop').hidden !== off) $('hop').hidden = off; if (mode === 'foot') { const act = !!near && !talk.on; $('act').hidden = !act; if (act) write('do', near.text); const by = Math.hypot(park.x - walker.x, park.z - walker.z) < 9; write('mount', by ? 'Ride' : 'Get bike'); } }
@@ -1708,6 +1799,7 @@ function drawPage() {
   $('prices').innerHTML = [['Wheelie', `$${COMBO.cashPerSecond} a second`], ['Holding a trick', `+$${COMBO.trickPerSecond} a second`], ['Swerve', `from $${COMBO.swerve + 2}`], ['Close pass', `$${COMBO.close}`], ['Inches away', `$${COMBO.inches}`], ['Over a car', `$${COMBO.jumpCar}`], ['360 spin', `$${COMBO.spin}`], ['Backflip', `$${COMBO.backflip}`], ['Frontflip', `$${COMBO.frontflip}`], ['Landing on one wheel', 'pays double']].map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('');
   $('stake').textContent = score.cash >= 1 ? `Loses ${dollars(Math.floor(score.cash))}` : '';
   if (page === 'garage') drawGarage($, save, tab, trying); else if (page === 'story') drawStory($, save); else if (page === 'missions') drawJobs($, save); else if (page === 'brief') drawBrief($, save, asked); else if (page === 'result') drawResult($, save, outcome);
+  if (page === 'powers') $('switches').innerHTML = POWERS.map(p => `<button class="row switch" role="switch" data-power="${p.id}" aria-checked="${!DEMO && !!save.powers[p.id]}"><b>${p.name}<small>${p.about}</small></b>${DEMO ? '<svg aria-hidden="true"><use href="#i-lock"/></svg>' : '<em></em>'}</button>`).join('');
   $('onjob').hidden = !job; $('story_').textContent = save.stars.s16 ? 'Done' : save.stars.s1 ? 'Carry on' : 'Start here';
   $('mute').setAttribute('aria-checked', !save.muted);
   $('music').setAttribute('aria-checked', save.music);
@@ -1790,6 +1882,7 @@ $('menus').addEventListener('click', e => {
   if (b.id === 'again3') return take_(job.job.id);
   if (b.id === 'drop' || b.id === 'rideon') { drop(); return pause(false); }
   if (b.dataset.job) { asked = b.dataset.job; if (page !== 'result') trail.push(page); return show('brief'); }
+  if (b.dataset.power) { if (DEMO) { trail.push(page); return show('full'); } save.powers[b.dataset.power] = !save.powers[b.dataset.power]; store(); drawPage(); $('powers').querySelector(`[data-power=${b.dataset.power}]`).focus({ preventScroll: true }); if (paused) { empower(0); paint(); } return; }
   if (b.dataset.fun) { save.fun[b.dataset.fun] = !save.fun[b.dataset.fun]; modes(); store(); return drawPage(); }
   if (b.id === 'start') return begin();
   if (b.id === 'roam' && DEMO) { trail.push(page); return show('full'); }
@@ -2253,9 +2346,9 @@ function between(draw) {
   sit_(o);
   try { draw(); } finally { sit_(glide.back(o)); }
 }
-function tick(dt) {
+function tick(dt, undoing = false) {
   clock += dt;
-  if (mode === 'ride') {
+  if (undoing) nitro = 0; else if (mode === 'ride') {
     readInput(dt);
     flowing(dt);
     spare = Math.min(spare + dt, 0.1);
@@ -2266,7 +2359,8 @@ function tick(dt) {
   rush = Math.max(rush, 0.75 * nitro);
   dash.value = (dash.value + dt * (0.9 + rush * 3)) % 1000;
   shown += (Math.max(ride.speed, ride.owed * UNITS) - shown) * Math.min(1, dt * 10); // the speed he is being given, not what the climb leaves him
-  drive(dt);
+  empower(undoing ? 0 : dt);
+  if (undoing) fleet.draw(0, onRoad().d, busy_()); else drive(dt);
   tumble(dt);
   between(() => drawBike(dt));
   rideAlong(dt);
@@ -2294,7 +2388,7 @@ function again(real) {
   clock += o.dt;
   seenFrom = o.focus;
   if (o.cut) lens.was.set(1e9, 0, 0);
-  rider.showHead(true); beacons.group.visible = false;
+  rider.showHead(true); beacons.group.visible = false; echoes.hide(); twister.hide(); meteors.hide();
   world.tick(o.dt, camera);
   world.follow(o.middle, Math.atan2(-o.way.x, -o.way.z), free ? o.dt : undefined);
   fleet.eye.copy(camera.position);
@@ -2314,15 +2408,16 @@ function loop(now) {
   if (showroom) { clock += Math.min(real, 0.05); return paint(); }
   if (paused || mode === 'menu') return; // the picture on the main menu doesn't move
   pace += (1 - pace) * Math.min(1, real * 1.6);
+  const undoing = rewind(Math.min(real, 0.05));
   world.tick(Math.min(real, 0.05), camera, axle(floor()));
   // Time stretches at the top of a big jump, while he is up to something.
   const apex = save.slowmo && !calm && mode === 'ride' && ride.air > 0.35 && ride.air + ride.left > 1.5 && Math.abs(ride.rise) < 3.4 && (Math.abs(ride.flip) > 1 || Math.abs(ride.turned) > 1 || tricks.some(k => k.on));
   moment = mode === 'ride' ? Math.max(0, moment - Math.min(real, 0.05)) : 0;
   const crawl = want.on ? 0.32 : apex ? 0.42 : moment > 0 ? 0.45 : 1;
   bullet += (crawl - bullet) * Math.min(1, real * (crawl < 1 ? 9 : 5));
-  tick(Math.min(real, 0.05) * (mode === 'crash' ? pace : bullet));
+  tick(Math.min(real, 0.05) * (mode === 'crash' ? pace : bullet), undoing);
   paint();
-  if (mode !== 'foot') remember(Math.min(real, 0.05) * (mode === 'crash' ? pace : bullet));
+  if (mode !== 'foot' && !undoing) { remember(Math.min(real, 0.05) * (mode === 'crash' ? pace : bullet)); remembered(); }
   // Drop the bike's reflection, then resolution, then shadows, if the device can't keep up. A steady 30 fps
   // (low power mode) is left alone.
   // One very long frame is a hiccup, but several in a row are not.
@@ -2382,7 +2477,7 @@ setTimeout(function next() {
 }, 1500);
 
 // Used by tests/browser.js
-window.game = { paint, walker, rooms, walls, talk, people, furnish, getOff, getOn, dismount, saddle, lift, greet, knocked, FRONTS, get near() { return near; }, get hop() { return hop; }, get fallen() { return fallen; }, get park() { return park; }, fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt) { world.tick(dt, camera); tick(dt); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
+window.game = { rewind, remembered, launch, echoes, twister, meteors, get powers() { return { neon, past, charge }; }, paint, walker, rooms, walls, talk, people, furnish, getOff, getOn, dismount, saddle, lift, greet, knocked, FRONTS, get near() { return near; }, get hop() { return hop; }, get fallen() { return fallen; }, get park() { return park; }, fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt, back) { world.tick(dt, camera); tick(dt, back); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === window.top && 'serviceWorker' in navigator && location.protocol === 'https:') {

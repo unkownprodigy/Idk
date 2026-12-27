@@ -96,8 +96,33 @@ export class Lens {
       void main(){ vec2 o=(at-sun)*vec2(aspect,1.); vec3 c=texture2D(map,at).rgb; gl_FragColor=vec4(step(.99999,texture2D(depth,at).r)*c*c*exp(-dot(o,o)*7.),1.); }`);
     this.stream = pass({ map: none, sun: v2(), far: 1 }, `uniform sampler2D map; uniform vec2 sun; uniform float far;
       void main(){ vec2 s=(sun-at)*far/10.; vec3 c=vec3(0.); float k=1.; for(int i=0;i<10;i++){ c+=texture2D(map,at+s*float(i)).rgb*k; k*=.9; } gl_FragColor=vec4(c/6.5,1.); }`);
-    this.last = pass({ map: none, meter: none, night_: 0, depth: none, near: none, wide: none, shade: none, wet: none, beams: none, lens: mat(), unlens: mat(), world: mat(), before: mat(), bike: v3(), sun: v3(), px: v2(), glow: 0.5, rush: 0, clock: 0, warm: 0, blur: 0, drops: 0, flash: 0, alarm: v2(), level: 0, focus: 0, aspect: 1, streaming: 0 }, `
-      ${PLACE} uniform sampler2D meter,map,near,wide,shade,wet,beams; uniform mat4 world,before; uniform vec3 bike,sun; uniform vec2 px; uniform vec2 alarm; uniform float night_,glow,rush,clock,warm,blur,drops,flash,level,focus,aspect,streaming;
+    this.last = pass({ map: none, meter: none, night_: 0, depth: none, near: none, wide: none, shade: none, wet: none, beams: none, lens: mat(), unlens: mat(), world: mat(), before: mat(), bike: v3(), sun: v3(), px: v2(), glow: 0.5, rush: 0, clock: 0, warm: 0, blur: 0, drops: 0, flash: 0, alarm: v2(), level: 0, focus: 0, aspect: 1, streaming: 0, neon: 0, past: 0 }, `
+      ${PLACE} uniform sampler2D meter,map,near,wide,shade,wet,beams; uniform mat4 world,before; uniform vec3 bike,sun; uniform vec2 px; uniform vec2 alarm; uniform float night_,glow,rush,clock,warm,blur,drops,flash,level,focus,aspect,streaming,neon,past;
+      // A world of light: every edge in the picture glows, the ground is a grid, and the sky an old arcade's. It spreads out from him.
+      vec3 neons(vec3 c){
+        float d=texture2D(depth,at).r; vec3 v=seen(at), w=(world*vec4(v,1.)).xyz, eye=world[3].xyz, way=normalize(w-eye); float far=-v.z, off=distance(w.xz,bike.xz);
+        bool sky=d>.99999; float reach=sky?900.:off, in_=neon>1990.?1.:smoothstep(0.,14.,neon-reach); if(in_<=0.) return c;
+        vec3 o;
+        if(sky){
+          float h=way.y; o=mix(vec3(.42,.03,.36),vec3(.02,.01,.09),smoothstep(0.,.34,h));
+          vec3 s=normalize(vec3(-.25,.15,-1.)); float r=length(way-s)/.2, bar=step(.22+max(0.,.5-(way.y-s.y)*5.)*.3,fract((way.y-s.y)*32.));
+          o=mix(o,mix(vec3(1.,.12,.5),vec3(1.,.8,.25),smoothstep(-.18,.18,way.y-s.y)),smoothstep(1.,.97,r)*max(bar,step(.02,way.y-s.y))); o+=vec3(1.,.15,.5)*exp(-max(0.,r-1.)*2.2)*.22;
+          vec2 g=floor(way.xy*190.+way.zz*70.); o+=step(.9965,fract(sin(dot(g,vec2(12.98,78.23)))*43758.5))*smoothstep(.1,.35,h)*.8;
+        } else {
+          float edge=0., halo=0.;
+          for(int k=1;k<3;k++){ vec2 q=px*(k==1?1.2:3.6)*max(1.,.0011/px.y); float a=1./seen(at+vec2(q.x,0.)).z,b=1./seen(at-vec2(q.x,0.)).z,e=1./seen(at+vec2(0.,q.y)).z,f=1./seen(at-vec2(0.,q.y)).z, m=1./v.z;
+            float bend=(abs(a+b-2.*m)+abs(e+f-2.*m))/abs(m); vec3 cx=texture2D(map,at+vec2(q.x,0.)).rgb-texture2D(map,at-vec2(q.x,0.)).rgb, cy=texture2D(map,at+vec2(0.,q.y)).rgb-texture2D(map,at-vec2(0.,q.y)).rgb;
+            float hit=max(smoothstep(.012,.06,bend),smoothstep(.22,.62,length(cx)+length(cy))*.75); if(k==1) edge=hit; else halo=hit; }
+          vec3 tint=mix(vec3(.05,.95,1.),vec3(1.,.12,.78),smoothstep(-20.,34.,w.y+sin(w.x*.021+w.z*.013)*26.)); tint=mix(tint,vec3(.62,.3,1.),smoothstep(40.,150.,w.y));
+          float fog_=exp(-far*.0028);
+          o=c*c*vec3(.1,.08,.22)+vec3(.012,.006,.03)+tint*(edge*1.05+halo*.3)*(.35+.65*fog_);
+          vec3 n=normalize(cross(dFdx(w),dFdy(w))); if(abs(n.y)>.8&&w.y<bike.y+2.){ vec2 g=abs(fract(w.xz/9.)-.5)*9., s=fwidth(w.xz)*1.1+.05; float l=max(smoothstep(s.x,0.,4.5-g.x),smoothstep(s.y,0.,4.5-g.y)); o+=vec3(.1,.45,1.)*l*.6*exp(-far*.012); }
+          float me=1.-smoothstep(2.6,3.6,distance(w,bike)); o=mix(o,c*1.05+tint*edge*.25,me); // he keeps his own colours
+        }
+        { float top=max(c.r,max(c.g,c.b)), pure=top-min(c.r,min(c.g,c.b)); o=mix(o,c*1.15,smoothstep(.34,.6,pure)*smoothstep(.5,.8,top)*(sky?step(c.g*1.3,c.r):smoothstep(260.,180.,off))); } // fire, and his echoes, are light already
+        o+=vec3(.6,.95,1.)*exp(-abs(neon-reach-7.)*.12)*step(neon,1200.)*.9; // the wave as it passes
+        return mix(c,o,in_);
+      }
       vec3 disc(vec2 c,float r,vec3 tint){ vec2 o=(at-c)*vec2(aspect,1.); float d=length(o)/r; return tint*smoothstep(1.,.86,d)*(.45+.55*d*d); }
       // Water on the lens: small drops that dry up where they land, and a few that run down. xy: how each one bends the picture
       vec3 water(vec2 p,float t){
@@ -147,6 +172,7 @@ export class Lens {
             vec2 o=(at-sun.xy)*vec2(aspect,1.); g+=vec3(1.,.72,.42)*in_*2.*exp(-abs(o.y)*90.)*exp(-abs(o.x)*2.6);
           }
         }
+        if(neon>0.){ c=neons(c); g*=.45; }
         g*=vec3(1.08,.97,.9); // light scattered inside the camera comes back warm
         c=1.-(1.-min(c,1.))*(1.-min(g,1.));
         if(level>1.5){ float e=clamp(pow(mix(.52,.2,night_)/max(texture2D(meter,vec2(.5)).r,.03),.42),.78,1.34); vec3 n=c*c; n*=e*e; n=n/(1.+n*max(0.,e*e-1.)); c=sqrt(clamp(n,0.,1.)); }
@@ -156,6 +182,10 @@ export class Lens {
         float l=dot(c,vec3(.3,.59,.11));
         c=mix(c,c*c*(3.-2.*c),.2);
         c*=mix(vec3(1.),mix(vec3(.965,.99,1.045),vec3(1.025,1.,.965),smoothstep(.15,.75,l)),warm);
+        if(past>.01){ // time running backwards: colder, and torn like an old tape
+          float line=fract(at.y*3.-clock*.021), tear=smoothstep(.06,0.,abs(line-.5))*past; vec2 q=at+vec2(tear*.03+(grit(vec2(floor(at.y*240.),clock))-.5)*.006*past,0.);
+          vec3 old=vec3(texture2D(map,q+vec2(.004*past,0.)).r,texture2D(map,q).g,texture2D(map,q-vec2(.004*past,0.)).b); float grey=dot(old,vec3(.3,.59,.11));
+          c=mix(c,mix(old,vec3(grey),.65)*vec3(.8,1.,1.25)*(.88+.12*sin(at.y*700.))+tear*.12,past); }
         c*=1.-r*r*.24;
         { // what a sensor adds: noise, most of it in the shade, a little of it coloured, and no two pictures alike
           vec2 q=gl_FragCoord.xy+vec2(mod(clock,61.)*7.,mod(clock,53.)*11.); vec3 n=fract(sin(vec3(dot(q,vec2(12.9898,78.233)),dot(q,vec2(39.346,11.135)),dot(floor(q*.5),vec2(73.156,52.235))))*43758.5453)-.5;
@@ -174,7 +204,7 @@ export class Lens {
   #pass(material, to, set) { for (const k in set) material.uniforms[k].value = set[k]; this.quad.material = material; this.renderer.setRenderTarget(to); this.renderer.render(this.stage, this.eye); }
   // o: { rush: how fast it feels 0..1, clock, dt: seconds since the last picture, glow, floor: how bright a thing has to be to glow, warm, bike, sun: the way to it, or nothing, rain, night, focus: how far off, for a photo }
   draw(scene, camera, o) {
-    const { renderer, level, shot, last } = this;
+    const { renderer, shot, last } = this, level = o.neon || o.past ? Math.max(1, this.level) : this.level; // those two are made here
     if (!level) return renderer.render(scene, camera);
     const { x: w, y: h } = renderer.getDrawingBufferSize(this.size);
     if (shot.width !== w || shot.height !== h) {
@@ -228,7 +258,7 @@ export class Lens {
       this.metered.reverse(); this.fresh = false;
     }
     this.#pass(last, null, { map, depth, meter: this.metered[0].texture, night_: o.night, near: a.texture, wide: d.texture, shade: shade.texture, wet: wet.texture, beams: beams2.texture, lens, unlens, world, before: this.before, bike: o.bike, sun: new THREE.Vector3(sun.x, sun.y, flare * (o.sun ? 1 : 0)),
-      px, glow: o.glow, rush: o.rush, clock: o.clock % 97 * 60 | 0, warm: o.warm, blur, drops: o.drops || 0, flash: o.flash || 0, alarm: o.alarm || new THREE.Vector2(), level, focus: o.focus || 0, aspect: w / h, streaming });
+      px, glow: o.glow, rush: o.rush, clock: o.clock % 97 * 60 | 0, warm: o.warm, blur, drops: o.drops || 0, flash: o.flash || 0, alarm: o.alarm || new THREE.Vector2(), level, focus: o.focus || 0, aspect: w / h, streaming, neon: o.neon || 0, past: o.past || 0 });
     this.before.copy(this.now); this.was.copy(camera.position);
     renderer.shadowMap.autoUpdate = shadows;
   }
