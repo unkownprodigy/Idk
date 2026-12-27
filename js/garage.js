@@ -1,6 +1,7 @@
 // Everything his money buys besides motors, and the garage page that sells it. A tap tries a thing on; what he doesn't own yet he can then buy.
 // Saves remember things by their place in these lists, so new ones go at the end.
 import { BIKES, COLORS, FENDER, mph } from './config.js';
+import { DEMO } from './demo.js';
 
 const shades = (own, cost, list) => [{ name: own, cost: 0 }, ...list.map(([name, hex, price = cost]) => ({ name, hex, cost: price }))];
 export const SHOP = {
@@ -52,7 +53,8 @@ const LISTS = { color: 'colors', map: 'maps', bike: 'bikes' }; // the first thin
 export const list = (save, kind) => kind === 'map' ? BIKES[save.bike].maps : SHOP[kind];
 export const owned = (save, kind) => LISTS[kind] ? save[LISTS[kind]] : save.own[kind] ||= [0];
 export const fitted = (save, kind) => (LISTS[kind] ? save[kind] : save.fit[kind]) || 0;
-export const has = (save, kind, i) => list(save, kind)[i]?.cost === 0 || owned(save, kind).includes(i);
+export const shut = (kind, i) => DEMO && kind === 'bike' && i > 0; // only in the full game
+export const has = (save, kind, i) => !shut(kind, i) && list(save, kind)[i]?.cost === 0 || owned(save, kind).includes(i);
 export const give = (save, kind, name) => { const i = placeOf(kind, name); if (!has(save, kind, i)) owned(save, kind).push(i); return SHOP[kind][i]; }; // a present
 export const putOn = (save, kind, i) => {
   if (LISTS[kind]) { save[kind] = i; return; }
@@ -95,7 +97,7 @@ export function drawGarage($, save, tab, trying) {
   const { cash } = save;
   $('tabs').innerHTML = TABS.map(([name], i) => `<button role="tab" id="tab-${i}" data-tab="${i}" aria-selected="${tab === i}">${name}</button>`).join('');
   const button = (kind, i, look, inside) => `<button class="${look}${trying?.kind === kind && trying.i === i ? ' try' : ''}" id="${kind}-${i}" data-kind="${kind}" data-i="${i}" aria-pressed="${fitted(save, kind) === i}">${inside}</button>`;
-  const tag = (kind, i, item, on = 'On', off = '') => fitted(save, kind) === i ? on : has(save, kind, i) ? off : item.cost === null ? 'Story' : `<span class="${cash >= item.cost ? 'can' : ''}">${dollars(item.cost)}</span>`;
+  const tag = (kind, i, item, on = 'On', off = '') => fitted(save, kind) === i ? on : shut(kind, i) ? 'Full game' : has(save, kind, i) ? off : item.cost === null ? 'Story' : `<span class="${cash >= item.cost ? 'can' : ''}">${dollars(item.cost)}</span>`;
   const all = kind => list(save, kind).map((item, i) => kind === 'bike' ? button(kind, i, 'row bike', `<div><b>${item.name}</b><small>${item.about}</small></div><span>${tag(kind, i, item, 'Riding', 'Ride')}</span>`)
     : kind === 'map' ? button(kind, i, 'row hp', `<b>${item.hp}<small>hp</small></b><div><b>${item.name}</b><small>${mph(item.top)} mph</small><i style="--w:${item.hp / 0.8}%"></i></div><span>${tag(kind, i, item, 'Fitted', 'Fit')}</span>`)
       : button(kind, i, 'tile', `${sample(kind, i, item)}${item.name}<span>${tag(kind, i, item) || '&nbsp;'}</span>`)).join('');
@@ -104,7 +106,8 @@ export function drawGarage($, save, tab, trying) {
   $('offer').hidden = !trying;
   if (!trying) return;
   const item = list(save, trying.kind)[trying.i], short = item.cost === null ? 1 : item.cost - cash, title = TABS.flatMap(t => t[1]).find(([k]) => k === trying.kind)[1];
-  $('offer').innerHTML = `<div><b>${item.name}</b><small>${trying.kind === 'bike' ? item.about : trying.kind === 'map' ? `${item.hp} hp, ${mph(item.top)} mph` : title}</small></div><button id="buy" ${short > 0 ? 'disabled' : ''}>${item.cost === null ? 'From the story' : short > 0 ? `${dollars(short)} short` : `Buy ${dollars(item.cost)}`}</button>`;
+  const sell = shut(trying.kind, trying.i) && '<button id="buy" data-go="full">Full game</button>';
+  $('offer').innerHTML = `<div><b>${item.name}</b><small>${trying.kind === 'bike' ? item.about : trying.kind === 'map' ? `${item.hp} hp, ${mph(item.top)} mph` : title}</small></div>${sell || `<button id="buy" ${short > 0 ? 'disabled' : ''}>${item.cost === null ? 'From the story' : short > 0 ? `${dollars(short)} short` : `Buy ${dollars(item.cost)}`}</button>`}`;
 }
 // What one of the ready-made riders wears, for the crew and whoever he races.
 export const dressed = name => outfit({ color: 0, colors: [0], own: {}, fit: {} }, { kind: 'who', i: placeOf('who', name) }).look;

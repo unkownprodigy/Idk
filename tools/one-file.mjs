@@ -1,5 +1,6 @@
 // Puts the whole game into one index.html that opens by itself, with no server and no connection.
 // node tools/one-file.mjs OUT.html (needs esbuild: ESBUILD=path to it, or installed)
+// DEMO=1 STORE=https://where-it-is-sold makes the free demo instead: see js/demo.js. It leaves out the voices, as nobody can be talked to in it.
 import { readFileSync as read, readdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -13,7 +14,9 @@ let html = read(at('index.html'), 'utf8');
 const photos = {};
 for (const f of readdirSync(at('assets'))) if (/\.(jpg|png|webp)$/.test(f) && f !== 'menu.jpg') photos[f] = data('assets/' + f);
 const sounds = Object.fromEntries(readdirSync(at('assets/sound')).map(f => [f.slice(0, -4), data('assets/sound/' + f)]));
-const voices = Object.fromEntries(readdirSync(at('assets/voices')).map(f => [f.slice(0, -4), data('assets/voices/' + f)]));
+const demo = !!process.env.DEMO, store = process.env.STORE || '';
+if (store && !/^https:\/\/[^\s"'<>]+$/.test(store)) throw new Error('STORE has to be an https address');
+const voices = demo ? {} : Object.fromEntries(readdirSync(at('assets/voices')).map(f => [f.slice(0, -4), data('assets/voices/' + f)]));
 const out = await esbuild.build({
   entryPoints: [at('js/main.js')], bundle: true, minify: true, format: 'esm', target: 'es2022', write: false, legalComments: 'none', charset: 'utf8',
   alias: { three: at('vendor/three/three.module.min.js') },
@@ -21,6 +24,7 @@ const out = await esbuild.build({
     b.onResolve({ filter: /^three\/addons\// }, a => ({ path: at('vendor/' + a.path) }));
     b.onLoad({ filter: /js[\\/]kit\.js$/ }, a => ({ contents: `const PHOTOS=${JSON.stringify(photos)};\n` + swap(read(a.path, 'utf8'), 'new URL(`../assets/${name}.${kind}`, import.meta.url).href', 'PHOTOS[`${name}.${kind}`]') }));
     b.onLoad({ filter: /js[\\/]audio\.js$/ }, a => ({ contents: `const SOUNDS=${JSON.stringify(sounds)},VOICES=${JSON.stringify(voices)};\n` + swap(swap(read(a.path, 'utf8'), 'new URL(`../assets/sound/${name}.mp3`, import.meta.url)', 'SOUNDS[name]'), 'new URL(`../assets/voices/${who}.mp3`, import.meta.url)', 'VOICES[who]') }));
+    if (demo) b.onLoad({ filter: /js[\\/]demo\.js$/ }, a => ({ contents: swap(swap(read(a.path, 'utf8'), 'DEMO = false', 'DEMO = true'), "STORE = ''", 'STORE = ' + JSON.stringify(store)) }));
     b.onLoad({ filter: /js[\\/]main\.js$/ }, a => ({ contents: swap(swap(read(a.path, 'utf8'), 'self === window.top', 'false'), "fetch('licenses.txt').then(r => r.text())", `Promise.resolve(${JSON.stringify(read(at('licenses.txt'), 'utf8'))})`) }));
   } }],
 });
@@ -28,5 +32,6 @@ html = html.replace(/<link rel="preload"[^>]*>/g, '').replace(/<link[^>]*(?:mani
 for (const p of ['assets/menu.jpg', 'assets/logo.svg', 'assets/roboto-condensed.woff2', 'assets/roboto-condensed-italic.woff2']) html = swap(html, p, data(p));
 html = swap(html, 'let shown=0,ended=false', "for(const k in size)if(k!=='build'&&k!=='warm')got[k]=size[k];\nlet shown=0,ended=false"); // it is all here already
 html = swap(html, '<script type="module" src="js/main.js"></script>', `<script type="module">${out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--')}</script>`);
+if (demo) html = swap(html, '<title>Rearbound</title>', '<title>Rearbound: free demo</title>').replace(/(<meta name="claude:search" content=")[^"]*/, '$1The free demo of Rearbound, a 3D motorbike wheelie game for phones and computers: the highway with its ramps, traffic, police and tricks, one bike and the first three story missions. The open world, walking around the city, the other bikes and the other missions are in the full game.');
 writeFileSync(process.argv[2], html);
 console.log((html.length / 1e6).toFixed(1), 'MB; still outside:', html.match(/(?:src|href)="(?!data:|#)[^"]{1,80}"/g) || 'nothing');

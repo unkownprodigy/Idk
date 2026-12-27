@@ -112,6 +112,7 @@ manufacturer's data.
 - `js/crew.js`: how the riders who come along think and ride (the same physics as his); `js/mates.js`: what they look like
 - `js/foot.js`: walking, running, climbing, what is in the way and that camera; `js/rooms.js`: the inside of the shops (`js/units.js` lists the fronts, `js/frame.js` says where their doors are)
 - `js/locals.js`: who everybody is, conversations and errands; `js/folk.js`: what they say; `tools/voices.py` records `assets/voices/` and `js/when.js` from that
+- `js/demo.js`: what the free demo leaves out. `DEMO=1 STORE=https://... node tools/one-file.mjs OUT.html` makes it; the game itself is always the full one
 - `js/garage.js`: everything to buy and the garage page; `js/livery.js`: wraps, rims and wheel lights on the bikes
 - `js/online.js` and `server/worker.js`: playing together by code; `npx wrangler deploy` puts the game and its server on Cloudflare
 - `server/pc/`: the same server for a Windows PC, started with a double-click. Put the one-file `index.html` (`tools/one-file.mjs`) next to it

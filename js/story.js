@@ -1,12 +1,14 @@
 // The pages for the story, the missions, what a mission asks for and how it went.
 import { STORY, JOBS, FUN, COINS, MOST, THIRD, find, after, opened, total, today, dayOf } from './missions.js';
 import { SHOP } from './garage.js';
+import { inDemo } from './demo.js';
 
 const dollars = n => `$${n.toLocaleString('en-US')}`, use = name => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const LIGHT = ['Sunset', 'Day', 'Night', 'After rain', 'Storm'];
 export const stars = (n, of = 3) => `<i class="stars" role="img" aria-label="${n} of ${of} stars">${Array.from({ length: of }, (_, i) => `<svg aria-hidden="true"${i < n ? ' class="on"' : ''}><use href="#i-star"/></svg>`).join('')}</i>`;
 export const portrait = name => { const i = SHOP.who.findIndex(w => w.name === name); return `<i class="who" style="--x:${i % 5};--y:${i / 5 | 0}"></i>`; };
 const row = (save, j, sub) => {
+  if (!inDemo(j.id)) return `<button class="row job" data-go="full"><b>${j.title}<small>In the full game</small></b><span>${use('lock')}</span></button>`;
   const open = opened(save.stars, j.id), n = save.stars[j.id] || 0;
   return `<button class="row job${open && !n && j.id[0] === 's' ? ' next' : ''}" data-job="${j.id}" ${open ? '' : 'disabled'}><b>${j.title}<small>${open ? sub : 'Finish the one before it'}</small></b><span>${open ? n ? stars(n) : dollars(j.cash) : use('lock')}</span></button>`;
 };
@@ -16,7 +18,7 @@ export function drawStory($, save) {
   $('starred').innerHTML = `${total(save.stars)} ${use('star')}`;
   $('chapters').innerHTML = STORY.map((c, i) => {
     const open = opened(save.stars, c.jobs[0].id), done = c.jobs.filter(j => save.stars[j.id]).length;
-    return `<div class="chapter${open ? '' : ' shut_'}"><div class="faces">${[...new Set(c.jobs.map(whose))].slice(0, 3).map(portrait).join('')}</div><div><h3>Chapter ${i + 1}</h3><h4>${c.name}</h4><small>${done === c.jobs.length ? 'Done' : open ? c.about : `After chapter ${i}`}</small></div></div>${open ? `<div class="rows">${c.jobs.map(j => row(save, j, j.text)).join('')}</div>` : ''}`;
+    return `<div class="chapter${open ? '' : ' shut_'}"><div class="faces">${[...new Set(c.jobs.map(whose))].slice(0, 3).map(portrait).join('')}</div><div><h3>Chapter ${i + 1}</h3><h4>${c.name}</h4><small>${done === c.jobs.length ? 'Done' : open ? c.about : inDemo(c.jobs[0].id) ? `After chapter ${i}` : 'In the full game'}</small></div></div>${open ? `<div class="rows">${c.jobs.map(j => row(save, j, j.text)).join('')}</div>` : ''}`;
   }).join('') + (save.stars.s16 ? '<p>The road is yours. Kane rides for you now, and every mission can be played again for more stars.</p>' : '');
 }
 export function drawJobs($, save) {
@@ -43,7 +45,8 @@ export function drawResult($, save, how) {
   $('last').innerHTML = how.won && j.end ? `<li>${portrait(j.end[0])}<div><b>${j.end[0]}</b><p>${j.end[1]}</p></div></li>` : '';
   $('paid').innerHTML = [how.cash && `+${dollars(how.cash)}`, ...how.gifts || []].filter(Boolean).map(t => `<li>${t}</li>`).join('');
   $('onward').hidden = !ready; $('onward').dataset.job = ready ? next.id : '';
-  if (ready) $('onward').querySelector('small').textContent = next.title;
+  if (ready) $('onward').querySelector('small').textContent = inDemo(next.id) ? next.title : 'In the full game';
+  if (ready && !inDemo(next.id)) $('onward').dataset.go = 'full'; else delete $('onward').dataset.go;
   $('retry').dataset.go_ = how.id; $('retry').querySelector('span').textContent = how.won ? 'Play again' : 'Try again';
   $('retry').classList.toggle('lit', !ready); $('onward').classList.toggle('lit', !!ready);
 }

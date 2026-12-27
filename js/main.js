@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DEMO, STORE, inDemo } from './demo.js';
 import { BIKES, TUNING, FENDER, WHEELIE, COMBO, PHYSICS, UNITS, mph } from './config.js';
 import { newRide, stepRide, room, fit, tune, TUNE, STAND, UP, wrapAngle, fenderWear, LIGHT } from './physics.js';
 import { TRICKS, HOLD, HANDS, DRAG, LAY, newScore, stepScore, addMove, multiplier, judge, up, newSwerve, stepSwerve } from './score.js';
@@ -63,7 +64,7 @@ try { Object.assign(save, JSON.parse(window.savedGame || desktop?.saved || local
 delete save.night; // from when every ride started at night
 if (save.dark) save.time = 2; // and from when it was a switch
 delete save.dark;
-if (!BIKES[save.bike]) save.bike = 0;
+if (!BIKES[save.bike] || DEMO) save.bike = 0;
 save.name = plain(save.name) || `Rider ${10 + Math.floor(Math.random() * 90)}`;
 const mine = () => job || !save.fun.turbo ? save.tune : { ...save.tune, turbo: true }; // his bike as he has set it up
 var job = null; // the mission he is on: a Run, see missions.js
@@ -1165,6 +1166,7 @@ const talk = new Talk($, {
 const canLeave = () => mode === 'ride' && save.learned && !job && !traffic.cop.siren && !ride.air && Math.abs(onRoad().x) < EDGE + 400;
 function getOff() {
   if (mode === 'foot') return getOn();
+  if (DEMO) { if (canLeave()) { pause(true); trail = ['pause']; show('full'); } return; }
   if (!canLeave()) { if (mode === 'ride' && traffic.cop.siren) toast('Not with the police behind you', 'hot'); return; }
   leaving = leaving ? 0 : 4;
 }
@@ -1725,7 +1727,7 @@ function drawPage() {
 function drawFriends() {
   const all = [...friends.all.values()], on = friends.room;
   const web = canPlay(), code = on?.code;
-  $('mates').hidden = $('party').hidden = !on && !web;
+  $('mates').hidden = $('party').hidden = DEMO || !on && !web;
   $('mates').querySelector('small').textContent = web ? 'Start a game or type a code' : 'Ride with whoever has the game open';
   $('party').lastElementChild.textContent = code ? `Code ${code.slice(0, 3)} ${code.slice(3)}` : 'Ride together';
   $('lobby').hidden = !web || !!code;
@@ -1753,6 +1755,7 @@ function drawFriends() {
 }
 $('nick').addEventListener('input', () => { const name = plain($('nick').value); if (name) { save.name = name; friends.tell(card()); } });
 $('nick').addEventListener('change', () => { $('nick').value = save.name; store(); });
+if (DEMO) { $('getfull').hidden = false; $('leave').hidden = true; $('version').lastChild.textContent = 'Demo'; if (STORE) { $('store').href = STORE; $('store').hidden = false; } $('soon').hidden = !!STORE; }
 // The Bike physics page: a slider for each, and what it says beside it.
 const SLIDERS = {
   mass: ['Bike weight', n => `${Math.round(PHYSICS.bike * n * 2.2046)} lb`], power: ['Acceleration'], top: ['Top speed', n => `${mph(motor().top * n)} mph`],
@@ -1789,6 +1792,7 @@ $('menus').addEventListener('click', e => {
   if (b.dataset.job) { asked = b.dataset.job; if (page !== 'result') trail.push(page); return show('brief'); }
   if (b.dataset.fun) { save.fun[b.dataset.fun] = !save.fun[b.dataset.fun]; modes(); store(); return drawPage(); }
   if (b.id === 'start') return begin();
+  if (b.id === 'roam' && DEMO) { trail.push(page); return show('full'); }
   if (b.id === 'roam') return begin(true);
   if (b.id === 'leave') { if (desktop) { store(); return desktop.quit(); } return leave(); }
   if (b.id === 'filled') { desktop.fill(b.getAttribute('aria-checked') !== 'true').then(on => b.setAttribute('aria-checked', on)); return; }
@@ -2057,7 +2061,7 @@ function modes() {
 // Off on a mission, from wherever he is.
 function take_(id) {
   const j = find(id);
-  if (!j || !ready || !opened(save.stars, id)) return;
+  if (!j || !ready || !opened(save.stars, id) || !inDemo(id)) return;
   drop(true);
   saddle();
   if (mode === 'crash') recover();
