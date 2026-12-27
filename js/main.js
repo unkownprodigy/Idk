@@ -1220,6 +1220,12 @@ function placeCamera(dt) {
   shake *= Math.exp(-6 * dt);
   camera.lookAt(aim);
   camera.rotateZ(roll);
+  if (!calm && mode === 'ride') { // somebody is filming this, from something that is moving: the picture drifts a little, and trembles with speed and rough ground
+    const t = clock, fast = clamp(ride.speed / 110, 0, 1), drift = 0.0016 + 0.0016 * fast, buzz_ = (0.0003 + 0.0011 * fast * fast) * (ride.air ? 0.3 : 1);
+    camera.rotateX((Math.sin(t * 1.13) + 0.6 * Math.sin(t * 2.71 + 1)) * drift + (Math.sin(t * 41) + Math.sin(t * 67.3 + 2)) * buzz_);
+    camera.rotateY((Math.sin(t * 0.87 + 2) + 0.6 * Math.sin(t * 2.23)) * drift + Math.sin(t * 53.7) * buzz_ * 0.6);
+    camera.rotateZ((Math.sin(t * 0.71) + 0.5 * Math.sin(t * 1.9 + 4)) * drift * 1.5);
+  }
   camera.updateProjectionMatrix();
 }
 

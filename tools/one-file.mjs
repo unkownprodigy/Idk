@@ -5,13 +5,13 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '..'), at = p => path.join(root, p);
 const esbuild = createRequire(import.meta.url)(process.env.ESBUILD || 'esbuild');
-const TYPE = { jpg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2', mp3: 'audio/mpeg' };
+const TYPE = { jpg: 'image/jpeg', png: "image/png", webp: "image/webp", svg: 'image/svg+xml', woff2: 'font/woff2', mp3: 'audio/mpeg' };
 const data = p => `data:${TYPE[p.split('.').pop()]};base64,${read(at(p)).toString('base64')}`;
 const swap = (s, a, b) => { if (!s.includes(a)) throw new Error('not found: ' + a); return s.split(a).join(b); };
 let html = read(at('index.html'), 'utf8');
 
 const photos = {};
-for (const f of readdirSync(at('assets'))) if (/\.(jpg|png)$/.test(f) && f !== 'menu.jpg') photos[f] = data('assets/' + f);
+for (const f of readdirSync(at('assets'))) if (/\.(jpg|png|webp)$/.test(f) && f !== 'menu.jpg') photos[f] = data('assets/' + f);
 const sounds = Object.fromEntries(readdirSync(at('assets/sound')).map(f => [f.slice(0, -4), data('assets/sound/' + f)]));
 const out = await esbuild.build({
   entryPoints: [at('js/main.js')], bundle: true, minify: true, format: 'esm', target: 'es2022', write: false, legalComments: 'none', charset: 'utf8',

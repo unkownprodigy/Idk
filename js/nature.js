@@ -20,8 +20,7 @@ export const POOL = `
       vec2 rim=min(c.xy,1.-c.xy); if(min(rim.x,rim.y)<=0.||c.z>1.) return 1.;
       float a=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2832, sum=0., n=0.;
       for(int i=0;i<${look};i++){ a+=2.39996; float z=unpackRGBAToDepth(texture2D(map,c.xy+vec2(cos(a),sin(a))*sqrt((float(i)+.5)/${look}.)*.0085)); if(z<c.z){ sum+=z; n+=1.; } }
-      if(n<.5){ sum=c.z; n=1.; }
-      float r=clamp((c.z-sum/n)*spread,1.6/size.x,.0085), lit=0.;
+      float r=n<.5?.0045:clamp((c.z-sum/n)*spread,1.6/size.x,.0085), lit=0.; // found nothing, yet it may have missed something thin: look about, or single dots stay dark
       for(int i=0;i<${take};i++){ a+=2.39996; lit+=step(c.z,unpackRGBAToDepth(texture2D(map,c.xy+vec2(cos(a),sin(a))*sqrt((float(i)+.5)/${take}.)*r))); }
       return mix(1.,mix(1.,lit/${take}.,smoothstep(0.,.06,min(rim.x,rim.y))),strength);
     }
@@ -41,7 +40,15 @@ export const leafy = m => after(m, 'leafy', s => {
     #ifdef USE_INSTANCING
     { float far=length(position.xz-vec2(2.6,0.))/12., t=gust*1.35+instanceMatrix[3].x*.05+instanceMatrix[3].z*.03+atan(position.z,position.x-2.6)*2.; transformed.y+=far*far*(sin(t)*.5+sin(t*2.7)*.18); transformed.x+=far*far*sin(t*.8+1.)*.4; }
     #endif`);
-  s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${THROUGH('1.05,1.,.5', '.3')}`);
+  s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${THROUGH('.8,1.,.32', '.3')}`);
+});
+
+// Leaves further off are drawn from smaller copies of their picture, in which thin ones fade out: this keeps a far tree as full as a near one.
+// upright: lit by the way its crown faces, whichever side of a card we see.
+export const dense = (m, upright = true) => after(m, 'dense' + upright, s => {
+  s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', `{ vec2 t=vMapUv*vec2(textureSize(map,0)); float mip=.5*log2(max(dot(dFdx(t),dFdx(t)),dot(dFdy(t),dFdy(t)))); diffuseColor.a=clamp(diffuseColor.a*(1.+max(0.,mip)*.3),0.,1.); }
+    #include <alphatest_fragment>`);
+  if (upright) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${THROUGH('1.05,1.,.45', '.42')}`);
 });
 
 // Grass all round the camera. Each blade stands at a fixed spot in the world; as he rides on, those left behind come up again ahead.

@@ -5,12 +5,12 @@ import { Mesher, at, box, tube, loft } from './mesher.js';
 import { TOTAL, ROAD, HALF, RADIUS, frame, place } from './track.js';
 import { RAMPS, RAMP_HALF, TUNNEL, profile } from './ramps.js';
 import * as country from './land.js';
-import { photo, random, canvasTexture, patch, sweep, scatter, thin } from './kit.js';
+import { photo, greens, LEAF, cutout, random, canvasTexture, patch, sweep, scatter, thin } from './kit.js';
 import { night, dusk, dash, lit, LAMP, LAMPLIGHT, CAVE, DEEP, Glows } from './night.js';
 import { buildCity, facades, Walls, roof } from './city.js';
 import { buildCoast, WALL } from './coast.js';
 import { buildRoadside } from './roadside.js';
-import { rain, storm, flash, gust, POOL, leafy, Field } from './nature.js';
+import { rain, storm, flash, gust, POOL, leafy, dense, Field } from './nature.js';
 import { LOOKS, CROSS, PITCH, SOUTH, NORTH } from './town.js';
 
 // The three times of day. bearing: where the sun is, radians right of the first straight, and height: how high, in radians.
@@ -20,7 +20,7 @@ const TIMES = {
   dusk: { bearing: 0.3, height: 0.118, fog: colour(0.83, 0.43, 0.23), near: 60, far: 2000, sun: '#ff9d5c', power: 7.2, bulb: ['#ffd9a0', 2.4], windows: 1 },
   rain: { bearing: 0.24, height: 0.15, fog: colour(0.72, 0.46, 0.32), near: 40, far: 1700, sun: '#ffab6e', power: 6.4, bulb: ['#ffd9a0', 2.4], windows: 1 },
   storm: { bearing: 0.24, height: 0.62, fog: colour(0.4, 0.43, 0.46), near: 10, far: 1100, sun: '#b4c2d0', power: 1.5, bulb: ['#ffd9a0', 2.4], windows: 1 },
-  day: { bearing: 0.95, height: 0.836, fog: colour(0.66, 0.73, 0.79), near: 120, far: 3000, sun: '#fff0dc', power: 5.4, bulb: ['#ffe2b0', 1], windows: 0 },
+  day: { bearing: 0.95, height: 0.836, fog: colour(0.71, 0.78, 0.84), near: 60, far: 2500, sun: '#ffeed4', power: 7.4, bulb: ['#ffe2b0', 1], windows: 0 },
   night: { bearing: 0, height: 0.34, fog: colour(0.03, 0.032, 0.036), near: 60, far: 1900, sun: '#e9f0ff', power: 2.2, bulb: ['#ffffff', 3], windows: 0 },
 };
 let now = TIMES.dusk;
@@ -123,7 +123,7 @@ function sky(renderer, scene, map, evening) {
         pmrem.dispose();
       }
       scene.environment = air[k];
-      scene.environmentIntensity = dusk.value ? 1.2 : 1;
+      scene.environmentIntensity = dusk.value ? 1.2 : 1.12;
     },
     again() { for (const k in air) { air[k].dispose(); delete air[k]; } this.hang(); },
     // Turns the light at night to a compass bearing.
@@ -131,8 +131,10 @@ function sky(renderer, scene, map, evening) {
   };
 }
 export async function buildWorld(renderer, scene, phone, mirror) {
-  const [skyMap, asphalt, asphaltN, straw, strawN, green, bark, barkN, fronts, panes, slabs, pavers, planks, sandMap, sandN, rockMap, eveningMap] = await Promise.all(
-    [['sky'], ['asphalt', 1], ['asphalt-n'], ['grass', 1], ['grass-n'], ['green', 1], ['bark', 1], ['bark-n'], ['facades', 1], ['panes', 0, 'png'], ['slabs', 1], ['pavers', 1], ['planks', 1], ['sand', 1], ['sand-n'], ['rock', 1], ['sunset']].map(([n, c, kind]) => photo(n, c, phone, kind)));
+  const [skyMap, asphalt, asphaltN, straw, strawN, green, bark, barkN, fronts, panes, slabs, pavers, planks, sandMap, sandN, rockMap, eveningMap, foliage, frond] = await Promise.all(
+    [['sky'], ['asphalt', 1], ['asphalt-n'], ['grass', 1], ['grass-n'], ['green', 1], ['palmbark', 1], ['palmbark-n'], ['facades', 1], ['panes', 0, 'png'], ['slabs', 1], ['pavers', 1], ['planks', 1], ['sand', 1], ['sand-n'], ['rock', 1], ['sunset'], ['foliage', 1, 'webp'], ['frond', 1, 'webp']].map(([n, c, kind]) => photo(n, c, phone, kind)));
+  greens.map = foliage;
+  for (const t of [foliage, frond]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   const air = sky(renderer, scene, skyMap, eveningMap);
   scene.fog = new THREE.Fog(0, 90, 2100);
 
@@ -156,13 +158,14 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       vec2 m=vec2(vMapUv.x*11.-${(wide / 2).toFixed(1)},vMapUv.y*11.);
       float soft=max(fwidth(m.x),.02);
       vec3 near=diffuseColor.rgb, broad=texture2D(map,m.yx/61.).rgb;
+      near*=1.-.65*(1.-.22/max(texture2D(map,vMapUv,5.).r,.05)); // the photo's own blotches come back every 11 units and join up into bands across the road: only its grain stays
       float grain=near.r*3.2, patchy=smoothstep(.12,.36,broad.r);
       vec3 c=near*mix(vec3(1.04,1.,.95),vec3(.9,1.02,1.),dusk)*(.56+.42*patchy);
       float lane=abs(abs(m.x)-14.)-7.;                      // distance from each lane's middle
-      c*=1.-.24*band(abs(lane),2.6,.9,.8);                  // wheel tracks, polished dark
-      c*=1.-.16*band(lane,0.,.7,.7);                        // oil down the middle
+      c*=1.-.13*band(abs(lane),2.6,1.1,1.2);                  // wheel tracks, polished dark
+      c*=1.-.09*band(lane,0.,.8,1.1);                        // oil down the middle
       c*=1.-.35*smoothstep(27.5,33.,abs(m.x));              // dirt towards the edge
-      float seam=band(mod(m.x+.4,14.),7.,.05,soft)*.4; c*=1.-seam;
+      float seam=band(mod(m.x+.4,14.),7.,.03,soft)*.22; c*=1.-seam;
       float along=mod(m.y,36.), aw=max(fwidth(m.y),.05);
       float dash=smoothstep(12.-aw,12.+aw,along)*(1.-smoothstep(24.-aw,24.+aw,along));
       float white=band(abs(m.x),26.1,.24,soft)+band(abs(m.x),14.,.22,soft)*dash;
@@ -179,10 +182,10 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       wet=night*(.55+.45*smoothstep(.34,.12,broad.r+texture2D(map,m/37.).r*.35-.06))*(1.-.6*paintAmount);
       c=mix(c,vec3(mix(dot(c,vec3(.3,.59,.11)),.055,.45*(1.-paintAmount)))*mix(.42,1.,paintAmount),night);
       // Up close the stones show, each its own shade, and the tar that cracks are filled with.
-      float close_=1.-smoothstep(.02,.16,soft); if(close_>0.){ vec3 fine=texture2D(map,vMapUv*3.7).rgb; c*=mix(1.,.55+fine.r*3.4,close_*.55); }
+      float close_=1.-smoothstep(.02,.16,soft); if(close_>0.){ float fine=.22+texture2D(map,vMapUv*3.7).r-texture2D(map,vMapUv*3.7,4.5).r; c*=mix(1.,.252+fine*3.4,close_*.55); }
       // Mended places, each cut square and sealed round with tar; iron covers in town; drains by the kerb.
       { vec2 slot=vec2(floor((m.x+28.)/14.),floor(m.y/52.)); vec3 r=fract(sin(vec3(dot(slot,vec2(12.71,31.17)),dot(slot,vec2(26.95,18.33)),dot(slot,vec2(11.35,27.19))))*4375.85);
-        if(abs(m.x)<28.){ vec2 q=vec2(mod(m.x+28.,14.)-7.-(r.y-.5)*5.,mod(m.y,52.)-14.-r.z*24.), e=abs(q)-vec2(1.5+r.y*2.8,2.4+r.z*8.); float rim_=max(e.x,e.y), some=step(r.x,.3);
+        if(abs(m.x)<28.){ vec2 q=vec2(mod(m.x+28.,14.)-7.-(r.y-.5)*5.,mod(m.y,52.)-14.-r.z*24.), e=abs(q)-vec2(1.5+r.y*2.8,2.4+r.z*8.); float rim_=max(e.x,e.y), some=step(r.x,.11);
           c*=1.-some*(1.-smoothstep(0.,soft+.03,rim_))*(.2+.2*r.z); c*=1.-some*.5*band(rim_+grain*.05,0.,.08,soft+.03);
           vec2 g=vec2(mod(m.x+28.,14.)-7.-sign(r.y-.5)*3.6,mod(m.y,52.)-8.-r.x*30.); float hole=length(g), here=step(.72,r.z)*step(some,.5);
           if(here>0.&&hole<1.35){ float lid=1.-smoothstep(1.0,1.0+soft,hole), tread=smoothstep(.3,.7,abs(sin(g.x*9.)*sin(g.y*9.))); vec3 iron=vec3(.075,.07,.066)*(.6+.8*mix(.5,tread,1.-smoothstep(.02,.12,soft)));
@@ -190,7 +193,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
         float side=abs(abs(m.x)-30.6), far_=abs(mod(m.y,96.)-48.); if(side<.7&&far_<1.7) c=mix(c,vec3(.02)+.09*step(.5,fract(m.y*2.4)),1.-smoothstep(.55,.55+soft,side)); }
       // Studs between the dashes, that shine back at him after dark.
       { float s_=mod(m.y,36.)-6.; float stud=band(abs(m.x),14.,.16,soft*.6)*band(s_,0.,.2,aw*.6)+band(abs(m.x),26.9,.16,soft*.6)*band(mod(m.y,18.)-9.,0.,.2,aw*.6); studs=clamp(stud,0.,1.); c=mix(c,mix(vec3(.5,.5,.46),vec3(.6,.32,.05),step(20.,abs(m.x))),studs*.85); }
-      float snake=dew(m*vec2(.35,.05)+3.)+dew(m*vec2(1.3,.22))*.18; c*=1.-.3*smoothstep(.012+soft*.2,.0,abs(snake-.62))*(1.-paintAmount);
+      float snake=dew(m*vec2(.35,.05)+3.)+dew(m*vec2(1.3,.22))*.18; float thin=fwidth(snake); c*=1.-.34*smoothstep(.007+thin*1.2,.0,abs(snake-.62))*min(1.,.009/(thin+.002))*smoothstep(.45,.7,dew(m*vec2(.05,.02)))*(1.-paintAmount);
       if(rain>0.){ stand=pool(vSpot.xz); wet=max(wet,rain*(.62+.38*stand)*(1.-.35*paintAmount)); c*=mix(1.,mix(.6,.38,stand),rain); }
       diffuseColor.rgb=c;
     }`,
@@ -246,21 +249,14 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   scene.add(grass);
 
   // Tufts of real grass blades along both verges
-  const blades = canvasTexture(256, 128, (g, w, h) => {
-    for (let i = 0; i < 150; i++) {
-      const x = random(18, w - 18), tall = random(0.35, 0.97) * h, lean = random(-20, 20);
-      g.fillStyle = `hsl(${random(42, 78)} ${random(28, 46)}% ${random(24, 50)}%)`;
-      g.beginPath(); g.moveTo(x - 2, h); g.quadraticCurveTo(x, h - tall * 0.6, x + lean, h - tall); g.quadraticCurveTo(x + 2, h - tall * 0.5, x + 2, h); g.fill();
+  const clump = LEAF.grass.map(cell => { const tuft = new Mesher();
+    for (let i = 0; i < 3; i++) {
+      const g = cutout(new THREE.PlaneGeometry(4.6, 2.3).translate(0, 1.1, 0), cell), n = g.attributes.normal;
+      for (let k = 0; k < n.count; k++) n.setXYZ(k, 0, 1, 0); // lit like the ground it grows from
+      tuft.add('g', g, '#fff', at(0, 0, 0, 0, i * 1.05));
     }
-  });
-  blades.wrapT = THREE.ClampToEdgeWrapping;
-  const tuft = new Mesher();
-  for (let i = 0; i < 3; i++) {
-    const g = new THREE.PlaneGeometry(4.2, 1.7).translate(0, 0.8, 0), n = g.attributes.normal;
-    for (let k = 0; k < n.count; k++) n.setXYZ(k, 0, 1, 0); // lit like the ground it grows from
-    tuft.add('g', g, '#fff', at(0, 0, 0, 0, i * 1.05));
-  }
-  const tufts = [];
+    return tuft.geometry('g'); });
+  const tufts = [[], []];
   // Where there is pavement along the highway and not grass: in town, and at the tunnel.
   const TOWN = [HALF - SOUTH, HALF - NORTH], FAR = [3 * HALF + Math.PI * RADIUS + NORTH, 3 * HALF + Math.PI * RADIUS + 320];
   const paved = (d, side) => d > TUNNEL.from - 60 && d < TUNNEL.to + 60 || d > TOWN[0] - 12 && d < TOWN[1] + 12 && side < 0 || d > FAR[0] - 12 && d < (side > 0 ? FAR[1] : FAR[0] + SOUTH - NORTH) + 12;
@@ -268,15 +264,10 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     const d = i / n * TOTAL, side = random() < 0.5 ? 1 : -1, off = ROAD / 2 + 6 + random() ** 1.7 * 48;
     if (paved(d, side) || side > 0 && d < 3120) continue;
     const m = frame(d, side * off, -0.4, random(0, 6)), k = random(0.6, 1.5);
-    tufts.push(m.multiply(new THREE.Matrix4().makeScale(k, k * random(0.7, 1.3), k)));
+    tufts[random() < 0.3 ? 0 : 1].push(m.multiply(new THREE.Matrix4().makeScale(k, k * random(0.7, 1.3), k)));
   }
-  const straws = new THREE.MeshStandardMaterial({ map: blades, color: '#a9b47c', alphaTest: 0.25, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 1 });
-  // And the same from behind: three.js would turn the light round on the back of a blade, and make it black.
-  straws.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);'); };
-  const blade = [tuft.geometry('g'), lit(straws, 1, 0, 0.3)];
-  const tuftGroup = scatter(...blade, tufts, false, 40, { until: 420 });
-  tuftGroup.children.forEach(m => { m.receiveShadow = true; });
-  scene.add(tuftGroup);
+  const straws = lit(dense(new THREE.MeshStandardMaterial({ map: foliage, color: '#d9d3b4', alphaTest: 0.3, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 1 })), 1, 0, 0.3);
+  clump.forEach((g, i) => { const all = scatter(g, straws, tufts[i], false, 40, { until: 420 }); all.children.forEach(m => { m.receiveShadow = true; }); scene.add(all); });
 
   // Hazy hills beyond the city
   const ridge = [];
@@ -338,38 +329,27 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     const m = frame(d + random(-9, 9), s * (X + random(9, 15)), -0.6, random(0, 6));
     palms.push(m.multiply(new THREE.Matrix4().makeScale(scale, scale, scale)));
   }
-  for (const t of [bark, barkN]) t.repeat.set(2, 1);
+  for (const t of [bark, barkN]) t.repeat.set(1, 1);
   const bend = t => new THREE.Vector3(2.6 * t * t, 31 * t, 0);
-  const trunk = (n, sides) => { const o = new Mesher(); for (let i = 0; i < n; i++) { const k = i * 9 / n; o.add('bark', tube(bend(i / n).toArray(), bend((i + 1) / n).toArray(), 0.86 - k * 0.045, 0.86 - (k + 9 / n) * 0.045 - 0.095, sides), '#a08d78'); } return o.geometry('bark'); };
-  const leafMap = canvasTexture(256, 1024, (g, w, h) => {
-    for (let y = 8; y < h - 30; y += 9) {
-      const reach = w / 2 * Math.sin(Math.PI * (0.1 + 0.88 * y / h)) ** 0.6;
-      for (const s of [1, -1]) {
-        const x = w / 2 + s * reach * random(0.86, 1), end = y + 58 + random(-10, 10);
-        g.fillStyle = `hsl(${random(64, 88)} ${random(26, 42)}% ${random(20, 38)}%)`;
-        g.beginPath(); g.moveTo(w / 2, y - 5); g.quadraticCurveTo(w / 2 + s * reach * 0.5, y + 8, x, end); g.quadraticCurveTo(w / 2 + s * reach * 0.45, y + 24, w / 2, y + 7); g.fill();
-      }
-    }
-    g.strokeStyle = '#8b8a52'; g.lineWidth = 8;
-    g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke();
-  });
-  leafMap.wrapS = leafMap.wrapT = THREE.ClampToEdgeWrapping;
-  const fronds = (n, wide, parts) => {
-    const o = new Mesher(), top = bend(1);
-    for (let i = 0; i < n; i++) {
-      const g = new THREE.PlaneGeometry(wide, 13, 2, parts), p = g.attributes.position, lift = i % 3 * 0.32 - 0.1;
+  const trunk = (n, sides) => { const o = new Mesher(); for (let i = 0; i < n; i++) { const k = i * 9 / n; o.add('bark', tube(bend(i / n).toArray(), bend((i + 1) / n).toArray(), 0.86 - k * 0.045, 0.86 - (k + 9 / n) * 0.045 - 0.095, sides), '#b8ab9a'); } return o.geometry('bark'); };
+  // n green ones and some dead, which hang down round the neck. Each has its own length, twist and droop, and is folded along its middle.
+  const fronds = (n, dead, wide, parts) => {
+    const o = new Mesher(), top = bend(1), shade = new THREE.Color();
+    for (let i = 0; i < n + dead; i++) {
+      const old = i >= n, long = old ? random(7, 9.5) : random(11.2, 14.2), g = new THREE.PlaneGeometry(wide, 13, 2, parts), p = g.attributes.position, age = i / n, lift = old ? -1.1 : 1.05 - 1.25 * age + random(-0.08, 0.08), droop = old ? 5.5 : 7.5 + 5 * age, twist = random(-0.5, 0.5), sway = random(-1.1, 1.1);
       for (let k = 0; k < p.count; k++) {
-        const x = p.getX(k), t = 0.5 - p.getY(k) / 13; // 0 at the crown
-        p.setXYZ(k, x, 7 * (lift + 0.35) * t - 10.5 * t * t - Math.abs(x) * 0.55, 12 * t);
+        const x = p.getX(k), t = 0.5 - p.getY(k) / 13, a = twist * t * 1.6, side = Math.cos(a) * x * (old ? 0.6 : 1), out = old ? 2.4 * Math.sqrt(t) : long * t * (1 - 0.13 * t); // t: 0 at the crown
+        p.setXYZ(k, side + sway * t * t, long * lift * t - droop * t * t - Math.abs(x) * (0.42 + 0.35 * t) + Math.sin(a) * x - (old ? 0.4 : 0), out);
       }
       g.computeVertexNormals();
-      o.add('leaf', g, '#fff', at(top.x, top.y, top.z, 0, i * 2.4));
+      shade.setRGB(...(old ? [1.9, 1.05, 0.95] : [0.92 + 0.3 * age, 1.08, 0.95])).multiplyScalar(random(0.82, 1.1) * (old ? 0.8 : 1));
+      o.add('leaf', g, shade, at(top.x, top.y + (old ? -0.5 : 0.1 - 0.5 * age), top.z, 0, i * 2.39996 + random(-0.2, 0.2)));
     }
     return o.geometry('leaf');
   };
   // Each part of a palm: its shape, its material, and the lighter shape for far off.
-  const palm = [[trunk(9, 8), lit(new THREE.MeshStandardMaterial({ vertexColors: true, map: bark, normalMap: barkN, roughness: 0.95 }), 0.8), trunk(3, 5)],
-    [fronds(26, 3.6, 7), leafy(lit(new THREE.MeshStandardMaterial({ map: leafMap, alphaTest: 0.25, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62 }), 0.8)), fronds(15, 5, 3)]];
+  const palm = [[trunk(9, 12), lit(new THREE.MeshStandardMaterial({ vertexColors: true, map: bark, normalMap: barkN, roughness: 0.95 }), 0.8), trunk(3, 5)],
+    [phone ? fronds(22, 6, 3.7, 6) : fronds(34, 9, 3.7, 8), leafy(lit(dense(new THREE.MeshStandardMaterial({ map: frond, vertexColors: true, alphaTest: 0.3, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.5 }), false), 0.8)), fronds(13, 3, 4.8, 3)]];
   for (const [g, m, far] of palm) scene.add(scatter(g, m, palms, true, 14, { far }));
 
   // The city, with the seaside on its other side, and more towers in the haze beyond.

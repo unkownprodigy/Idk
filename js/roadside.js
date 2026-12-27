@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { Mesher, at, box, tube } from './mesher.js';
 import { TOTAL } from './track.js';
 import { TUNNEL } from './ramps.js';
-import { canvasTexture, scatter } from './kit.js';
+import { canvasTexture, greens, LEAF, cutout, scatter } from './kit.js';
 import { lit } from './night.js';
-import { leafy } from './nature.js';
+import { leafy, dense } from './nature.js';
 
 let seed = 97; // dice of its own, so that nothing else in the world moves
 const random = (a = 0, b = 1) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647);
@@ -51,7 +51,7 @@ export function buildRoadside({ X, paved, place, frame, phone }) {
     const list = [];
     for (let d = 12; d < TOTAL; d += 26) if (clear(d)) list.push(frame(d, s * (X - 0.32), 2.12));
     const m = new THREE.MeshStandardMaterial({ color: s > 0 ? '#e9ecee' : '#f0a21c', roughness: 0.25, emissive: s > 0 ? '#e9ecee' : '#f08a10', emissiveIntensity: 0.55 });
-    put(s, box(0.12, 0.34, 0.42), m, list, false, 26, { until: 330 });
+    put(s, box(0.1, 0.2, 0.3), m, list, false, 26, { until: 330 });
   }
 
   // Signs on posts. Each shape is a post with its back, and a face from the sheet.
@@ -93,20 +93,16 @@ export function buildRoadside({ X, paved, place, frame, phone }) {
   }
 
   // Bushes, tall flowers and stones on the grass
-  const twigs = (hues, light, blooms) => { const t = canvasTexture(256, 256, (g, w, h) => {
-    for (let i = 0; i < 34; i++) { const a = random(-1.25, 1.25); g.strokeStyle = `hsl(${random(28, 60)} 26% ${random(16, 28)}%)`; g.lineWidth = random(1, 3); g.beginPath(); g.moveTo(w / 2 + random(-14, 14), h); g.quadraticCurveTo(w / 2 + a * 30, h * 0.6, w / 2 + a * w * 0.36, h * random(0.12, 0.6)); g.stroke(); }
-    for (let i = 0; i < 520; i++) { const a = random(0, 6.28), r = random() ** 0.55, x = w / 2 + Math.cos(a) * r * w * 0.45, y = h * 0.52 + Math.sin(a) * r * h * 0.44; g.fillStyle = `hsl(${random(...hues)} ${random(24, 44)}% ${random(...light)}%)`; g.save(); g.translate(x, y); g.rotate(random(0, 6.28)); g.beginPath(); g.ellipse(0, 0, random(2, 5), random(6, 13), 0, 0, 6.28); g.fill(); g.restore(); }
-    if (blooms) for (let i = 0; i < 70; i++) { g.fillStyle = blooms[random(0, blooms.length) | 0]; const x = random(24, w - 24), y = random(14, h * 0.7); for (let k = 0; k < 5; k++) { g.beginPath(); g.arc(x + Math.cos(k * 1.257) * 4, y + Math.sin(k * 1.257) * 4, 3.4, 0, 7); g.fill(); } }
-  }); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; };
-  const bush = new Mesher();
-  for (let i = 0; i < 7; i++) { const g = new THREE.PlaneGeometry(4.6, 3.8).translate(0, 1.55, 0), n = g.attributes.normal, p = g.attributes.position, m = at(random(-0.7, 0.7), 0, random(-0.7, 0.7), random(-0.3, 0.3), i * 0.9, 0); g.applyMatrix4(m); for (let k = 0; k < n.count; k++) one.set(p.getX(k), p.getY(k) + 0.4, p.getZ(k)).normalize().toArray(n.array, k * 3); bush.add('l', g, '#fff'); }
-  const leaves = bush.geometry('l'), foliage = t => { const m = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.9 }); m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);'); }; return leafy(lit(m, 0.8)); };
-  const kinds = [[twigs([62, 96], [16, 34]), 0.8, 1.7], [twigs([48, 74], [22, 40]), 0.6, 1.2], [twigs([70, 100], [20, 36], ['#e9d9ee', '#c56ab0', '#f2c53a', '#ffffff']), 0.45, 0.8]].map(([t, a, b]) => [foliage(t), a, b]);
-  for (const s of [1, -1]) kinds.forEach(([m, a, b], i) => {
+  const shrub = (cell, n, w, h) => { const bush = new Mesher();
+    for (let i = 0; i < n; i++) { const g = cutout(new THREE.PlaneGeometry(w, h).translate(0, h * 0.46, 0), cell), nn = g.attributes.normal, p = g.attributes.position, m = at(random(-0.6, 0.6), 0, random(-0.6, 0.6), random(-0.25, 0.25), i * Math.PI / n + random(-0.3, 0.3), 0); g.applyMatrix4(m); for (let k = 0; k < nn.count; k++) one.set(p.getX(k), p.getY(k) + 0.4, p.getZ(k)).normalize().toArray(nn.array, k * 3); bush.add('l', g, i % 2 ? '#fff' : '#cfd0c4'); }
+    return bush.geometry('l'); };
+  const foliage = leafy(lit(dense(new THREE.MeshStandardMaterial({ map: greens.map, vertexColors: true, alphaTest: 0.32, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.85 })), 0.8));
+  const kinds = [[shrub(LEAF.bush[1], 6, 5.2, 5.2), 0.75, 1.5], [shrub(LEAF.bush[0], 5, 4.4, 4.4), 0.6, 1.2], [shrub(LEAF.grass[1], 5, 4.8, 2.4), 0.6, 1.3]];
+  for (const s of [1, -1]) kinds.forEach(([leaves, a, b], i) => {
     const list = [];
     for (let k = 0, n = (phone ? 210 : 480) / (i + 1) * (i === 2 ? 2.4 : 1); k < n; k++) { const d = random(0, TOTAL); if (!turf(d, s) || !clear(d)) continue; const g = frame(d, s * (X + random(4, i === 2 ? 14 : 40)), -0.45, random(0, 6)); list.push(sized(g, random(a, b), random(a, b))); }
     list.sort((p, q) => p.elements[14] - q.elements[14]);
-    if (list.length) put(s, leaves, m, list, i < 2, 22, { until: 430 });
+    if (list.length) put(s, leaves, foliage, list, i < 2, 22, { until: 430 });
   });
   const pebble = new THREE.IcosahedronGeometry(0.5, 1), pp = pebble.attributes.position; for (let i = 0; i < pp.count; i++) { one.fromBufferAttribute(pp, i); one.multiplyScalar(0.8 + 0.4 * Math.abs(Math.sin(one.x * 9 + one.y * 5 + one.z * 7))); pp.setXYZ(i, one.x * 1.2, one.y * 0.6, one.z); } pebble.computeVertexNormals();
   const stone = lit(new THREE.MeshStandardMaterial({ color: '#8c847a', roughness: 0.95 }), 0.7);

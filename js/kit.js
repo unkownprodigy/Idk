@@ -10,6 +10,10 @@ export async function photo(name, color, phone, kind = 'jpg') {
   t.anisotropy = phone ? 4 : 12;
   return t;
 }
+// Leaves, bushes and grass photographed off scanned plants: assets/foliage.webp, eight pictures in one. Which part of it each one is: [left, bottom, width, height].
+export const greens = { map: null };
+export const LEAF = { tree: [[0, 0.5], [0.25, 0.5], [0, 0], [0.25, 0]].map(p => [...p, 0.25, 0.5]), bush: [[0.5, 0.5, 0.25, 0.5], [0.5, 0, 0.25, 0.5]], grass: [[0.75, 0.75, 0.25, 0.25], [0.75, 0.5, 0.25, 0.25]] };
+export function cutout(g, [x, y, w, h]) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, x + (0.004 + 0.992 * uv.getX(i)) * w, y + (0.004 + 0.992 * uv.getY(i)) * h); return g; }
 let seed = 11;
 export const random = (a = 0, b = 1) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647);
 

@@ -1,8 +1,9 @@
 // Draws the city that town.js has the map of: streets, pavements, buildings with shops, lamps, trees and parked cars.
 import * as THREE from 'three';
 import { Mesher, at, box, tube } from './mesher.js';
-import { canvasTexture, patch, random, scatter } from './kit.js';
+import { greens, LEAF, cutout, canvasTexture, patch, random, scatter } from './kit.js';
 import { night, dusk, lit, LAMPLIGHT } from './night.js';
+import { dense } from './nature.js';
 import { model, carPaint, COLOURS } from './vehicles.js';
 import { paintSigns, CELLS } from './signs.js';
 import * as town from './town.js';
@@ -61,7 +62,7 @@ export function wallMaterial(texture) {
         vec2 at_=vCell+deep; pane=floor(at_); dice=fract(sin(vec3(dot(pane+vLook.w,vec2(12.9898,78.233)),dot(pane-vLook.w,vec2(39.346,11.135)),dot(pane,vec2(73.156,52.235))+vLook.w))*43758.5453);
         grounded=.55+.45*smoothstep(-10.,70.,vUp); // darker down in the street
         vec3 wallC=shot.rgb*vTint;
-        diffuseColor.rgb=mix(wallC,mix(shot.rgb*.8,shot.rgb*.07,near_),shot.a);
+        diffuseColor.rgb=mix(wallC,mix(shot.rgb*.42,shot.rgb*.07,near_),shot.a);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.32,.3)*vTint,reveal);
         diffuseColor.rgb*=.82+.36*texture(walls,vec3(vCell*sheet/7.3,vLook.x)).g; // rain and soot, unevenly
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11)))*.7,night*.6);`)
@@ -75,8 +76,8 @@ export function wallMaterial(texture) {
         }`)
       .replace('#include <emissivemap_fragment>', `
         { float blur=smoothstep(.3,1.,max(fine.x,fine.y)), up=fract(at_.y);
-          float on=mix(step(dice.z,lamps)*(.35+.65*dice.x),lamps*.6,blur);
-          vec3 glow=mix(mix(vec3(1.,.5,.2),vec3(1.,.78,.5),dice.y),vec3(.94,.97,1.),night*.45), flat_=shot.a*on*(.35+.75*up)*glow*(.9*dusk+.75*night)*(.4+shot.g*1.6), room=vec3(0.);
+          float some=lamps*(vLook.x>1.5&&vLook.x<5.5?.4:1.), on=mix(step(dice.z,some)*(.35+.65*dice.x),some*.42,blur); // offices: most have gone home
+          vec3 glow=mix(mix(vec3(1.,.5,.2),vec3(1.,.78,.5),dice.y),vec3(.94,.97,1.),night*.45), flat_=shot.a*on*(.35+.75*up)*glow*(.5*dusk+.75*night)*(.4+shot.g*1.2), room=vec3(0.);
           if(near_>0.&&glass>.01){ // behind the glass is a room: follow his eye to the wall, floor or ceiling it meets
             vec3 p=vec3(fract(at_),0.), d=vec3(into.xy,into.z/14.), t=(step(0.,d)-p)/(d+vec3(1e-5)); float far=min(t.x,min(t.y,t.z)); vec3 h=p+d*far;
             vec3 paint=mix(vec3(.62,.55,.46),vec3(.42,.5,.54),dice.y)*(.7+.5*dice.x);
@@ -84,7 +85,7 @@ export function wallMaterial(texture) {
             if(far==t.y) c=d.y>0.?vec3(.7)+on*5.*step(lampAt,.13):vec3(.24,.17,.12);
             else if(far==t.z){ vec2 q=h.xy; c*=1.-.55*step(abs(q.x-.3-.4*dice.z),.13)*step(q.y,.62); c=mix(c,vec3(.75,.6,.4)*(dice.zxy*.7+.3),step(abs(q.x-.72+.4*dice.x),.1)*step(abs(q.y-.6),.12)); c*=1.-.6*step(q.y,.24+.1*dice.y)*step(.3,fract(q.x*1.5+dice.x)); }
             c*=.35+.65*exp(-h.z*1.1);
-            float blind=step(dice.x,.42)*step(1.-dice.z*.75,p.y); c=mix(c,vec3(.7,.66,.58)*(.55+.45*step(.35,fract(p.y*26.))),blind*(.5+.5*step(.5,dice.y)));
+            float blind=step(dice.x,vLook.x>1.5&&vLook.x<5.5?.16:.4)*.85*step(1.-dice.z*.75,p.y); c=mix(c,vec3(.7,.66,.58)*(.55+.45*step(.35,fract(p.y*26.))),blind*(.5+.5*step(.5,dice.y)));
             float curtain=step(.7,dice.y)*(smoothstep(.26,.2,p.x)+smoothstep(.74,.8,p.x)); c=mix(c,mix(vec3(.6,.52,.44),vec3(.5,.2,.16),step(.93,dice.y))*(.75+.25*sin(p.x*95.)),clamp(curtain,0.,1.));
             room=c*(on*glow*(1.05*dusk+.85*night+.35*(1.-dusk)*(1.-night))+(1.-night)*mix(.17,.05,dusk)*exp(-h.z*2.2))*(1.-.5*night);
           }
@@ -147,7 +148,7 @@ const AWNINGS = ['awning0', 'awning1', 'awning2', 'awning3'];
 
 export function buildCity({ scene, phone, asphalt, asphaltN, slabs, pavers, soil, palm, walls, glow }) {
   const group = new THREE.Group(), front = lit(wallMaterial(walls), 0.3);
-  const signs = paintSigns(), shopfronts = lit(new THREE.MeshStandardMaterial({ map: signs.colour, emissiveMap: signs.light, emissive: '#ffffff', roughness: 0.62, side: THREE.DoubleSide }), 0.6);
+  const signs = paintSigns(), shopfronts = lit(patch(new THREE.MeshStandardMaterial({ map: signs.colour, emissiveMap: signs.light, roughnessMap: signs.gloss, emissive: '#ffffff', roughness: 0.95, side: THREE.DoubleSide }), {}, '', { lights_physical_fragment: 'material.specularColor=mix(material.specularColor,vec3(.12,.14,.15),smoothstep(.45,.15,texture2D(roughnessMap,vRoughnessMapUv).g));' }), 0.6);
   const trims = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), 0.7), bright = new THREE.MeshBasicMaterial({ vertexColors: true });
 
   // ---- The ground: streets with their paint, then the blocks a kerb higher.
@@ -255,6 +256,25 @@ export function buildCity({ scene, phone, asphalt, asphaltN, slabs, pavers, soil
       shopSide(o, b.x0, b.z0, 1, 0, w, !b.ends[1]);
     }
     roof(o.trim, split < 1 ? m.clone().scale(new THREE.Vector3(0.74, 1, 0.8)) : m, w, (b.back ? 0 : base) + h, l, stone);
+    // What people hang on a front: balconies, air conditioners, pipes. They stand out from the wall, so the sun draws them on it.
+    if (!b.back && (b.look < 2 || b.look > 5)) {
+      const s = b.face, wall = s > 0 ? b.x1 : b.x0, bays = Math.round(l / 10.5), up = Math.min(Math.round(low / floor), b.out ? 5 : 8), iron = random() < 0.5 ? '#2b2c30' : '#d9d8d2', balconies = b.look > 5 && random() < 0.6, every = random() < 0.5 ? 1 : 2, shift = random(0, 2) | 0;
+      for (let i = 0; i < bays; i++) {
+        const z = b.z0 + (i + 0.5) * l / bays;
+        for (let f = 0; f < up; f++) {
+          const y = base + f * floor;
+          if (balconies && f && (i + shift) % every === 0) {
+            o.trim.add('trim', box(3.6, 0.45, 8.6), stone, at(wall + s * 1.8, y + 0.9, z)).add('trim', box(0.16, 0.18, 8.6), iron, at(wall + s * 3.5, y + 4.2, z));
+            for (const e of [-1, 1]) o.trim.add('trim', box(3.5, 0.18, 0.16), iron, at(wall + s * 1.8, y + 4.2, z + e * 4.22));
+            for (let k = -5; k <= 5; k++) o.trim.add('trim', box(0.1, 3.1, 0.1), iron, at(wall + s * 3.5, y + 2.6, z + k * 0.84));
+          } else if (random() < (b.look < 2 ? 0.16 : 0.09)) {
+            const x = wall + s * 0.75, zz = z + random(-1.6, 1.6);
+            o.trim.add('trim', box(1.5, 1.5, 2.4), '#c4c2b9', at(x, y + 2.4, zz)).add('trim', box(0.08, 1.1, 1.8), '#55585a', at(x + s * 0.77, y + 2.4, zz));
+          }
+        }
+        if (i && random() < 0.3) o.trim.add('trim', box(0.42, low, 0.42), b.look > 5 ? stone : '#4c4743', at(wall + s * 0.3, base + low / 2, b.z0 + i * l / bays));
+      }
+    }
     // A sign down the corner of some, and hoardings on roofs that can be seen from the road.
     const side = b.face, x = side > 0 ? b.x1 : b.x0;
     if (!b.back && b.floors > 3 && random() < 0.5) {
@@ -404,27 +424,18 @@ function papers(o, x, z, turn) { const add = put(o, x, z, turn); ['#c9391f', '#1
 let broad = null;
 export function broadleaf() {
   if (broad) return broad;
-  const leaves = canvasTexture(256, 256, (g, w, h) => {
-    for (let i = 0; i < 620; i++) {
-      const a = random(0, 6.28), r = random() ** 0.6 * w * 0.46, x = w / 2 + Math.cos(a) * r, y = h / 2 + Math.sin(a) * r;
-      g.fillStyle = `hsl(${random(66, 104)} ${random(30, 52)}% ${random(16, 36)}%)`;
-      g.save(); g.translate(x, y); g.rotate(random(0, 6.28)); g.beginPath(); g.ellipse(0, 0, random(4, 8), random(8, 15), 0, 0, 6.28); g.fill(); g.restore();
-    }
-  });
-  leaves.wrapS = leaves.wrapT = THREE.ClampToEdgeWrapping;
   const wood = new Mesher(), crown = new Mesher(), p = new THREE.Vector3();
   wood.add('wood', tube([0, 0, 0], [0.3, 9, 0], 1.05, 0.72, 8), '#6d5a48');
   for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.3; wood.add('wood', tube([0.3, 8.6, 0], [Math.cos(a) * 6, 16 + i % 2 * 3, Math.sin(a) * 6], 0.5, 0.18, 6), '#6d5a48'); }
-  for (let i = 0; i < 46; i++) {
-    const a = i * 2.4, y = 1 - 2 * (i + 0.5) / 46, r = Math.sqrt(1 - y * y), k = random(0.72, 1);
+  for (let i = 0; i < 62; i++) {
+    const a = i * 2.4, y = 1 - 2 * (i + 0.5) / 62, r = Math.sqrt(1 - y * y), k = random(0.55, 1);
     p.set(Math.cos(a) * r * 9.5 * k, 19 + y * 6.4 * k, Math.sin(a) * r * 9.5 * k);
-    const g = new THREE.PlaneGeometry(8.2, 8.2), n = g.attributes.normal, m = at(p.x, p.y, p.z, random(-0.7, 0.7), random(0, 6.28), random(0, 6.28)), out = p.clone().sub(new THREE.Vector3(0, 16, 0)).normalize();
+    const g = cutout(new THREE.PlaneGeometry(8.6, 8.6), LEAF.tree[i % 4]), n = g.attributes.normal, m = at(p.x, p.y, p.z, random(-0.7, 0.7), random(0, 6.28), random(0, 6.28)), out = p.clone().sub(new THREE.Vector3(0, 16, 0)).normalize();
     g.applyMatrix4(m);
     for (let j = 0; j < n.count; j++) n.setXYZ(j, out.x, out.y, out.z); // lit as one round crown
-    crown.add('leaf', g, new THREE.Color().setScalar(0.62 + 0.38 * (y * 0.5 + 0.5)));
+    crown.add('leaf', g, new THREE.Color(1.12, 1.02, 0.8).multiplyScalar((0.7 + 0.5 * (y * 0.5 + 0.5)) * (0.55 + 0.45 * k)));
   }
-  const cards = new THREE.MeshStandardMaterial({ map: leaves, vertexColors: true, alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.9 });
-  cards.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);'); };
+  const cards = dense(new THREE.MeshStandardMaterial({ map: greens.map, vertexColors: true, alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.8 }));
   broad = [[wood.geometry('wood'), lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 0.8)], [crown.geometry('leaf'), lit(cards, 0.8)]];
   return broad;
 }

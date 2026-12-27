@@ -21,29 +21,58 @@ export function paintSigns() {
   const text = (g, s, x, y, size, color, font = `italic 700 ${size}px ${FACE}`, most = 1e4) => { g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(s, x, y, most); };
   const start = name => { const c = CELLS[name]; for (const g of [a, b]) { g.save(); g.translate(c.px, c.py); g.beginPath(); g.rect(0, 0, c.cw, c.ch); g.clip(); } return c; };
   const end = () => both(g => g.restore());
-  const grain = (g, cw, ch, n, k = 0.07) => { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${random() < 0.6 ? '0,0,0' : '255,255,255'},${random(0, k)})`; g.fillRect(random(0, cw), random(0, ch), random(2, 60), random(2, 40)); } };
+  // Weather on a wall: soft blots, runs of dirt from the top and a darker foot.
+  const grain = (g, cw, ch, n, k = 0.07) => {
+    for (let i = 0; i < n; i++) {
+      const dark = random() < 0.65 ? '20,16,12' : '255,250,240', x = random(0, cw), y = random(0, ch), r = random(8, 46), s = g.createRadialGradient(x, y, 0, x, y, r);
+      s.addColorStop(0, `rgba(${dark},${random(0, k * 1.5)})`); s.addColorStop(1, `rgba(${dark},0)`); g.fillStyle = s; g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (let i = 0; i < cw / 12; i++) { const x = random(0, cw), y = random(0, ch * 0.5), t = random(20, ch * 0.7), s = g.createLinearGradient(0, y, 0, y + t); s.addColorStop(0, `rgba(24,18,12,${random(0, k * 2.4)})`); s.addColorStop(1, 'rgba(24,18,12,0)'); g.fillStyle = s; g.fillRect(x, y, random(1, 6), t); }
+    const s = g.createLinearGradient(0, ch * 0.7, 0, ch); s.addColorStop(0, 'rgba(20,16,12,0)'); s.addColorStop(1, `rgba(20,16,12,${Math.min(0.4, k * 5)})`); g.fillStyle = s; g.fillRect(0, ch * 0.7, cw, ch * 0.3);
+  };
+  // How smooth each part is: glass is dark here, everything else pale.
+  const smooth = document.createElement('canvas').getContext('2d'); smooth.canvas.width = W / 4; smooth.canvas.height = H / 4; smooth.fillStyle = '#dcdcdc'; smooth.fillRect(0, 0, W / 4, H / 4); smooth.scale(0.25, 0.25);
+  // The inside of a shop is painted small and drawn large, which leaves it as soft as things behind glass are.
+  const room = document.createElement('canvas').getContext('2d'); room.canvas.width = 256; room.canvas.height = 96;
+  const inner = (goods, [top, low], wide) => {
+    const g = room, cw = 256, ch = 96, tone = (c, l) => { const k = new THREE.Color(c).offsetHSL(0, -0.18, 0).multiplyScalar(l); return `#${k.getHexString()}`; };
+    const s = g.createLinearGradient(0, 0, 0, ch); s.addColorStop(0, tone(top, 0.75)); s.addColorStop(0.55, tone(low, 0.9)); s.addColorStop(1, tone(low, 0.35)); g.fillStyle = s; g.fillRect(0, 0, cw, ch);
+    for (let i = 0; i < 5; i++) { const x = random(0, cw), r = random(26, 60), q = g.createRadialGradient(x, 12, 0, x, 12, r); q.addColorStop(0, 'rgba(255,236,200,.55)'); q.addColorStop(1, 'rgba(255,220,170,0)'); g.fillStyle = q; g.fillRect(x - r, 0, r * 2, ch); }
+    for (const [y, big] of [[40, 0.7], [58, 0.85], [78, 1]]) { // shelves, further ones smaller and dimmer
+      const x0 = random(0, 24), x1 = cw - random(0, 24);
+      for (let x = x0; x < x1;) { const t = random(4, 13) * big, l = random(2, 7) * big; if (random() < 0.86) { g.fillStyle = tone(goods[random(0, goods.length) | 0] || '#7a5a3a', random(0.25, 0.75) * big); g.fillRect(x, y - t, l, t); g.fillStyle = 'rgba(255,240,215,.16)'; g.fillRect(x, y - t, l, 1.2); } x += l + random(0.2, 1.6); }
+      g.fillStyle = 'rgba(26,18,12,.8)'; g.fillRect(x0, y, x1 - x0, 1.6);
+    }
+    g.fillStyle = 'rgba(18,13,10,.78)'; g.fillRect(0, 84, cw, 12);
+    for (let i = 0; i < 2; i++) if (random() < 0.7) { // somebody in there
+      const x = random(20, cw - 20), y = 34; g.fillStyle = tone(['#2a2a30', '#5a3430', '#38485a', '#6a6258'][random(0, 4) | 0], 0.5);
+      g.beginPath(); g.ellipse(x, y, 4, 5, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(x, y + 24, 8, 19, 0, 0, 7); g.fill(); g.fillRect(x - 6, y + 34, 12, 30);
+    }
+    return room.canvas;
+  };
 
-  // A shop: wall, sign, a lit window with things in it, and a door.
+  // A shop: wall, sign, a window with a room behind it, and a door. By day the glass is dark and mirrors the street; the light in the room is on the second sheet.
   function shop(name, title, { wall, sign, ink, frame = '#22242a', inside = ['#ffcf8a', '#7a4320'], goods = [], neon = false, tile = '#5d5a55', door = 1 }) {
-    start(name);
-    a.fillStyle = wall; a.fillRect(0, 0, w, h); grain(a, w, h, 70);
-    a.fillStyle = tile; a.fillRect(0, 218, w, 38); a.fillStyle = 'rgba(0,0,0,.35)'; for (let x = 0; x < w; x += 24) a.fillRect(x, 218, 1.5, 38);
-    a.fillStyle = 'rgba(0,0,0,.4)'; a.fillRect(10, 6, w - 20, 62); a.fillStyle = sign; a.fillRect(12, 6, w - 24, 57);
-    text(a, title, w / 2, 37, 50, ink, undefined, w - 60);
-    if (neon) { b.shadowColor = ink; b.shadowBlur = 14; text(b, title, w / 2, 37, 50, ink, undefined, w - 60); b.shadowBlur = 0; } else { b.globalAlpha = 0.34; text(b, title, w / 2, 37, 50, ink, undefined, w - 60); b.globalAlpha = 1; }
-    const openings = door ? [[20, 78, 316, 142], [368, 78, 112, 178]] : [[20, 78, 472, 142]];
-    for (const [x, y, ow, oh] of openings) {
-      both((g) => { const s = g.createLinearGradient(0, y, 0, y + oh); s.addColorStop(0, inside[0]); s.addColorStop(1, inside[1]); g.globalAlpha = g === b ? 0.62 : 1; g.fillStyle = s; g.fillRect(x, y, ow, oh); g.globalAlpha = 1; });
-      const far = (cx, cy, cw2, ch2, c) => { a.fillStyle = c; a.fillRect(cx, cy, cw2, ch2); b.fillStyle = 'rgba(0,0,0,.62)'; b.fillRect(cx, cy, cw2, ch2); };
-      if (ow > 200) {
-        far(x, y + oh - 46, ow, 46, 'rgba(48,30,20,.85)');
-        for (const shelf of [0.34, 0.6]) far(x + 14, y + oh * shelf, ow - 28, 4, 'rgba(50,34,24,.9)');
-        for (let i = 0; i < 46; i++) { const c = goods[random(0, goods.length) | 0] || '#7a5a3a', sx = x + random(12, ow - 24), row = [0.34, 0.6, 0.86][random(0, 3) | 0], tall = random(8, 30); far(sx, y + oh * row - tall, random(5, 18), tall, c); }
-        for (let i = 0; i < 4; i++) both(g => { g.fillStyle = '#fff3d8'; g.beginPath(); g.arc(x + ow * (i + 0.5) / 4, y + 14, 6, 0, 7); g.fill(); });
-        if (random() < 0.7) { const px = x + random(40, ow - 60); far(px, y + oh - 84, 26, 84, '#241c1c'); a.fillStyle = b.fillStyle = '#1e1716'; both(g => { g.beginPath(); g.arc(px + 13, y + oh - 94, 11, 0, 7); g.fill(); }); }
-      }
-      a.fillStyle = 'rgba(210,230,255,.09)'; a.beginPath(); a.moveTo(x + ow * 0.2, y); a.lineTo(x + ow * 0.45, y); a.lineTo(x + ow * 0.18, y + oh); a.lineTo(x - ow * 0.07, y + oh); a.fill();
-      both(g => { g.strokeStyle = g === a ? frame : '#000'; g.lineWidth = 7; g.strokeRect(x, y, ow, oh); if (ow > 200) { g.lineWidth = 4; for (const t of [1 / 3, 2 / 3]) { g.beginPath(); g.moveTo(x + ow * t, y); g.lineTo(x + ow * t, y + oh); g.stroke(); } } else { g.fillStyle = g === a ? '#d8d4c8' : '#000'; g.fillRect(x + ow - 22, y + 84, 5, 26); } });
+    const c = start(name), dull = new THREE.Color(wall).offsetHSL(0, -0.12, -0.03);
+    a.fillStyle = `#${dull.getHexString()}`; a.fillRect(0, 0, w, h); grain(a, w, h, 60, 0.09);
+    a.fillStyle = tile; a.fillRect(0, 220, w, 36); a.fillStyle = 'rgba(0,0,0,.4)'; for (let x = 0; x < w; x += 16) a.fillRect(x, 220, 1.2, 36); for (const y of [220, 238]) a.fillRect(0, y, w, 1.2); grain(a, w, h, 12, 0.08);
+    // The sign: a box with a shaded edge, letters standing off it.
+    a.fillStyle = 'rgba(0,0,0,.5)'; a.fillRect(12, 14, w - 24, 52); a.fillStyle = sign; a.fillRect(14, 10, w - 28, 48);
+    { const s = a.createLinearGradient(0, 10, 0, 58); s.addColorStop(0, 'rgba(255,255,255,.12)'); s.addColorStop(0.2, 'rgba(255,255,255,0)'); s.addColorStop(1, 'rgba(0,0,0,.28)'); a.fillStyle = s; a.fillRect(14, 10, w - 28, 48); }
+    text(a, title, w / 2 + 2, 38, 36, 'rgba(0,0,0,.45)', `700 36px ${FACE}`, w - 90); text(a, title, w / 2, 35, 36, ink, `700 36px ${FACE}`, w - 90);
+    if (neon) { b.shadowColor = ink; b.shadowBlur = 12; text(b, title, w / 2, 35, 36, ink, `700 36px ${FACE}`, w - 90); b.shadowBlur = 0; }
+    else for (let i = 0; i < 4; i++) { const x = (i + 0.5) * w / 4, s = b.createRadialGradient(x, 10, 0, x, 10, 62); s.addColorStop(0, 'rgba(255,214,150,.6)'); s.addColorStop(1, 'rgba(255,190,120,0)'); b.save(); b.beginPath(); b.rect(14, 10, w - 28, 48); b.clip(); b.fillStyle = s; b.fillRect(x - 64, 6, 128, 60); b.restore(); a.fillStyle = '#1b1b1d'; a.fillRect(x - 9, 2, 18, 7); }
+    grain(a, w, 66, 8, 0.08);
+    for (const [x, y, ow, oh] of door ? [[20, 78, 316, 142], [368, 78, 112, 174]] : [[20, 78, 472, 142]]) {
+      const pic = inner(goods, inside), part = ow / 472;
+      b.globalAlpha = 0.8; b.drawImage(pic, 0, 0, 256 * part, 96, x, y, ow, oh); b.globalAlpha = 1;
+      a.fillStyle = '#07080a'; a.fillRect(x, y, ow, oh); a.globalAlpha = 0.2; a.drawImage(pic, 0, 0, 256 * part, 96, x, y, ow, oh); a.globalAlpha = 1;
+      smooth.fillStyle = '#121212'; smooth.fillRect(c.px + x + 5, c.py + y + 5, ow - 10, oh - 10);
+      for (let i = 0; i < (ow > 200 ? 4 : 1); i++) { const px = x + random(16, ow - 46), py = y + oh - random(34, 60), pw = random(16, 30), ph = random(18, 30); a.fillStyle = b.fillStyle = ['#d8d2c4', '#b9402f', '#e6c98a', '#4d6a78'][random(0, 4) | 0]; b.globalAlpha = 0.25; both(g => g.fillRect(px, py, pw, ph)); b.globalAlpha = 1; } // notices stuck to the glass
+      { const s = a.createLinearGradient(0, y, 0, y + 22); s.addColorStop(0, 'rgba(0,0,0,.75)'); s.addColorStop(1, 'rgba(0,0,0,0)'); a.fillStyle = s; a.fillRect(x, y, ow, 22); }
+      both(g => { g.strokeStyle = g === a ? frame : '#000'; g.lineWidth = 6; g.strokeRect(x, y, ow, oh); if (ow > 200) { g.lineWidth = 4; for (const t of [1 / 3, 2 / 3]) { g.beginPath(); g.moveTo(x + ow * t, y); g.lineTo(x + ow * t, y + oh); g.stroke(); } } else { g.fillStyle = g === a ? frame : '#000'; g.fillRect(x, y + 118, ow, 5); g.fillStyle = g === a ? '#b9b6ac' : '#000'; g.fillRect(x + ow - 18, y + 76, 4, 34); } });
+      a.strokeStyle = 'rgba(255,255,255,.22)'; a.lineWidth = 1; a.strokeRect(x - 3, y - 3, ow + 6, oh + 6);
+      a.fillStyle = 'rgba(205,200,190,.8)'; a.fillRect(x - 6, y + oh + 2, ow + 12, 4);
     }
     end();
   }
@@ -61,10 +90,14 @@ export function paintSigns() {
   shop('lobby', 'HOTEL', { wall: '#efe4d0', sign: '#e9dcc4', ink: '#8a5a24', goods: ['#4c7a4a', '#c9a24f', '#8a5a34'], inside: ['#ffe2ad', '#8a5a30'], neon: true });
 
   start('shutter');
-  a.fillStyle = '#6a655e'; a.fillRect(0, 0, w, h); grain(a, w, h, 90);
-  for (const x of [26, 272]) { for (let y = 40; y < 250; y += 9) { a.fillStyle = y % 2 ? '#9a9c9e' : '#8b8d90'; a.fillRect(x, y, 214, 8); a.fillStyle = 'rgba(0,0,0,.35)'; a.fillRect(x, y + 7, 214, 1.5); } }
-  a.save(); a.translate(134, 150); a.rotate(-0.08); a.lineJoin = 'round'; a.lineWidth = 16; a.strokeStyle = '#141417'; a.font = `italic 900 84px ${FACE}`; a.textAlign = 'center'; a.strokeText('UP!', 0, 20); a.fillStyle = '#ff6a2e'; a.fillText('UP!', 0, 20); a.restore();
-  a.save(); a.translate(380, 160); a.rotate(0.06); a.lineWidth = 12; a.strokeText('12 OC', 0, 14); a.lineJoin = 'round'; a.font = `italic 900 62px ${FACE}`; a.textAlign = 'center'; a.strokeStyle = '#141417'; a.strokeText('ONE WHEEL', 0, 14, 200); a.fillStyle = '#4fd0c8'; a.fillText('ONE WHEEL', 0, 14, 200); a.restore();
+  a.fillStyle = '#6a655e'; a.fillRect(0, 0, w, h); grain(a, w, h, 90, 0.1);
+  for (const x of [26, 272]) {
+    a.fillStyle = '#4a4744'; a.fillRect(x - 5, 20, 224, 236); a.fillStyle = '#75736e'; a.fillRect(x - 5, 18, 224, 24);
+    for (let y = 42; y < 250; y += 6) { const s = a.createLinearGradient(0, y, 0, y + 6); s.addColorStop(0, '#a3a29d'); s.addColorStop(0.55, '#85847f'); s.addColorStop(1, '#4b4a47'); a.fillStyle = s; a.fillRect(x, y, 214, 6); }
+    a.save(); a.translate(x, 0); grain(a, 214, h, 26, 0.14); a.restore();
+    a.lineCap = a.lineJoin = 'round'; // tags: a quick scrawl, half faded
+    for (let k = 0; k < 2; k++) { let px = x + random(24, 90), py = random(110, 200); a.strokeStyle = ['rgba(24,26,34,.62)', 'rgba(120,36,40,.5)', 'rgba(38,70,104,.5)', 'rgba(226,224,216,.42)'][random(0, 4) | 0]; a.lineWidth = random(2, 4.5); a.beginPath(); a.moveTo(px, py); for (let i = 0; i < 9; i++) { const nx = px + random(4, 14), ny = py + random(-26, 26) * (i % 2 ? 1 : -1) * 0.8; a.quadraticCurveTo(px + random(-12, 16), ny, nx, py + random(-9, 9)); px = nx; } a.stroke(); }
+  }
   end();
   start('posters');
   a.fillStyle = '#8d7f70'; a.fillRect(0, 0, w, h); grain(a, w, h, 160);
@@ -108,5 +141,6 @@ export function paintSigns() {
   end();
 
   const [colour, light] = [a, b].map(g => { const t = new THREE.CanvasTexture(g.canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; });
-  return sheet = { colour, light };
+  const gloss = new THREE.CanvasTexture(smooth.canvas);
+  return sheet = { colour, light, gloss };
 }

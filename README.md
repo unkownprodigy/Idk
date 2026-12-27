@@ -115,7 +115,7 @@ manufacturer's data.
 - `js/studio.js`: the garage: lights and the mirror floor
 - `js/main.js`: game loop, controls, camera, menus
 
-The sky, asphalt, grass and bark photos in `assets/` are from Poly Haven (public domain, CC0).
+The sky, asphalt, grass and bark photos and the scanned trees, bushes and grasses (baked into `foliage.webp`) in `assets/` are from Poly Haven (public domain, CC0).
 The Roboto Condensed typeface (`assets/roboto-condensed*.woff2`) is by Google, SIL Open Font License 1.1. The menu picture
 (`assets/menu.jpg`), the logo (`assets/logo.svg`) and the icons come from the owner's own menu design.
 
