@@ -137,3 +137,8 @@ for (let z = 250; z > NORTH; z -= random(26, 60)) if (Math.abs(((CROSS[0] - z) %
 // At the corners and round the ramps in town.
 for (const x of AVENUES) for (const z of CROSS) for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) if (random() < 0.6) watch(x + sx * (HALF_STREET + 4.5), KERB, z + sz * (HALF_STREET + 4.5), Math.atan2(sx, sz), pick(ACTS), 'town');
 for (const [x, z, yaw] of STREET_JUMPS) if (z < SOUTH) for (const side of [1, -1]) for (let i = 0; i < 4; i++) watch(x + side * random(22.5, 26), KERB, z - Math.cos(yaw) * (30 + i * random(4, 9)), side * Math.PI / 2, pick(['film', 'cheer', 'film', 'stand']), 'town');
+// And some on their way somewhere, up and down the pavements.
+const stroll = (x, z, yaw, where) => CROWD.push({ x, y: KERB, z, yaw, act: 'walk', where });
+for (const b of BLOCKS) if (b.use !== 'lot') for (const [x, s] of [[b.x0 + 7.6, 1], [b.x1 - 7.6, -1]]) for (let i = 0; i < 2; i++) stroll(x + s * i * 1.7, b.z1 - 40 - i * 62 - random(0, 24), i ? 0 : Math.PI, 'town');
+for (let row = 0; row < OUT_ROWS; row++) for (let i = 0; i < 2; i++) stroll(-347.4 + i * 1.8, CROSS[0] + (4 - row) * PITCH - 62 - i * 60 - random(0, 20), i ? 0 : Math.PI, 'downtown');
+for (let z = 1300; z > -1400; z -= random(150, 260)) stroll(random(336.5, 338), z, 0, 'beach');

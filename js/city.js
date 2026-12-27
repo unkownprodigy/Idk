@@ -2,12 +2,14 @@
 import * as THREE from 'three';
 import { Mesher, at, box, tube } from './mesher.js';
 import { greens, LEAF, cutout, canvasTexture, patch, random, scatter } from './kit.js';
-import { night, dusk, lit, LAMPLIGHT } from './night.js';
+import { night, dusk, lit, indoors, LAMPLIGHT } from './night.js';
 import { dense } from './nature.js';
 import { model, carPaint, COLOURS } from './vehicles.js';
 import { paintSigns, CELLS } from './signs.js';
 import * as town from './town.js';
 import { light } from './streets.js';
+import { UNITS } from './units.js';
+import { DOOR, PANE } from './frame.js';
 
 const { LOOKS, SHOP, KERB, HALF_STREET, WALK, PITCH, CROSS, SIDE, SOUTH, NORTH } = town;
 
@@ -148,7 +150,13 @@ const AWNINGS = ['awning0', 'awning1', 'awning2', 'awning3'];
 
 export function buildCity({ scene, phone, asphalt, asphaltN, slabs, pavers, soil, palm, walls, glow }) {
   const group = new THREE.Group(), front = lit(wallMaterial(walls), 0.3);
-  const signs = paintSigns(), shopfronts = lit(patch(new THREE.MeshStandardMaterial({ map: signs.colour, emissiveMap: signs.light, roughnessMap: signs.gloss, emissive: '#ffffff', roughness: 0.95, side: THREE.DoubleSide }), {}, '', { lights_physical_fragment: 'material.specularColor=mix(material.specularColor,vec3(.12,.14,.15),smoothstep(.45,.15,texture2D(roughnessMap,vRoughnessMapUv).g));' }), 0.6);
+  const signs = paintSigns(), shopfronts = lit(patch(new THREE.MeshStandardMaterial({ map: signs.colour, emissiveMap: signs.light, roughnessMap: signs.gloss, emissive: '#ffffff', roughness: 0.95, side: THREE.DoubleSide }), { frontAt: indoors.at, frontSize: indoors.size, frontOpen: indoors.open }, 'uniform vec4 frontAt, frontSize; uniform float frontOpen;', {
+    // The front of the shop he is walking up to: its painted glass and door give way to the real room behind them.
+    map_fragment: `if(frontSize.x>0.){ vec2 p=vSpot.xz-frontAt.xy; float along=(p.x*frontAt.w-p.y*frontAt.z)/frontSize.x, up=vSpot.y-frontSize.w, out_=dot(p,frontAt.zw);
+      vec2 eye_=cameraPosition.xz-frontAt.xy; bool in_=abs(eye_.x*frontAt.w-eye_.y*frontAt.z)<frontSize.x*.5&&dot(eye_,frontAt.zw)>-frontSize.y;
+      if((in_||!gl_FrontFacing)&&up<14.1&&abs(along)<.505&&out_<-.06&&out_>-frontSize.y-.2) discard; // other fronts are not seen from inside this one
+      if(abs(dot(p,frontAt.zw)-.02)<.1&&up<9.72&&(along>${DOOR[0]}&&along<${DOOR[1]}||along>${PANE[0].toFixed(3)}&&along<${PANE[1]}&&up>${PANE[2]})&&fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))<frontOpen) discard; }`,
+    lights_physical_fragment: 'material.specularColor=mix(material.specularColor,vec3(.12,.14,.15),smoothstep(.45,.15,texture2D(roughnessMap,vRoughnessMapUv).g));' }), 0.6);
   const trims = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), 0.7), bright = new THREE.MeshBasicMaterial({ vertexColors: true });
 
   // ---- The ground: streets with their paint, then the blocks a kerb higher.
@@ -231,7 +239,8 @@ export function buildCity({ scene, phone, asphalt, asphaltN, slabs, pavers, soil
   const shopSide = (o, x, z, dx, dz, length, plain) => { // a strip of shops: starts at x, z, runs along dx, dz, and faces to the right of that
     const n = Math.max(1, Math.round(length / 26)), w = length / n, nx = dz, nz = -dx, face = Math.atan2(nx, nz);
     for (let i = 0; i < n; i++) {
-      const cx = x + dx * (i + 0.5) * w, cz = z + dz * (i + 0.5) * w, name = plain ? BLANK[random(0, BLANK.length) | 0] : random() < 0.1 ? 'shutter' : next();
+      const cx = x + dx * (i + 0.5) * w, cz = z + dz * (i + 0.5) * w, shut = plain ? BLANK[random(0, BLANK.length) | 0] : random() < 0.1 && i ? 'shutter' : '', name = shut || next(); // the first of every row is open, so every building has a way in
+      if (!shut) UNITS.push({ x: cx, z: cz, nx, nz, face, w, name });
       o.shops.add('shop', cell(new THREE.PlaneGeometry(w, SHOP), name), '#fff', at(cx + nx * 0.02, KERB + SHOP / 2, cz + nz * 0.02, 0, face));
       if (!plain && random() < 0.6) {
         const cloth = AWNINGS[random(0, 4) | 0];
@@ -244,8 +253,7 @@ export function buildCity({ scene, phone, asphalt, asphaltN, slabs, pavers, soil
     const o = set(`${b.out ? 'out' : 'in'}${b.row}${b.back ? 'b' : ''}`), w = b.x1 - b.x0, l = b.z1 - b.z0, m = at((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2), floor = LOOKS[b.look][3];
     const base = KERB + SHOP, h = b.floors * floor, stone = b.look > 5 ? new THREE.Color(b.tint).multiplyScalar(0.92) : ['#b9ab98', '#8a7466', '#4a5058', '#d8d8d4', '#7b6a5e', '#7d7f82'][b.look];
     const split = b.floors > 12 ? 0.66 : 1, low = Math.round(b.floors * split) * floor;
-    if (b.back) o.walls.block(m, w, 0, h, l, b.look, b.tint, b.seed);
-    else {
+    {
       o.walls.block(m, w, base, low, l, b.look, b.tint, b.seed);
       if (split < 1) { o.walls.block(m, w * 0.74, base + low, h - low, l * 0.8, b.look, b.tint, b.seed + 3); roof(o.trim, m, w, base + low, l, stone, false); }
       // A ledge over the shops, a cornice under the roof, and on the hotels a rib or two between.
@@ -255,7 +263,7 @@ export function buildCity({ scene, phone, asphalt, asphaltN, slabs, pavers, soil
       shopSide(o, b.x1, b.z1, -1, 0, w, !b.ends[0]);
       shopSide(o, b.x0, b.z0, 1, 0, w, !b.ends[1]);
     }
-    roof(o.trim, split < 1 ? m.clone().scale(new THREE.Vector3(0.74, 1, 0.8)) : m, w, (b.back ? 0 : base) + h, l, stone);
+    roof(o.trim, split < 1 ? m.clone().scale(new THREE.Vector3(0.74, 1, 0.8)) : m, w, base + h, l, stone);
     // What people hang on a front: balconies, air conditioners, pipes. They stand out from the wall, so the sun draws them on it.
     if (!b.back && (b.look < 2 || b.look > 5)) {
       const s = b.face, wall = s > 0 ? b.x1 : b.x0, bays = Math.round(l / 10.5), up = Math.min(Math.round(low / floor), b.out ? 5 : 8), iron = random() < 0.5 ? '#2b2c30' : '#d9d8d2', balconies = b.look > 5 && random() < 0.6, every = random() < 0.5 ? 1 : 2, shift = random(0, 2) | 0;

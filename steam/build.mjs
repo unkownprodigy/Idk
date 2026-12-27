@@ -1,4 +1,4 @@
-// Builds the Windows app: npm install, then npm run build. It ends up in steam/out/Rearbound-win32-x64, and next to it as a zip to upload to Steam.
+// Builds the Windows app: npm install, then npm run build. It ends up in steam/out/Rearbound-win32-x64.
 import { cpSync, rmSync, mkdirSync, writeFileSync, readFileSync, copyFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { packager } from '@electron/packager';

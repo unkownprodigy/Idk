@@ -145,3 +145,7 @@ Music, shortened to loop
 Sounds from Freesound (https://freesound.org), cut and mixed
 "CountrySideSummerEvening" by pcaeldries. CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
 All others: public domain (CC0 1.0)
+
+Voices of the people in town (assets/voices)
+Computer voices, made with the speech model Kokoro-82M by hexgrad (https://huggingface.co/hexgrad/Kokoro-82M),
+used under the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).

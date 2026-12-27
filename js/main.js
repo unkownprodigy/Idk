@@ -27,8 +27,13 @@ import { Traffic } from './traffic.js';
 import { Streets } from './streets.js';
 import { Fleet } from './vehicles.js';
 import { People } from './people.js';
-import { CROWD } from './town.js';
-import { Rigid, Ragdoll, setOpen } from './bodies.js';
+import { CROWD, KERB } from './town.js';
+import { UNITS as FRONTS, KIOSKS } from './units.js';
+import { Rooms, nearestUnit } from './rooms.js';
+import { Ground, Walker, swingOff, roofSpot } from './foot.js';
+import { Talk, name, keeper } from './locals.js';
+import { GOODS } from './folk.js';
+import { Rigid, Ragdoll, setOpen, setFloor } from './bodies.js';
 import { startAudio, updateAudio, thud, chime, whoosh, knock, surge, horn, setMuted, pauseAudio, setMusic, nextTrack, around, pour, siren, thunder, cheer, crashed, surface, cash as kaching, click, whistle, prime } from './audio.js';
 import { Lens } from './post.js';
 import { rain, storm, flash as bolt, grime, soak, Shower } from './nature.js';
@@ -131,7 +136,7 @@ const paint = () => {
   camera.updateMatrixWorld();
   mirror.draw(scene, camera, wheel.setFromMatrixPosition(bike.root.matrixWorld), free ? 99 : mode === 'crash' ? 0 : (ride.height - UP + 0.24) * UNITS);
   const [glow_, floor_] = night.value ? [0.75, 0.62] : dusk.value ? [0.36, 0.86] : [0.26, 0.93];
-  lens.draw(scene, camera, { bike: V(0, 2.4, -1.6).applyMatrix4(mode === 'crash' && !tape.on ? new THREE.Matrix4().setPosition(doll.now.pelvis) : bike.root.matrixWorld), sun: free || Math.abs(onRoad().x) > EDGE || d < TUNNEL.from || d > TUNNEL.to ? world.sun() : null, light: storm.value || !world.light.castShadow || !free && d > TUNNEL.from && d < TUNNEL.to ? null : toLight.subVectors(world.light.position, world.light.target.position).normalize(), rain: rain.value, drops: storm.value * (view === EYES || tape.on ? 0.5 : 1) * shower.uniforms.much.value, flash: bolt.value, alarm: alarm(), night: night.value, dt: paused ? 0 : clock - drawn, focus: orbit ? orbit.away : tape.on ? seenFrom : 0, rush: calm || mode !== 'ride' ? 0 : clamp((ride.speed - 60) / 90, 0, 0.6) + rush * 0.7 + (1 - bullet) * 0.6, clock, glow: glow_, floor: floor_, warm: night.value ? 0.4 : 1 });
+  lens.draw(scene, camera, { bike: V(0, 2.4, -1.6).applyMatrix4((mode === 'crash' || mode === 'foot') && !tape.on ? new THREE.Matrix4().setPosition(doll.now.pelvis) : bike.root.matrixWorld), sun: rooms.inside ? null : free || Math.abs(onRoad().x) > EDGE || d < TUNNEL.from || d > TUNNEL.to ? world.sun() : null, light: rooms.inside || storm.value || !world.light.castShadow || !free && d > TUNNEL.from && d < TUNNEL.to ? null : toLight.subVectors(world.light.position, world.light.target.position).normalize(), rain: rain.value, drops: storm.value * (view === EYES || tape.on ? 0.5 : 1) * shower.uniforms.much.value, flash: bolt.value, alarm: alarm(), night: night.value, dt: paused ? 0 : clock - drawn, focus: orbit ? orbit.away : tape.on ? seenFrom : 0, rush: calm || mode !== 'ride' ? 0 : clamp((ride.speed - 60) / 90, 0, 0.6) + rush * 0.7 + (1 - bullet) * 0.6, clock, glow: glow_, floor: floor_, warm: night.value ? 0.4 : 1 });
   drawn = clock;
 };
 
@@ -170,7 +175,7 @@ $('view').addEventListener('webglcontextlost', () => {
 $('view').addEventListener('webglcontextrestored', () => { lost = false; if (!window.game) return; world.again(); studio.again(); resize(); });
 
 // ---------------------------------------------------------------- game state
-let mode = 'menu'; // menu, ride, crash
+let mode = 'menu'; // menu, ride, crash, foot
 let paused = false;
 let ride = newRide(), score = newScore(), swerve = newSwerve();
 const START = 700;
@@ -190,7 +195,7 @@ function frame(d, x = 0, y = 0, turn = 0, out = new THREE.Matrix4()) {
 }
 const ground = (d, x, o) => free ? land.ground(...spotAt(d, x), o) : road.ground(d, x, o);
 // The ground he is on, without ramps, and standing still on it.
-const floor = () => free ? land.height(here.x, here.z) : 0;
+const floor = () => !free ? 0 : mode === 'foot' ? walker.y : land.height(here.x, here.z);
 const feet = () => Math.max(0, Math.round((ride.height - floor() / UNITS - UP + 0.04) * 3.281)); // how high he is over it
 const stand = () => { const r = newRide(); r.height += floor() / UNITS; return r; };
 
@@ -216,7 +221,7 @@ fillTraffic();
 const been = []; // where he has been in the open world: that way they come after him
 const behind = back => { const p = been[been.length - 1 - Math.round(back / 6)]; return p && land.roomy(p[0], p[1]) ? p : null; };
 const him = () => ({ free, d, x, speed: mode === 'ride' ? ride.speed : 0, up: mode === 'ride' && up(ride, score), px: here.x, pz: here.z, yaw: here.yaw, trail: behind, motor: save.map });
-const riding = () => save.crew && save.learned; // alone until the first wheelie is learned
+const riding = () => save.crew && save.learned && mode !== 'foot'; // alone until the first wheelie is learned
 const gather = far => { been.length = 0; if (riding() || gang.rival) gang.gather(him(), far); else gang.send(); fit(save.bike, mine()); };
 // Friends who have the game open now, where it can find them.
 const friends = new Friends((left, why) => { if (why) said = why; if (page) drawPage(); });
@@ -235,7 +240,7 @@ async function together(how) {
   if (page) drawPage();
 }
 const card = () => ({ name: save.name, bike: save.bike, ...outfit(save) });
-const share = () => friends.send(mode === 'menu' || paused ? null : { ...him(), heading, ride, tricks, down: mode === 'crash', fell: why });
+const share = () => friends.send(mode === 'menu' || paused ? null : { ...him(), ...mode === 'foot' && { px: park.x, pz: park.z, yaw: park.yaw }, heading, ride, tricks, down: mode === 'crash', fell: why });
 let joined = 0, bumped = 0, why = '';
 function rideAlong(dt) {
   share();
@@ -501,6 +506,8 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'KeyC') look((view + 1) % (EYES + 1));
   if (e.code === 'KeyV') look();
+  if (e.code === 'KeyF' && !paused) getOff();
+  if (mode === 'foot' && !paused) { if (talk.on) { const n = /^(?:Digit|Numpad)([1-4])$/.exec(e.code); if (n) talk.pick(n[1] - 1); } else if (e.code === 'KeyE') near?.go(); }
   if (e.code === 'KeyM') mute();
   if (e.code === 'KeyG' || e.code === 'Escape') {
     if (page && page !== 'title' && page !== 'pause') back();
@@ -608,7 +615,18 @@ function buttons() {
 }
 const hurry = () => { if (mode === 'crash' && crashTimer < 2) crashTimer = 0; }; // any press gets him straight back up
 addEventListener('contextmenu', e => { if (touching) e.preventDefault(); });
-const sticks = [joystick(), buttons()];
+// On foot: a finger or the mouse anywhere right of the stick looks round.
+function roam() {
+  const zone = $('gaze'); let id = null, px = 0, py = 0;
+  zone.addEventListener('pointerdown', e => { if (id !== null) return; e.preventDefault(); id = e.pointerId; px = e.clientX; py = e.clientY; try { zone.setPointerCapture(id); } catch {} document.activeElement?.blur(); });
+  zone.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const k = 3.4 / Math.min(innerWidth, innerHeight * 1.4); walker.drag((e.clientX - px) * k, (e.clientY - py) * k * 0.8); px = e.clientX; py = e.clientY; });
+  for (const k of ['pointerup', 'pointercancel']) zone.addEventListener(k, e => { if (e.pointerId === id) id = null; });
+  $('jump').addEventListener('pointerdown', e => { e.preventDefault(); touch.jump = 1; buzz(8); });
+  $('act').addEventListener('click', e => { e.currentTarget.blur(); near?.go(); });
+  for (const k of ['hop', 'ridebtn']) $(k).addEventListener('click', e => { e.currentTarget.blur(); if (!paused) getOff(); });
+  return () => { id = null; };
+}
+const sticks = [joystick(), buttons(), roam()];
 const showTouch = () => { touching = true; document.body.classList.add('touch'); };
 if (PHONE) showTouch();
 addEventListener('touchstart', showTouch, { once: true, passive: true });
@@ -669,7 +687,10 @@ function readInput(dt) {
   input.brake += (stop - input.brake) * ease(12);
   input.steer += (clamp(steer, -1, 1) - input.steer) * ease(14);
   input.weight += (clamp(weight, -1, 1) - input.weight) * ease(18);
-  tricks.forEach((k, i) => { k.held = !!held[i]; });
+  if (pads[0]?.buttons[13]?.pressed && !padWas[13]) getOff();
+  padWas[13] = pads[0]?.buttons[13]?.pressed;
+  tricks.forEach((k, i) => { k.held = !leaving && !!held[i]; });
+  pullUp(dt);
 }
 
 // ---------------------------------------------------------------- tricks
@@ -855,6 +876,7 @@ function step() {
     const { cash, name } = judge(ride.trick), { clean, flips, spins } = ride.trick;
     earn(Math.abs(flips) * 25 + Math.abs(spins) * 15 + (clean && (flips || spins) ? 15 : 0));
     if (flips) flow = Math.min(1, flow + 0.2);
+    if (flips < 0 || flips > 0) talk.saw('flip');
     if (flips) { job?.tell('flips', Math.abs(flips), clean); daily('flips', Math.abs(flips)); count('flips', Math.abs(flips)); save.flipped = true; store(); }
     if (spins) { daily('spins', spins); count('spins', spins); store(); }
     if (cash > 5) {
@@ -877,6 +899,7 @@ function step() {
   }
   if (!up(ride, score)) swerve.row = 0;
   const done = stepScore(score, ride, STEP, paying);
+  if (talk.errand) talk.saw('wheelie', Math.max(score.time, done?.longest || 0));
   if (done) {
     const record = done.longest > save.best;
     save.cash += done.cash;
@@ -906,6 +929,7 @@ function cityCars(dt) {
   if (p.z > SOUTH + NEARBY || p.z < NORTH - NEARBY) return;
   const things = [], v = velocity();
   if (free && mode === 'ride') { if (!ride.air || ride.height * UNITS < 5) things.push({ x: here.x - Math.sin(here.yaw) * span() / 2, z: here.z - Math.cos(here.yaw) * span() / 2, vx: v.x, vz: v.z }); }
+  else if (mode === 'foot') { if (walker.y < 6 && !rooms.inside) things.push({ x: walker.x, z: walker.z, vx: walker.vx, vz: walker.vz }); things.push({ x: park.x, z: park.z, vx: 0, vz: 0 }); }
   else if (mode === 'crash') for (const q of [bikeHolder.position, doll.now.pelvis]) things.push({ x: q.x, z: q.z, vx: 0, vz: 0 });
   for (const m of [...gang.crew.mates, ...gang.friends]) if (free && m.on && m.free && Number.isFinite(m.px)) { const go = m.down || !m.ride ? 0 : m.ride.speed; things.push({ x: m.px, z: m.pz, vx: -Math.sin(m.yaw) * go, vz: -Math.cos(m.yaw) * go }); }
   streets.step(dt, things);
@@ -952,7 +976,8 @@ function drive(dt) {
   if (show) {
     // What the other drivers see: the bike, or after a crash whatever is lying in the road.
     const seen = [];
-    if (mode !== 'crash') { if (!ride.air || ride.height * UNITS < 5) seen.push({ d: wrap(at.d + span() / 2), x: at.x, v: at.v, len: 2.8, wide: 0.6 }); }
+    if (mode === 'foot') { for (const q of [walker, park]) if (Math.abs(locate(q.x, q.z).x) < EDGE + 2) seen.push({ ...locate(q.x, q.z), v: 0, len: q === park ? 3 : 1.6, wide: 1.4, wreck: q === park }); }
+    else if (mode !== 'crash') { if (!ride.air || ride.height * UNITS < 5) seen.push({ d: wrap(at.d + span() / 2), x: at.x, v: at.v, len: 2.8, wide: 0.6 }); }
     else for (const p of [bikeHolder.position, doll.now.pelvis]) { const spot = locate(p.x, p.z); seen.push({ ...spot, v: 0, len: 3, wide: 1.6, wreck: true }); }
     seen.push(...gang.seen());
     traffic.police = job ? !!job.job.cops : save.police;
@@ -1005,6 +1030,7 @@ let corner = 0, counter = 0, body = new Body(), crouch = 0.45, slide = 0, frontS
 const toWorld = new THREE.Matrix4();
 const stepOut = () => ride.slide * Math.tanh(ride.lean * 8); // how far a slide has brought the back round, radians
 function drawBike(dt) {
+  if (mode === 'foot') return drawFoot(dt);
   if (mode === 'crash') { ride.rearSpin *= 1 - Math.min(1, dt); ride.frontSpin *= 1 - Math.min(1, dt); }
   spin -= (ride.rearSpin || 0) / PHYSICS.wheelRadius * dt;
   frontSpin -= (ride.frontSpin || 0) / PHYSICS.wheelRadius * dt;
@@ -1059,7 +1085,7 @@ function drawBike(dt) {
     rider.draw(legs.apart(doll.now, LIMP), 0, 0, 0, FLUNG);
   } else if (dt > 0 || !doll) {
     const grips = bike.grips.map(g => bike.root.worldToLocal(g.getWorldPosition(V(0, 0, 0))));
-    const p = body.step({ ride, crouch, slide, sink, tricks, grips, clock, road: roadside, fit: bike.fit }, dt), want = pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees, p.trunk, p.turn);
+    const p = seatOf = body.step({ ride, crouch, slide, sink, tricks, grips, clock, road: roadside, fit: bike.fit }, dt), want = pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees, p.trunk, p.turn);
     for (const k in want) want[k].applyMatrix4(bike.root.matrixWorld);
     headAim.copy(want.head);
     doll ||= new Ragdoll(want);
@@ -1111,6 +1137,297 @@ function drawBike(dt) {
   }
 }
 
+// ---------------------------------------------------------------- off the bike
+// mode 'foot': he walks (foot.js), the bike stands where he left it, `here` is where he is. rooms.js builds the shop he is near, locals.js does the talking.
+const rooms = new Rooms({ phone: PHONE, exhibit: i => { const b = wheelOut([2, 5, 0, 4, 1, 3][i % 6]).root.clone(); b.visible = true; b.userData.up = PHYSICS.wheelRadius * UNITS; return b; } });
+const walls = new Ground(rooms), walker = new Walker(walls);
+scene.add(rooms.group);
+const footShadow = groundShadow(1.7, 1.7, 0.6), prop = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 1.75, 8), new THREE.MeshStandardMaterial({ color: '#22252a', roughness: 0.4, metalness: 0.8 })); // the bike's side stand
+footShadow.matrixAutoUpdate = prop.matrixAutoUpdate = footShadow.visible = prop.visible = false;
+scene.add(footShadow, prop);
+name(people.folk);
+let leaving = 0, park = null, hop = null, fallen = null, rising = null, seatOf = null, near = null, looked = 0, upstairs = null, glideFrom = null, coached = 0, sore = 0, dropAt = 0;
+const go = { x: 0, y: 0, run: false, jump: false }, padWas = [], spot2 = {};
+const talk = new Talk($, {
+  pay(n, who) { save.cash += n; earn(40); store(); kaching(0.8); toast(`${who} gave you $${n}`, 'good', 2600); },
+  buy(n) { if (save.cash < n) return false; save.cash -= n; store(); kaching(0.5); return true; },
+  said(text) { toast(text, 'good', 2600); },
+  did() { chime([659, 988]); },
+  got(does, what) {
+    what = what[0].toUpperCase() + what.slice(1);
+    if (does === 'boost') { flow = 1; toast(`${what}: nitro is full`, 'good', 2200); }
+    else if (does === 'repair') { save.fender = 100; bike.fender.visible = true; store(); toast('The bike is fixed', 'good', 2200); }
+    else if (does === 'rider') { talk.end(); tab = 2; pause(true); trail = ['pause']; show('garage'); tab = 2; drawPage(); }
+    else if (does === 'play') { const n = 1200 + Math.floor(Math.random() ** 2 * 60000), best = n > (save.stats.arcade || 0); top('arcade', n); store(); chime(best ? [523, 659, 784, 1047, 1319] : [523, 392, 330]); toast(`${best ? 'Your best score' : 'You scored'}: ${n.toLocaleString('en-US')}`, 'good', 2600); }
+    else if (does === 'roof') lift(true);
+  },
+});
+const canLeave = () => mode === 'ride' && save.learned && !job && !traffic.cop.siren && !ride.air && Math.abs(onRoad().x) < EDGE + 400;
+function getOff() {
+  if (mode === 'foot') return getOn();
+  if (!canLeave()) { if (mode === 'ride' && traffic.cop.siren) toast('Not with the police behind you', 'hot'); return; }
+  leaving = leaving ? 0 : 4;
+}
+// Slows down by himself first, and gets off once he stands.
+function pullUp(dt) {
+  if (!leaving) return;
+  if (!canLeave() && !ride.air || (leaving -= dt) <= 0 && ride.speed > 8) { leaving = 0; return; }
+  Object.assign(input, { throttle: 0, brake: 1, steer: 0, weight: ride.rel > 0.15 ? -0.6 : 0 });
+  if (ride.speed < 1.4 && ride.rel < 0.12 && !ride.air) {
+    if (ground(d, x, under).h * UNITS > floor() + 0.3) { leaving = 0; return toast('Not on a ramp', 'hot'); }
+    dismount();
+  }
+}
+function dismount() {
+  leaving = 0;
+  save.cash += Math.floor(score.cash);
+  score = newScore(); swerve = newSwerve(); tricks.forEach(k => { k.on = false; });
+  if (!free) { // the highway runs through the open world: from here on he is in that
+    const [px, pz] = spotAt(d, x), yaw = place(d).yaw - heading;
+    free = true; world.open(true); setOpen(true); land.survey();
+    Object.assign(here, { x: px, z: pz, yaw, bend: 0 }); Object.assign(safe, here);
+    d = x = heading = 0; camX = 0;
+  }
+  ride = stand(); lean = 0; body = new Body();
+  drawBike(1 / 60);
+  const root = bike.root.matrix.clone();
+  park = { x: here.x, z: here.z, yaw: here.yaw, root, low: floor() - root.elements[13] };
+  const free_ = side => { const p = V(side, 0, -0.3).applyMatrix4(root), q = { x: p.x, z: p.z }; walls.clear(q, floor(), floor()); return Math.hypot(q.x - p.x, q.z - p.z) < 0.3; };
+  const side = !free_(-2.5) && free_(2.5) ? 1 : -1;
+  mode = 'foot'; hop = { t: 0, dir: 1, side };
+  walker.stand(park.x, park.z, park.yaw, floor()); walker.tilt = 0.16; walker.hip = 2.7; walker.touched = 9;
+  loosen = 0.12; upstairs = near = null; looked = 0;
+  gang.send(); tape.clear(); lastMark = null; people.uniforms.berth.value = 0.34;
+  changeOver();
+  document.body.classList.add('onfoot');
+  Object.assign(input, { throttle: 0, brake: 0, steer: 0, weight: 0 });
+  if (!coached) { coached = 1; setTimeout(() => { if (mode === 'foot') toast(touching ? 'Walk up to people to talk. Every shop is open' : 'WASD to walk, Shift to run, drag to look. Every shop is open', 'coach', 5200); }, 1200); }
+}
+const changeOver = () => { glideFrom = { p: camera.position.clone(), q: camera.quaternion.clone(), t: 0 }; };
+function getOn() {
+  if (mode !== 'foot' || hop || fallen || rising) return;
+  talk.end();
+  const far = Math.hypot(park.x - walker.x, park.z - walker.z);
+  if (far > 9 || Math.abs(walker.y - floorOf(park)) > 4) return bring();
+  const p = V(0, 0, 0).set(walker.x, 0, walker.z).applyMatrix4(toWorld.copy(park.root).invert()), side = p.x > 0 ? 1 : -1, to = V(side * 2.5, 0, -0.3).applyMatrix4(park.root);
+  hop = { t: 1, dir: -1, side, wait: 1.6, to };
+}
+const floorOf = p => land.height(p.x, p.z);
+// Too far to walk back: it is brought to him, if there is room for it where he is.
+function bring() {
+  const s = Math.sin(walker.yaw), c = Math.cos(walker.yaw), at = locate(walker.x, walker.z);
+  if (rooms.inside || walker.y > land.height(walker.x, walker.z) + 2 || at.x > EDGE + 1) return toast('Go back to the street to get your bike', 'hot', 2200);
+  const to = [[4, 0], [3, 4], [3, -4], [7, 0], [6, 6], [6, -6], [-6, 0], [12, 0], [0, 8], [0, -8], [16, 5], [16, -5]].map(([f, r]) => [walker.x - s * f + c * r, walker.z - c * f - s * r]).find(q => land.roomy(...q));
+  if (!to) return toast('No room for the bike here', 'hot');
+  const old = { x: here.x, z: here.z, yaw: here.yaw };
+  Object.assign(here, { x: to[0], z: to[1], yaw: walker.yaw });
+  mode = 'ride'; ride = stand(); lean = 0; const keep = doll; doll = null; drawBike(1 / 60); doll = keep; mode = 'foot';
+  Object.assign(park, { x: to[0], z: to[1], yaw: walker.yaw, root: bike.root.matrix.clone(), low: land.height(...to) - bike.root.matrix.elements[13] });
+  Object.assign(here, old);
+  whoosh(0.4, 500); toast('Here is your bike', 'good');
+}
+// Back in the saddle, at once.
+function saddle() {
+  if (mode !== 'foot') return;
+  talk.end(); rooms.clear(); setFloor(null);
+  if (fallen) loose.delete(doll);
+  hop = fallen = rising = near = upstairs = null;
+  mode = 'ride';
+  Object.assign(here, { x: park.x, z: park.z, yaw: park.yaw, bend: 0 }); Object.assign(safe, here);
+  ride = stand(); body = new Body(); lean = heading = 0; loosen = 0.1; spare = 0;
+  camLift = floor(); camYaw = here.yaw; camX = x; crashRise = 6; seated = false;
+  footShadow.visible = prop.visible = false; people.uniforms.berth.value = 1;
+  rooms.update(0);
+  changeOver();
+  document.body.classList.remove('onfoot');
+  gather(40);
+}
+function knocked(kick) {
+  if (fallen || hop) return;
+  talk.end();
+  fallen = { t: 0 }; rising = null;
+  setFloor((x, z, y) => walls.height(x, z, y + 1));
+  doll.release(kick);
+  thud(0.6, 200, 0.3); buzz([60, 30, 60]); shake = 0.6;
+}
+// A lift in a hotel, up to its roof and down again.
+function lift(up) {
+  const u = up ? rooms.unit : upstairs; if (!u || glideFrom?.dark) return;
+  talk.end(); glideFrom = { dark: true }; $('fade').classList.add('on');
+  setTimeout(() => {
+    $('fade').classList.remove('on'); glideFrom = null;
+    if (mode !== 'foot') return;
+    if (up) { const r = roofSpot(u); walker.stand(r.x, r.z, u.face + Math.PI, r.y); upstairs = u; chime([880, 1175]); }
+    else { const q = Rooms.world(u, u.w / 2 - 4.4, -28.5); if (rooms.unit !== u) furnish(u); walker.stand(q.x, q.z, u.face + Math.PI, KERB); walker.y = KERB + 0.02; upstairs = null; chime([1175, 880]); }
+    walker.back = 6; walker.tilt = up ? 0.05 : 0.16; walker.high = walker.y; walker.reach = 1; doll = null;
+  }, 480);
+}
+function furnish(u) {
+  const who = keeper(u); u.man = who.man;
+  rooms.build(u);
+  name(rooms.people.folk, 40 + FRONTS.indexOf(u) * 3); rooms.people.folk[0].who = who;
+}
+const facing = (ax, az, bx, bz) => Math.atan2(ax - bx, az - bz); // which way to look from a to see b
+function greet(f, crowd) {
+  const o = crowd.where(f, spot2);
+  walker.yaw = facing(walker.x, walker.z, o.x, o.z);
+  talk.begin(f, crowd, facing(o.x, o.z, walker.x, walker.z)); talk.since = 0;
+  count('talks');
+}
+// What is within reach: somebody to talk to, a stall, a lift.
+function lookAround(dt) {
+  if ((looked -= dt) > 0) return; looked = 0.12;
+  const w = walker, fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw), y = w.y; let least = 1e9, best = null, person = null, close = 1e9;
+  const see = (x, z, reach, make) => { const dx = x - w.x, dz = z - w.z, far = Math.hypot(dx, dz); if (far > reach) return; const s = far * (1.6 - (dx * fx + dz * fz) / (far || 1)); if (s < least) { least = s; best = make; } };
+  for (const crowd of rooms.inside ? [rooms.people] : [people]) for (const f of crowd.folk) {
+    if (Math.abs(f.spot[0] - w.x) > 24 || Math.abs(f.spot[2] - w.z) > 24 || Math.abs(f.spot[1] - y) > 3) continue;
+    const o = crowd.where(f, spot2), far = Math.hypot(o.x - w.x, o.z - w.z);
+    if (far < close) { close = far; person = f; }
+    see(o.x, o.z, f.who.shop ? 9 : 6.6, () => ({ text: `Talk to ${f.who.name}`, go: () => greet(f, crowd) }));
+  }
+  if (close < 26) talk.near(person);
+  if (close < 1.7 && w.speed > 4 && clock > sore) { sore = clock + 5; talk.ouch(person, 1); }
+  if (rooms.inside && rooms.plan.lift) { const q = Rooms.world(rooms.unit, ...rooms.plan.lift); see(q.x, q.z, 4.5, () => ({ text: 'Elevator to the roof', go: () => lift(true) })); }
+  if (upstairs) { const r = roofSpot(upstairs); see(r.x, r.z, 9, () => ({ text: 'Elevator down', go: () => lift(false) })); }
+  else if (!rooms.inside) for (const k of KIOSKS) if (Math.abs(k.z - w.z) < 12) { const [what, cost, does] = GOODS[k.name], n = cost || 10; see(k.x - 5.4, k.z, 7, () => ({ text: `Buy ${what}  $${n}`, go: () => { const e = talk.errand; if (!talk.hooks.buy(n)) return toast('Not enough cash', 'hot'); if (e && !e.done && e.kind === 'fetch' && e.what === k.name) talk.finish(); else talk.hooks.got(does === 'roof' || does === 'rider' ? 'boost' : does, what); } })); }
+  near = best && best();
+}
+function readFeet() {
+  const on = (...c) => c.some(k => keys[k]) ? 1 : 0;
+  let gx = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + touch.steer, gy = on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp') + touch.weight, run = !!on('ShiftLeft', 'ShiftRight') || Math.hypot(touch.steer, touch.weight) > 0.95, jump = keys.Space && !go.held;
+  go.held = !!keys.Space;
+  if (touch.jump) { jump = true; touch.jump = 0; }
+  let pads = [];
+  try { pads = navigator.getGamepads?.() || []; } catch {}
+  for (const p of pads) {
+    if (!p || p.mapping !== 'standard') continue;
+    gx += curve(p.axes[0], 0.14); gy += curve(p.axes[1], 0.14);
+    const lx = curve(p.axes[2] || 0, 0.14), ly = curve(p.axes[3] || 0, 0.14);
+    if (lx || ly) walker.drag(lx * 0.045, ly * 0.028);
+    run ||= p.buttons[10].pressed || p.buttons[5].pressed || p.buttons[7].value > 0.4;
+    const fresh = i => p.buttons[i]?.pressed && !padWas[i];
+    if (talk.on) { [0, 2, 3].forEach((b, i) => { if (fresh(b)) talk.pick(i); }); if (fresh(1)) talk.bye(true); }
+    else { if (fresh(0)) jump = true; if (fresh(2)) near?.go(); if (fresh(3)) getOn(); }
+    for (let i = 0; i < 17; i++) padWas[i] = p.buttons[i]?.pressed;
+  }
+  const most = Math.max(1, Math.hypot(gx, gy));
+  Object.assign(go, { x: gx / most, y: gy / most, run, jump });
+}
+function onFoot(dt) {
+  const w = walker;
+  readFeet();
+  if (hop) {
+    if (hop.wait > 0) { // walks up to it first
+      const way = facing(w.x, w.z, hop.to.x, hop.to.z) - w.turn, far = Math.hypot(hop.to.x - w.x, hop.to.z - w.z);
+      hop.wait -= dt;
+      if (far > 0.5) w.move(dt, { x: -Math.sin(way) * 0.8, y: -Math.cos(way) * 0.8 }); else hop.wait = 0;
+      if (hop.wait <= 0) hop.wait = 0;
+      w.x += (hop.to.x - w.x) * Math.min(1, dt * 4); w.z += (hop.to.z - w.z) * Math.min(1, dt * 4);
+    } else {
+      hop.t += hop.dir * dt / 0.95;
+      w.yaw += wrapAngle(park.yaw - w.yaw) * Math.min(1, dt * 9); w.turn += wrapAngle(park.yaw - w.turn) * Math.min(1, dt * 3); w.speed = 0;
+      const e = clamp(hop.t, 0, 1), p = tmpV.set(hop.side * 2.5 * e * e * (3 - 2 * e), 0, -0.3).applyMatrix4(park.root);
+      w.x = p.x; w.z = p.z; w.y = floorOf(park);
+      if (hop.dir > 0 && hop.t >= 1) { hop = null; w.stand(p.x, p.z, w.yaw, w.y); thud(0.15, 500, 0.1); }
+      else if (hop?.dir < 0 && hop.t <= 0) return saddle();
+    }
+  } else if (fallen) {
+    fallen.t += dt;
+    const before = doll.hit; doll.step(dt); if (doll.hit > 9 && doll.hit > (before || 0)) thud(Math.min(0.5, doll.hit / 70), 220, 0.2);
+    const p = doll.now.pelvis; w.x = p.x; w.z = p.z; w.y = Math.min(w.y, p.y);
+    if (fallen.t > 2.3 || p.y < -20) {
+      fallen = null; setFloor(null);
+      const q = { x: w.x, z: w.z }, h = walls.height(w.x, w.z, Math.max(p.y, 0)); walls.clear(q, h, h); w.stand(q.x, q.z, w.yaw, h);
+      rising = { t: 0, from: Object.fromEntries(Object.entries(doll.now).map(([k, v]) => [k, v.clone()])) };
+    }
+  } else if (rising) { if ((rising.t += dt / 1.1) >= 1) rising = null; }
+  else if (talk.on) {
+    talk.since += dt;
+    if (talk.since > 0.5 && Math.hypot(go.x, go.y) > 0.5) talk.end();
+    w.move(dt, { x: 0, y: 0 });
+    const o = talk.on && talk.people.where(talk.f, spot2);
+    if (o) { const to = facing(w.x, w.z, o.x, o.z); w.yaw += wrapAngle(to - w.yaw) * Math.min(1, dt * 8); if (w.touched > 1.5) { w.turn += wrapAngle(to + 0.55 - w.turn) * Math.min(1, dt * 3); w.tilt += (0.08 - w.tilt) * Math.min(1, dt * 3); } }
+  } else {
+    for (const e of w.move(dt, go)) {
+      if (e === 'step') thud(0.1 + w.run * 0.12, w.y < -1 ? 300 : 520, 0.09);
+      else if (e === 'land') { thud(clamp(w.hard / 50, 0.12, 0.6), 240, 0.2); if (w.hard > 16) { shake = 0.25; buzz(20); } }
+      else if (e === 'jump' || e === 'climb') whoosh(0.18, 500);
+      else if (e === 'fall') knocked(V(w.vx, -w.hard * 0.3, w.vz));
+    }
+    // Round the bike, not through it.
+    const a = V(w.x, 0, w.z).applyMatrix4(toWorld.copy(park.root).invert()), nz = clamp(a.z, -4.4, 0.6), off = Math.hypot(a.x, a.z - nz);
+    if (off < 1.25 && w.y < floorOf(park) + 2.5) { const p = V(a.x / (off || 1) * 1.25, 0, nz + (a.z - nz) / (off || 1) * 1.25).applyMatrix4(park.root); w.x = p.x; w.z = p.z; }
+    footHit();
+  }
+  if (mode !== 'foot') return;
+  Object.assign(here, { x: w.x, z: w.z, yaw: w.yaw });
+  // The shop he is close to.
+  const u = nearestUnit(w.x, w.z), far = u ? Math.hypot(u.x - w.x, u.z - w.z) : 1e9, q = rooms.unit && Rooms.local(rooms.unit, w.x, w.z, spot2);
+  rooms.inside = !!q && w.y < 12 && q.z < 0.2 && q.z > -34 && Math.abs(q.x) < rooms.unit.w / 2;
+  if (!rooms.inside && w.y < 9) { if (far < 30 && u !== rooms.unit && (!rooms.unit || Math.hypot(rooms.unit.x - w.x, rooms.unit.z - w.z) > far + 4)) furnish(u); else if (rooms.unit && Math.hypot(rooms.unit.x - w.x, rooms.unit.z - w.z) > 60) rooms.clear(); }
+  rooms.update(dt, w.x, w.z, scene, camera.position);
+  rooms.people?.update(dt, clock, { x: w.x, y: w.y, z: w.z, up: false });
+  talk.update(dt, clock);
+  if (!hop && !fallen && !talk.on) lookAround(dt); else near = null;
+}
+// Cars see him and stop, mostly. One that can't throws him over.
+function footHit() {
+  const w = walker;
+  if (w.y > 7) return;
+  for (const car of streets.cars) {
+    if (!car.on || Math.hypot(car.fx - w.x, car.fz - w.z) > 20) continue;
+    const p = streets.part(car, w.x, w.z, touch2);
+    if (Math.abs(p.along) > car.len + 0.5 || Math.abs(p.across) > car.wide + 0.6 || w.y > car.tall - 0.3) continue;
+    const into = (p.vx - w.vx) * p.x + (p.vz - w.vz) * p.z;
+    if (into > 14) { car.hit = 4; return knocked(V(p.vx * 0.8, 13, p.vz * 0.8)); }
+    w.x += p.x * 0.35; w.z += p.z * 0.35;
+  }
+  const at = locate(w.x, w.z); if (Math.abs(at.x) > EDGE) return;
+  const yaw = road.place(at.d).yaw;
+  for (const car of cars) {
+    if (!car.on) continue;
+    const ahead = gap(at.d, car.d), off = at.x - traffic.middle(car, -car.dir * ahead);
+    if (Math.abs(ahead) > car.len + 0.5 || Math.abs(off) > car.wide + 0.6 || w.y > car.tall - 0.3) continue;
+    if (car.v > 14) { car.hit = 4; const v = car.dir * car.v * 0.8; return knocked(V(-Math.sin(yaw) * v, 14, -Math.cos(yaw) * v)); }
+    const s = Math.sign(off) * 0.4; w.x += Math.cos(yaw) * s; w.z -= Math.sin(yaw) * s;
+  }
+}
+const OFFHAND = [{ open: 0.4, hang: 1 }, { open: 0.4, hang: 1 }], leant = new THREE.Matrix4();
+function drawFoot(dt) {
+  if (dt <= 0 && doll) return;
+  const w = walker, t = hop && !(hop.wait > 0) ? clamp(hop.t, 0, 1) : 1;
+  // The bike, over on its stand as soon as he is off it.
+  const over = clamp((t - 0.35) / 0.5, 0, 1);
+  leant.copy(park.root).multiply(tmp.makeTranslation(0, park.low, 0)).multiply(tmp2.makeRotationZ(0.15 * over * over * (3 - 2 * over))).multiply(tmp.makeTranslation(0, -park.low, 0));
+  bike.root.matrix.copy(leant); bike.root.updateMatrixWorld(true);
+  prop.visible = over > 0.5;
+  prop.matrix.copy(leant).multiply(tmp.makeTranslation(-0.62, park.low + 0.92, -1.5)).multiply(tmp2.makeRotationZ(-0.42)); prop.matrixWorldNeedsUpdate = true;
+  underWheel.visible = false; underBike.visible = true; underBike.material.opacity = 0.6;
+  let want;
+  if (fallen) { footShadow.visible = false; return rider.draw(legs.apart(doll.now, LIMP), 0, 0, 0, FLUNG); }
+  w.hand = (w.hand || 0) + ((talk.on ? 0.55 * clamp(Math.sin(clock * 0.9) * 1.6, 0, 1) : 0) - (w.hand || 0)) * Math.min(1, dt * 4);
+  if (t < 1 && seatOf) { want = swingOff(seatOf, t, hop.side, park.low); for (const k in want) want[k].applyMatrix4(park.root); }
+  else want = w.joints(clock, dt);
+  if (rising) { const e = rising.t * rising.t * (3 - 2 * rising.t); for (const k in want) want[k].lerpVectors(rising.from[k], want[k], e); }
+  headAim.copy(want.head);
+  doll ||= new Ragdoll(want);
+  loosen += (0.1 + w.run * 0.08 - loosen) * Math.min(1, dt * 4);
+  doll.ride(dt, want, view === EYES ? loosen * 0.4 : loosen, [1, 1], [1, 1]);
+  const o = talk.on && talk.people.where(talk.f, spot2), bent = clamp(w.run + w.hand + (w.air ? 0.5 : 0), 0, 1);
+  for (const h of OFFHAND) { h.hang = 1 - bent * 0.75; h.open = 0.4 - w.run * 0.3; }
+  const idle = clamp(w.idle / 4 - 0.5, 0, 1);
+  rider.draw(legs.apart(doll.now, [0.5, 0.5]), -0.04 - w.run * 0.05, (o ? 0 : Math.sin(clock * 0.37) * Math.sin(clock * 0.23) * 0.5 * idle), 0, OFFHAND, o ? { to: V(o.x - w.x, 0, o.z - w.z).normalize(), w: 0.8 } : null);
+  const h = walls.height(w.x, w.z, w.y);
+  footShadow.visible = true; footShadow.matrix.makeTranslation(doll.now.pelvis.x, h + 0.05, doll.now.pelvis.z); footShadow.material.opacity = 0.6 * clamp(1 - (w.y - h) / 5, 0, 1); footShadow.matrixWorldNeedsUpdate = true;
+}
+// From how he left the bike, or got on it, to where the camera is now, in one sweep.
+function sweep(dt) {
+  if (!glideFrom?.p) return;
+  if ((glideFrom.t += dt / 0.9) >= 1) { glideFrom = null; return; }
+  const t = glideFrom.t, e = 1 - t * t * (3 - 2 * t);
+  camera.position.lerp(glideFrom.p, e); camera.quaternion.slerp(glideFrom.q, e);
+}
+
 // ---------------------------------------------------------------- camera
 const VIEWS = [
   { from: [0.5, 4.5, 9.9], to: [0, 3.2, -7] },
@@ -1158,7 +1475,7 @@ let camYaw = 0, camHeading = 0, camX = x, camUp = 0, crashRise = 5, camLift = 0,
 const eye = V(0, 0, 0), aim = V(0, 0, 0);
 // For a photo: round him, wherever the finger has taken it, never under the ground.
 function lensRound() {
-  const p = bike.root.matrixWorld.elements, mid = V(0, 2.6, -2).applyMatrix4(bike.root.matrixWorld), { turn, tilt } = orbit, far = orbit.far * (1 + clamp(1 - camera.aspect, 0, 0.6) * 1.1);
+  const p = bike.root.matrixWorld.elements, mid = mode === 'foot' ? V(walker.x, walker.y + 3.2, walker.z) : V(0, 2.6, -2).applyMatrix4(bike.root.matrixWorld), { turn, tilt } = orbit, far = orbit.far * (1 + clamp(1 - camera.aspect, 0, 0.6) * 1.1);
   eye.set(mid.x + Math.sin(turn) * Math.cos(tilt) * far, mid.y + Math.sin(tilt) * far, mid.z + Math.cos(turn) * Math.cos(tilt) * far);
   eye.y = Math.max(eye.y, (free ? land.height(eye.x, eye.z) : 0) + 0.5, p[13] - far);
   rider.showHead(true);
@@ -1170,7 +1487,16 @@ function lensRound() {
 function placeCamera(dt) {
   if (tape.on) return;
   if (orbit) return lensRound();
-  const narrow = clamp(1.25 - camera.aspect, 0, 0.75), inside = view === EYES && mode === 'ride'; // a crash is watched from outside
+  const narrow = clamp(1.25 - camera.aspect, 0, 0.75);
+  if (mode === 'foot') {
+    const eyes = view === EYES && !fallen;
+    rider.showHead(!eyes);
+    walker.camera(camera, dt, { eyes, narrow, head: fallen ? doll.now.pelvis.clone().setY(doll.now.pelvis.y + 2) : headAim, calm, clock, talk: talk.on });
+    if (shake > 0.01 && !calm) camera.position.y += Math.sin(clock * 93) * shake * 0.2;
+    shake *= Math.exp(-6 * dt); cine = 0;
+    return sweep(dt);
+  }
+  const inside = view === EYES && mode === 'ride'; // a crash is watched from outside
   rider.showHead(!inside);
   if (inside) { camX = x; camHeading = heading * 0.4; camYaw = here.yaw; roll = cine = close = 0; crashRise = 6; return placeEyes(dt, narrow); }
   seated = false;
@@ -1231,6 +1557,7 @@ function placeCamera(dt) {
     camera.rotateZ((Math.sin(t * 0.71) + 0.5 * Math.sin(t * 1.9 + 4)) * drift * 1.5);
   }
   camera.updateProjectionMatrix();
+  sweep(dt);
 }
 
 // ---------------------------------------------------------------- on-screen display
@@ -1300,6 +1627,7 @@ function drawMate() {
 function draw() {
   document.body.classList.toggle('learned', !!save.learned);
   drawGoal();
+  { const off = !canLeave(); if ($('hop').hidden !== off) $('hop').hidden = off; if (mode === 'foot') { const act = !!near && !talk.on; $('act').hidden = !act; if (act) write('do', near.text); const by = Math.hypot(park.x - walker.x, park.z - walker.z) < 9; write('mount', by ? 'Ride' : 'Get bike'); } }
   if (recording()) write('tape', `0:${String(Math.floor(recording())).padStart(2, '0')}`);
   drawMate();
   write('cash', `$${save.cash.toLocaleString('en-US')}`);
@@ -1563,6 +1891,7 @@ function sit() {
 // On to another bike. Each keeps the wear on its own fender. Out on the road he sets off again from where he was.
 function swap(i) {
   if (i === save.bike) return;
+  saddle();
   save.fenders[save.bike] = save.fender;
   save.fender = save.fenders[i] ?? 100;
   save.bike = i;
@@ -1606,6 +1935,7 @@ function travel(open) {
 // Back to the title, parked where he was. An unpaid combo is lost.
 function quit() {
   drop();
+  saddle();
   if (mode === 'crash') recover();
   score = newScore();
   swerve = newSwerve();
@@ -1683,6 +2013,7 @@ $('eyes').setAttribute('aria-pressed', view === EYES);
 function meet(f) {
   if (!f?.past.length) return;
   const open = !!f.past.at(-1).world;
+  saddle();
   if (mode === 'menu') return begin(open, f);
   drop();
   if (open !== free) { if (mode === 'crash') recover(); travel(open); }
@@ -1728,6 +2059,7 @@ function take_(id) {
   const j = find(id);
   if (!j || !ready || !opened(save.stars, id)) return;
   drop(true);
+  saddle();
   if (mode === 'crash') recover();
   save.cash += Math.floor(score.cash);
   score = newScore(); swerve = newSwerve();
@@ -1841,9 +2173,19 @@ function found(i) {
 }
 // One line in the corner: which way, how it is going, and how long is left.
 function drawGoal() {
-  const on = !!job && mode !== 'menu', el = $('goal');
+  const e = !job && mode !== 'menu' && talk.errand, on = !!job && mode !== 'menu' || !!e, el = $('goal');
   if (el.classList.contains('on') !== on) el.classList.toggle('on', on);
+  if (!job && drawGoal.lit && !e) { drawGoal.lit = ''; beacons.mark([]); }
   if (!on) return;
+  if (e) { // somebody's errand
+    if (e.people.mate !== e.f) e.people.where(e.f, e.at);
+    const { text, at } = talk.goal(here.x, here.z), look = mode === 'foot' ? walker.turn : here.yaw, id = at ? `${text}${Math.round(at[0] / 6)},${Math.round(at[1] / 6)}` : '';
+    if (id !== drawGoal.lit) { drawGoal.lit = id; beacons.mark(at ? [[at[0], Math.max(0, land.height(at[0], at[1])), at[1], 0]] : []); }
+    $('way').style.display = at && free ? '' : 'none';
+    if (at) $('way').style.transform = `rotate(${(wrapAngle(look - Math.atan2(here.x - at[0], here.z - at[1])) * 57.3).toFixed(0)}deg)`;
+    write('aim', text); write('left', at ? `${Math.round(Math.hypot(here.x - at[0], here.z - at[1]) / UNITS)} m` : ''); $('left').classList.remove('late');
+    return;
+  }
   const g = job.spots?.[0], way = free && g && job.state === 'on';
   $('way').style.display = way ? '' : 'none';
   if (way) $('way').style.transform = `rotate(${(wrapAngle(here.yaw - Math.atan2(here.x - g[0], here.z - g[2])) * 57.3).toFixed(0)}deg)`;
@@ -1881,7 +2223,8 @@ function surroundings() {
   const p = axle(), at = onRoad(), riding = mode === 'ride', deep = Math.abs(at.x) < EDGE && at.d > TUNNEL.from && at.d < TUNNEL.to;
   surface(ride.air || !riding ? null : free && land.height(p.x, p.z) < -0.05 && Math.abs(at.x) > EDGE ? 'dirt' : 'road');
   const sea = clamp((p.x - 200) / 160, 0, 1), city = clamp(1 - Math.max(p.z - SOUTH, NORTH - p.z, Math.abs(p.x) - EDGE_OF_TOWN - 60) / 120, 0, 1), fans = clamp(1 - people.nearest / 90, 0, 1), seen = riding && (ride.air > 0.3 || up(ride, score));
-  around({ sea: deep ? 0 : sea, city: deep ? 0 : city, country: deep ? 0 : clamp(1 - sea - city, 0, 1), crowd: fans * (seen ? 1 : 0.35), tunnel: deep ? 1 : 0 });
+  const in_ = mode === 'foot' && rooms.inside ? 0.25 : 1;
+  around({ sea: deep ? 0 : sea * in_, city: deep ? 0 : city * in_, country: deep ? 0 : clamp(1 - sea - city, 0, 1), crowd: fans * (seen ? 1 : 0.35), tunnel: deep ? 1 : 0 });
   if (seen && fans > 0.45 && !cheered) { cheered = true; cheer(0.35 + fans * 0.4); if (Math.random() < 0.5) whistle(0.35); } else if (!seen || fans < 0.1) cheered = false;
 }
 let cheered = false;
@@ -1893,7 +2236,7 @@ function weather(dt) {
     const off = free && !ride.air && mode === 'ride' && Math.abs(onRoad().x) > EDGE && land.height(here.x, here.z) < -0.05, goal = off ? 1 : storm.value ? 0.3 : 0.75;
     dirt += (goal - dirt) * Math.min(1, dt * ride.speed * (off ? 0.0011 : storm.value ? 0.0009 : 0.00012));
   }
-  const at = onRoad(), dry = Math.abs(at.x) < EDGE && at.d > TUNNEL.from && at.d < TUNNEL.to, strike = shower.update(dt, camera, dry, !free || Math.abs(at.x) < EDGE + 4, renderer.domElement.height);
+  const at = onRoad(), dry = mode === 'foot' && !!rooms.inside || Math.abs(at.x) < EDGE && at.d > TUNNEL.from && at.d < TUNNEL.to, strike = shower.update(dt, camera, dry, !free || Math.abs(at.x) < EDGE + 4, renderer.domElement.height);
   if (strike) thunder(strike, 0.4 + (1 - strike) * 3);
   pour(storm.value && mode !== 'menu' ? dry ? 0.12 : 0.75 + clamp(ride.speed / 300, 0, 0.25) : 0);
 }
@@ -1913,7 +2256,7 @@ function tick(dt) {
     flowing(dt);
     spare = Math.min(spare + dt, 0.1);
     while (spare >= STEP && mode === 'ride') { spare -= STEP; glide.note(spot_()); step(); }
-  } else if (nitro = 0, want.on = false, mode === 'crash' && (crashTimer -= dt) <= 0) recover();
+  } else if (nitro = 0, want.on = false, mode === 'crash' && (crashTimer -= dt) <= 0) recover(); else if (mode === 'foot') onFoot(dt);
   const pushed = mode === 'ride' && (ride.boost || ride.air && ride.lift > 0.01);
   rush += ((pushed ? 1 : 0) - rush) * Math.min(1, dt * (pushed ? 8 : 1.1));
   rush = Math.max(rush, 0.75 * nitro);
@@ -1924,6 +2267,7 @@ function tick(dt) {
   between(() => drawBike(dt));
   rideAlong(dt);
   watch(dt);
+  if (mode === 'foot') people.update(dt, clock, rooms.inside || walker.y > 8 ? { x: walker.x, y: -99, z: walker.z, up: false } : { x: walker.x, y: walker.y, z: walker.z, up: false }); else
   people.update(dt, clock, { x: bike.root.matrixWorld.elements[12], y: bike.root.matrixWorld.elements[13], z: bike.root.matrixWorld.elements[14], up: mode === 'ride' && (ride.air > 0.3 || up(ride, score)) });
   if (rain.value && mode === 'ride' && !ride.air && ride.speed > 22 && !(free && Math.abs(onRoad().x) > EDGE)) puff(axle(0.3), velocity().multiplyScalar(0.55).add(V(0, 3 + ride.speed * 0.05, 0)), dt * ride.speed * (storm.value ? 0.5 : 0.28), 0.5);
   moveSparks(dt);
@@ -1974,7 +2318,7 @@ function loop(now) {
   bullet += (crawl - bullet) * Math.min(1, real * (crawl < 1 ? 9 : 5));
   tick(Math.min(real, 0.05) * (mode === 'crash' ? pace : bullet));
   paint();
-  remember(Math.min(real, 0.05) * (mode === 'crash' ? pace : bullet));
+  if (mode !== 'foot') remember(Math.min(real, 0.05) * (mode === 'crash' ? pace : bullet));
   // Drop the bike's reflection, then resolution, then shadows, if the device can't keep up. A steady 30 fps
   // (low power mode) is left alone.
   // One very long frame is a hiccup, but several in a row are not.
@@ -1991,6 +2335,7 @@ function loop(now) {
 loading.part('build', 900);
 tick(1 / 60);
 world.tick(1, camera);
+furnish(FRONTS[0]); rooms.update(1, FRONTS[0].x, FRONTS[0].z, scene); footShadow.visible = prop.visible = true; // so that a shop's paint is ready too
 const looks = new Map(), batches = [];
 scene.traverse(o => { if (o.material) looks.set([[o.material].flat().map(m => m.userData.same || m.uuid), o.isInstancedMesh, !!o.instanceColor, o.isSkinnedMesh, mirror.shows(o)].join(), o); });
 for (const [target, list] of [[null, [...looks.values()]], [mirror.target, [...looks.values()].filter(o => night.value && mirror.shows(o))]]) while (list.length) batches.push([target, list.splice(0, 6)]);
@@ -2005,6 +2350,7 @@ for (const [i, [target, list]] of batches.entries()) {
 gang.rehearse(true);
 paint();
 gang.rehearse(false);
+rooms.clear(); rooms.update(0); footShadow.visible = prop.visible = false;
 show('title');
 ready = true;
 $('start').disabled = false;
@@ -2032,7 +2378,7 @@ setTimeout(function next() {
 }, 1500);
 
 // Used by tests/browser.js
-window.game = { fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt) { world.tick(dt, camera); tick(dt); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
+window.game = { paint, walker, rooms, walls, talk, people, furnish, getOff, getOn, dismount, saddle, lift, greet, knocked, FRONTS, get near() { return near; }, get hop() { return hop; }, get fallen() { return fallen; }, get park() { return park; }, fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt) { world.tick(dt, camera); tick(dt); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === window.top && 'serviceWorker' in navigator && location.protocol === 'https:') {

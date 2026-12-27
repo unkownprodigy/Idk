@@ -1,5 +1,7 @@
 // Real recordings and music (assets/sound, credits in licenses.txt), loaded in the background.
 // Until a file has arrived, or if it never does, the synthesised sound at the end of this file plays instead.
+import WHEN from './when.js';
+
 let ctx, out, tapped, master, fx, motor, standIn, voices = 0, muted = false, ground = 'road';
 
 // Loops, and their length in seconds. The files hold a little more at both ends, because an MP3 never starts or stops exactly where it should.
@@ -202,6 +204,37 @@ function shot(name, volume, { rate = 1, loose = 0.04, first = 0, last = SHOTS[na
   s.onended = () => { voices--; g.disconnect(); };
   return true;
 }
+// ---- Voices: assets/voices/<who>.mp3 holds all his lines, and when.js says where each one is.
+const said = new Map();
+let voice = null, listen = null;
+const sample = new Float32Array(256);
+// Fetches somebody's voice; may be called as he comes near.
+export function fetchVoice(who) {
+  if (!ctx || muted || said.has(who)) return;
+  if (said.size > 9) said.delete(said.keys().next().value);
+  said.set(who, fetch(new URL(`../assets/voices/${who}.mp3`, import.meta.url)).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(decode).catch(() => { said.delete(who); }));
+}
+// Somebody says a line. rate: higher makes him younger and quicker. Gives back how long it takes, in seconds, whether or not it can be heard.
+export function speak(who, line, { rate = 1, volume = 1, pan = 0 } = {}) {
+  const [from, long] = WHEN[who]?.[line] || [0, 1.5];
+  hush();
+  if (!ctx) return long / rate;
+  const mine = voice = { over: false };
+  fetchVoice(who);
+  said.get(who)?.then(b => {
+    if (!b || mine.over) return;
+    const s = ctx.createBufferSource(), g = vol(volume * 1.7, master), body = ctx.createBiquadFilter();
+    if (!listen) { listen = ctx.createAnalyser(); listen.fftSize = 256; }
+    body.type = 'highpass'; body.frequency.value = 90; s.buffer = b; s.playbackRate.value = rate;
+    let end = g; if (ctx.createStereoPanner) { end = ctx.createStereoPanner(); end.pan.value = clamp(pan, -0.7, 0.7); end.connect(g); }
+    s.connect(body); body.connect(end); body.connect(listen);
+    s.start(0, from, long + 0.1); mine.source = s;
+  });
+  return long / rate;
+}
+export function hush() { if (voice) { voice.over = true; try { voice.source?.stop(); } catch {} voice = null; } }
+// How loud he is at this moment, 0..1, for his mouth. Null when there is nothing to go by.
+export function mouth() { if (!listen || !voice?.source || muted) return null; listen.getFloatTimeDomainData(sample); let e = 0; for (const v of sample) e += v * v; return clamp(Math.sqrt(e / 256) * 5.5); }
 export function thud(volume = 0.5, freq = 260, length = 0.35) { // low: something heavy. High: a scuff, a slap
   if (!ctx) return;
   if (freq < 400 ? shot('thump', volume * 1.3, { rate: (freq / 240) ** 0.5, length: length * 0.7, fade: length * 0.25 })

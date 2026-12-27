@@ -43,6 +43,33 @@ export const DEEP = (place, face) => `{ float deep=cave(${place}); if(deep>0.){
     reflectedLight.indirectSpecular+=deep*tubes(${place},vec3(0.,1.,0.))*(pow(max(0.,back.y),14.)*.35+.02)*(1.-roughnessFactor);
   } }`;
 
+// Inside a shop (rooms.js) its own lamps light everything: six in the ceiling, daylight through the window, darker corners, and lamps and
+// window mirrored in whatever is polished. at: the middle of its front and the way that looks; size: width, depth, height, and its floor's y.
+export const indoors = { at: { value: new THREE.Vector4() }, size: { value: new THREE.Vector4() }, lamp: { value: new THREE.Color() }, day: { value: new THREE.Color() }, open: { value: 0 } };
+const ROOM = `
+  uniform vec4 roomAt, roomSize; uniform vec3 roomLamp, roomDay;
+  vec3 roomward(vec3 v){ return vec3(v.x*roomAt.w-v.z*roomAt.z,v.y,v.x*roomAt.z+v.z*roomAt.w); }
+  vec3 roomlight(vec3 q,vec3 n){
+    float w=roomSize.x, d=roomSize.y, h=roomSize.z; vec3 sum=vec3(0.), l;
+    for(int i=0;i<6;i++){ l=vec3((mod(float(i),2.)-.5)*w*.5,h-.4,-d*(floor(float(i)*.5)*2.+1.)/6.)-q; float e=dot(l,l); l/=sqrt(e); sum+=roomLamp*max(dot(n,l)*.92+.08,0.)*max(l.y,0.)*17./(e+14.); }
+    vec3 walls=1.-vec3(.34,.3,.26)*vec3(exp(-.7*(w*.5-abs(q.x)))*(1.-abs(n.x)),exp(-.75*max(q.y,0.))*(1.-abs(n.y)),exp(-.7*(q.z+d))*(1.-abs(n.z)));
+    sum+=roomLamp*(.31+.08*n.y);
+    l=vec3(clamp(q.x,-.46*w,.42*w),6.,.5)-q; float e=dot(l,l); l/=sqrt(e); sum+=roomDay*max(dot(n,l)*.8+.2,0.)*max(l.z,0.)*62./(e+40.);
+    return sum*walls.x*walls.y*walls.z;
+  }
+  vec3 roomshine(vec3 q,vec3 r,float rough){ // what a ray meets: a lamp, the window, or the room
+    float w=roomSize.x, d=roomSize.y, h=roomSize.z, soft=.3+rough*7.; vec3 c=roomLamp*.1;
+    if(r.y>.01){ vec3 p=q+r*(h-q.y)/r.y; vec2 k=vec2(abs(abs(p.x)-w*.25)-w*.1,abs(mod(-p.z,d/3.)-d/6.)-.55); if(p.z<0.&&p.z>-d&&abs(p.x)<w*.5) c+=roomLamp*3.4/(1.+soft*1.6)*smoothstep(soft,-soft*.3,k.x)*smoothstep(soft,-soft*.3,k.y); }
+    if(r.z>.01){ vec3 p=q-r*q.z/r.z; c+=roomDay*1.3/(1.+rough)*smoothstep(soft,-soft*.3,abs(p.x+.02*w)-.44*w)*smoothstep(soft,-soft*.3,abs(p.y-5.8)-3.9); }
+    return c;
+  }`;
+const INDOORS = `if(roomSize.x>0.){ vec3 q=roomward(vec3(vWorld.x-roomAt.x,vWorld.y-roomSize.w,vWorld.z-roomAt.y));
+    if(q.z<-.04&&q.z>-roomSize.y-.5&&abs(q.x)<roomSize.x*.5+.1&&q.y>-.3&&q.y<roomSize.z+.1){
+      vec3 inN=roomward(inverseTransformDirection(normal,viewMatrix)), inE=roomward(inverseTransformDirection(normalize(vViewPosition),viewMatrix)); float inS=.04+.96*pow(1.-clamp(dot(inN,inE),0.,1.),5.)*(1.-roughnessFactor);
+      reflectedLight.directDiffuse=reflectedLight.directSpecular=vec3(0.); reflectedLight.indirectDiffuse=diffuseColor.rgb*(1.-metalnessFactor)*roomlight(q,inN);
+      reflectedLight.indirectSpecular=mix(vec3(inS),diffuseColor.rgb,metalnessFactor)*roomshine(q,reflect(-inE,inN),roughnessFactor)*(1.-.6*roughnessFactor);
+    } }`;
+
 // How the picture answers to light: like a camera's sensor and not like a game. Bright things lose their colour and roll off softly instead of
 // turning into flat patches, and dark ones keep a little of theirs. (AgX, by Troy Sobotka, with more punch.) Every material goes through here.
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(/vec3 ACESFilmicToneMapping\s*\(\s*vec3 color\s*\)\s*\{/, `
@@ -90,14 +117,15 @@ export function lit(material, grey = 0, rim = 0, dim = 0.7) {
     before.call(material, s, r);
     s.uniforms.night = night;
     s.uniforms.flash = flash;
+    s.uniforms.roomAt = indoors.at; s.uniforms.roomSize = indoors.size; s.uniforms.roomLamp = indoors.lamp; s.uniforms.roomDay = indoors.day;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;').replace('#include <skinning_vertex>', `#include <skinning_vertex>
       vec4 inWorld=vec4(transformed,1.);
       #ifdef USE_INSTANCING
         inWorld=instanceMatrix*inWorld;
       #endif
       vWorld=(modelMatrix*inWorld).xyz;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;${rim ? 'uniform float flash;' : WEATHER}${LAMPLIGHT}${CAVE}`)
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${DEEP('vWorld', 'normal')}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;${rim ? 'uniform float flash;' : WEATHER}${LAMPLIGHT}${CAVE}${ROOM}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${DEEP('vWorld', 'normal')}\n${INDOORS}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>${rim ? '' : '\nroughnessFactor=clamp(roughnessFactor+marks.y*.7,.05,1.);'}`)
       .replace('#include <color_fragment>', `#include <color_fragment>${rim ? '' : '\nvec2 marks=weather(vWorld,normalize(cross(dFdx(vWorld),dFdy(vWorld))),length(vViewPosition)); diffuseColor.rgb*=marks.x;'}${grey ? `\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11)))*${n(dim)},night*${n(grey)});` : ''}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(.94,.97,1.)*1.5*lamplight(vWorld,inverseTransformDirection(normal,viewMatrix).y);'

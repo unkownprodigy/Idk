@@ -32,6 +32,9 @@ Three.js is bundled in `vendor/three/`, so nothing loads from other sites.
 | Tricks (hold) | J, K, L, H; U, I, O, Y; N | Square, triangle, circle, cross; D-pad up for the knee ride | Slide from Gas on to a trick; the arrows button turns the page |
 | First person | V | | Eye button |
 | Camera, pause, sound | C, G, M | | Pause button |
+| Get off the bike, get back on | F | D-pad down / Y | Walking man button / Ride |
+| On foot: walk, run, jump, look | W A S D, Shift, Space, drag | Left stick, RB, A, right stick | Joystick (all the way runs), Jump, drag |
+| On foot: talk, buy, answer | E, then 1 to 4 | X, then A, X, Y | Tap |
 
 ## Tricks and combos
 
@@ -50,6 +53,13 @@ The next one in the same line is always further off than the fastest bike can fl
 The land lies inside the highway's loop, and the highway and its traffic stay part of it. Here the lean steers the
 bike for real, so it goes wherever you point it. At the far end is the city. Its cars (`js/streets.js`) stop at red
 lights, give way on a left turn and brake for him. Trees, rocks, ramp sides, cars, buildings and the outer barrier are solid.
+
+## On foot
+
+He can get off anywhere (not in a mission or with the police behind him) and walk: through the city, over the barrier to the beach and
+the pier, up on the roofs. Everybody can be talked to. There are 52 written characters, each with their own recorded lines; the rest of the
+crowd says the same lines under other names, higher or lower and quicker or slower. Many have an errand: fetch, deliver, hold a wheelie, land a flip.
+Every building has shops that open: twelve kinds of rooms with a keeper behind the counter. Only one room exists at a time, for the front he is near.
 
 ## Police
 
@@ -100,6 +110,8 @@ manufacturer's data.
 - `js/bodies.js`: crash physics: rigid-body bike and fender, ragdoll rider (he is one while riding too, holding on by his hands and feet)
 - `js/figure.js`: the rider on screen, near and far; `js/wardrobe.js`: helmets, masks, hats and clothes in other colours
 - `js/crew.js`: how the riders who come along think and ride (the same physics as his); `js/mates.js`: what they look like
+- `js/foot.js`: walking, running, climbing, what is in the way and that camera; `js/rooms.js`: the inside of the shops (`js/units.js` lists the fronts, `js/frame.js` says where their doors are)
+- `js/locals.js`: who everybody is, conversations and errands; `js/folk.js`: what they say; `tools/voices.py` records `assets/voices/` and `js/when.js` from that
 - `js/garage.js`: everything to buy and the garage page; `js/livery.js`: wraps, rims and wheel lights on the bikes
 - `js/online.js` and `server/worker.js`: playing together by code; `npx wrangler deploy` puts the game and its server on Cloudflare
 - `server/pc/`: the same server for a Windows PC, started with a double-click. Put the one-file `index.html` (`tools/one-file.mjs`) next to it

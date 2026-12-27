@@ -11,7 +11,7 @@ Copy each block into the field with the same name in Steamworks. Valve checks th
 
 **Short description** (300 characters at most)
 
-    One wheel up. How long can you hold it? Balance an electric dirt bike on its back wheel with real physics, stack tricks through traffic, backflip off giant ramps, outrun the police and explore an open world by the sea.
+    One wheel up. How long can you hold it? Balance an electric dirt bike on its back wheel with real physics, stack tricks through traffic, backflip off giant ramps, outrun the police, then park it and explore the city on foot.
 
 **About this game**
 
@@ -33,6 +33,13 @@ Copy each block into the field with the same name in Steamworks. Valve checks th
     [*]A seaside highway, a downtown with traffic lights and shops, hills, trails and a beach
     [*]Sunset, wet roads, storm, clear day and night
     [*]Traffic that signals, brakes and changes lanes, a crew that wheelies with you, and police who give chase
+    [/list]
+
+    [h2]Get off and look around[/h2]
+    [list]
+    [*]Park the bike and walk, run, jump and climb through the city, the beach and the pier
+    [*]Talk to hundreds of locals in dozens of different voices. Many have an errand that pays
+    [*]Walk into every building: coffee shops, diners, arcades, barbers, tattoo parlours, hotels with a lift to the roof
     [/list]
 
     [h2]Story and missions[/h2]

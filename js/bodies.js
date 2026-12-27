@@ -9,9 +9,12 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 let open = false; // in the open world the ground has hills, and only the outer guardrail
 export const setOpen = on => { open = on; };
+let level = null; // on foot he can be on a roof or in a room: then this says how high the ground is
+export const setFloor = f => { level = f; };
 
 // How far a point is past the guardrail, with the direction back to the road in `out`.
 function pastRail(p, out) {
+  if (level) return -1;
   const cz = Math.max(-HALF, Math.min(HALF, p.z)), dx = p.x, dz = p.z - cz, r = Math.hypot(dx, dz) || 1;
   const off = r - RADIUS, side = Math.sign(off);
   out.set(-dx / r * side, 0, -dz / r * side);
@@ -23,6 +26,7 @@ const flat = { h: 0, k: 0, b: 0 };
 let ramps = true; // set false while nothing is near one
 function underGround(p, out) {
   out.set(0, 1, 0);
+  if (level) return level(p.x, p.z, p.y) - p.y;
   if (open) {
     const h = land.height(p.x, p.z), deep = h - p.y;
     if (land.rampAt(p.x, p.z, flat) && flat.h * UNITS > h && flat.h * UNITS - p.y < 2.2) { const c = 1 / Math.hypot(1, flat.k); out.set(Math.sin(flat.yaw) * flat.k * c, c, Math.cos(flat.yaw) * flat.k * c); return (flat.h * UNITS - p.y) * c; }

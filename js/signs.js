@@ -52,7 +52,7 @@ export function paintSigns() {
   };
 
   // A shop: wall, sign, a window with a room behind it, and a door. By day the glass is dark and mirrors the street; the light in the room is on the second sheet.
-  function shop(name, title, { wall, sign, ink, frame = '#22242a', inside = ['#ffcf8a', '#7a4320'], goods = [], neon = false, tile = '#5d5a55', door = 1 }) {
+  function shop(name, title, { wall, sign, ink, frame = '#22242a', inside = ['#ffcf8a', '#7a4320'], goods = [], neon = false, tile = '#5d5a55' }) {
     const c = start(name), dull = new THREE.Color(wall).offsetHSL(0, -0.12, -0.03);
     a.fillStyle = `#${dull.getHexString()}`; a.fillRect(0, 0, w, h); grain(a, w, h, 60, 0.09);
     a.fillStyle = tile; a.fillRect(0, 220, w, 36); a.fillStyle = 'rgba(0,0,0,.4)'; for (let x = 0; x < w; x += 16) a.fillRect(x, 220, 1.2, 36); for (const y of [220, 238]) a.fillRect(0, y, w, 1.2); grain(a, w, h, 12, 0.08);
@@ -63,7 +63,7 @@ export function paintSigns() {
     if (neon) { b.shadowColor = ink; b.shadowBlur = 12; text(b, title, w / 2, 35, 36, ink, `700 36px ${FACE}`, w - 90); b.shadowBlur = 0; }
     else for (let i = 0; i < 4; i++) { const x = (i + 0.5) * w / 4, s = b.createRadialGradient(x, 10, 0, x, 10, 62); s.addColorStop(0, 'rgba(255,214,150,.6)'); s.addColorStop(1, 'rgba(255,190,120,0)'); b.save(); b.beginPath(); b.rect(14, 10, w - 28, 48); b.clip(); b.fillStyle = s; b.fillRect(x - 64, 6, 128, 60); b.restore(); a.fillStyle = '#1b1b1d'; a.fillRect(x - 9, 2, 18, 7); }
     grain(a, w, 66, 8, 0.08);
-    for (const [x, y, ow, oh] of door ? [[20, 78, 316, 142], [368, 78, 112, 174]] : [[20, 78, 472, 142]]) {
+    for (const [x, y, ow, oh] of [[20, 78, 316, 142], [368, 78, 112, 174]]) { // the same places as DOOR and PANE in frame.js
       const pic = inner(goods, inside), part = ow / 472;
       b.globalAlpha = 0.8; b.drawImage(pic, 0, 0, 256 * part, 96, x, y, ow, oh); b.globalAlpha = 1;
       a.fillStyle = '#07080a'; a.fillRect(x, y, ow, oh); a.globalAlpha = 0.2; a.drawImage(pic, 0, 0, 256 * part, 96, x, y, ow, oh); a.globalAlpha = 1;
@@ -81,11 +81,11 @@ export function paintSigns() {
   shop('coffee', 'COFFEE', { wall: '#33302d', sign: '#1c1a19', ink: '#f0dcc0', goods: ['#c9a27a', '#6d4a30', '#efe6d8'], inside: ['#ffd9a0', '#6a4526'] });
   shop('pizza', 'PIZZA BY THE SLICE', { wall: '#a8322a', sign: '#f3ecdc', ink: '#a8221c', goods: ['#e0b04a', '#c8402c', '#4c8a4a'] });
   shop('barber', 'BARBER', { wall: '#e7e2d6', sign: '#17324d', ink: '#ffffff', goods: ['#b8322c', '#ffffff', '#27507a'], inside: ['#fff0d8', '#6b6259'] });
-  shop('bikes', 'BIKE REPAIR', { wall: '#3b3f45', sign: '#f2c521', ink: '#16171a', goods: ['#d9512c', '#c9ccd0', '#2f6f9a', '#f2c521'], door: 0 });
-  shop('diner', 'DINER', { wall: '#b9c4c8', sign: '#b3232b', ink: '#fff3e0', goods: ['#c02c2c', '#efe6d8', '#6f8f96'], neon: true, door: 0 });
+  shop('bikes', 'BIKE REPAIR', { wall: '#3b3f45', sign: '#f2c521', ink: '#16171a', goods: ['#d9512c', '#c9ccd0', '#2f6f9a', '#f2c521'] });
+  shop('diner', 'DINER', { wall: '#b9c4c8', sign: '#b3232b', ink: '#fff3e0', goods: ['#c02c2c', '#efe6d8', '#6f8f96'], neon: true });
   shop('tattoo', 'TATTOO', { wall: '#1d1d21', sign: '#101013', ink: '#ff4f7b', goods: ['#7a2438', '#c9c2b8', '#30303a'], neon: true, inside: ['#ff9ab0', '#3a1c2e'] });
   shop('ice', 'ICE CREAM', { wall: '#f3b9c6', sign: '#fff7ee', ink: '#e0577a', goods: ['#f7d9a8', '#f39ab0', '#a8dcc8', '#8a5a3c'], inside: ['#fff4e0', '#c98a94'] });
-  shop('arcade', 'ARCADE', { wall: '#262042', sign: '#14102a', ink: '#5ef0ff', goods: ['#ff4fc0', '#5ef0ff', '#ffe14f', '#7a4fff'], neon: true, inside: ['#b07cff', '#1c1238'], door: 0 });
+  shop('arcade', 'ARCADE', { wall: '#262042', sign: '#14102a', ink: '#5ef0ff', goods: ['#ff4fc0', '#5ef0ff', '#ffe14f', '#7a4fff'], neon: true, inside: ['#b07cff', '#1c1238'] });
   shop('market', 'MINI MARKET', { wall: '#d8d3c6', sign: '#1f7a46', ink: '#ffffff', goods: ['#e0a81c', '#c9391f', '#3f8f4a', '#f2efe6', '#2f6fb0'], inside: ['#f6fff0', '#7d8a72'] });
   shop('lobby', 'HOTEL', { wall: '#efe4d0', sign: '#e9dcc4', ink: '#8a5a24', goods: ['#4c7a4a', '#c9a24f', '#8a5a34'], inside: ['#ffe2ad', '#8a5a30'], neon: true });
 

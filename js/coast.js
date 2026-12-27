@@ -8,6 +8,7 @@ import { frame, place, HALF } from './track.js';
 import { TUNNEL } from './ramps.js';
 import { cell, bench, broadleaf } from './city.js';
 import { CROSS } from './town.js';
+import { KIOSKS } from './units.js';
 
 export const SEA = -7, WALL = 357; // sea level, and x of the promenade's edge
 export const shore = z => 455 + 12 * Math.sin(z * 0.007) + 6 * Math.sin(z * 0.021 + 1) + 150 * Math.exp(-(((z + 1730) / 150) ** 2)); // x of the waterline: it bulges out round the headland
@@ -113,6 +114,7 @@ export function buildCoast({ scene, sandMap, sandN, rock, green, asphalt, square
   add(seats.geometry('trim'), trims);
   ['ice', 'surf', 'tacos', 'coffee', 'pizza', 'market', 'surf', 'ice'].forEach((name, i) => {
     const z = 1230 - i * 350, x = 351.2, tone = ['#f3b9c6', '#2f8f93', '#d99a2b', '#efe4d0', '#a8322a', '#d8d3c6', '#2f8f93', '#cfe0ea'][i];
+    KIOSKS.push({ x, z, name });
     stall.add('trim', box(8.6, 10.4, 17), tone, at(x, 5.2, z)).add('trim', box(10.6, 0.5, 19), '#f4efe4', at(x, 10.6, z));
     kiosks.add('shop', cell(new THREE.PlaneGeometry(17, 9.6), name), '#fff', at(x - 4.35, 5.1, z, 0, -Math.PI / 2)).add('shop', cell(new THREE.PlaneGeometry(17.4, 5), 'awning' + i % 4).rotateX(-1.1), '#fff', at(x - 6.4, 8.7, z, 0, -Math.PI / 2));
   });

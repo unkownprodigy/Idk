@@ -248,6 +248,22 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
 #log #toast.coach,#log #toast.hot{font-size:15px;padding:5px 10px;border-radius:10px}
 @media(max-width:480px){#log{top:calc(146px + var(--t))}}
 @media(min-width:700px) and (min-height:860px){#log{top:calc(150px + var(--t));width:300px}#log #times,#log #earn{font-size:27px}#log #move,#log #trick,#log #toast{font-size:20px}}
+/* Off the bike */
+#hop{position:fixed;z-index:1;right:calc(134px + var(--r));top:calc(14px + var(--t));width:50px;height:50px;border-radius:50%;border:1.5px solid #ffffffa6;background:#050606b8;place-items:center;display:grid}#hop[hidden]{display:none}#hop svg{width:26px;height:26px}
+#walk,#say{visibility:hidden}.riding.onfoot:not(.stopped) #walk{visibility:visible}.riding.onfoot.talking:not(.stopped) #say{visibility:visible}
+#gaze{position:fixed;inset:0;touch-action:none;cursor:grab}#gaze:active{cursor:grabbing}.touch #gaze{left:42%}
+.onfoot :is(#gas,#dash,#flow,#fender,#bar,#run,#trick,#mate,#hop,#tape){display:none!important}.onfoot #log{top:calc(66px + var(--t))}
+#jump{position:fixed;right:calc(18px + var(--r));bottom:calc(18px + var(--b));width:96px;height:96px;border-radius:50%;background:#050606ad;border:3px solid #fff;box-shadow:0 0 18px #ffffff59;font-size:21px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;touch-action:none;display:grid;place-items:center;padding:0;text-align:center}#jump:active{background:#fff;color:#000}body:not(.touch) #jump{display:none}
+#acts{position:fixed;right:calc(18px + var(--r));bottom:calc(128px + var(--b));display:flex;flex-direction:column;align-items:flex-end;gap:9px;pointer-events:none}
+#acts button,#picks button{pointer-events:auto;min-height:48px;padding:0 18px;border-radius:24px;border:1.5px solid #ffffffa6;background:#050606d1;font-size:18px;font-weight:700;display:flex;align-items:center;gap:10px;text-align:left}#acts [hidden]{display:none}#act{background:#fff!important;color:#000}
+kbd{font:700 14px 'Roboto Condensed',sans-serif;border:1.5px solid currentColor;border-radius:6px;padding:2px 7px;opacity:.75}.touch kbd{display:none}
+body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:center}body:not(.touch) #ridebtn{position:absolute;right:calc(18px + var(--r));bottom:0}
+.talking :is(#walk #acts,#jump){visibility:hidden!important}
+#say{position:fixed;z-index:1;left:50%;translate:-50% 0;bottom:calc(18px + var(--b));width:min(620px,100vw - 28px - var(--l) - var(--r));border:1.5px solid #ffffff8c;border-radius:20px;background:linear-gradient(#0a0b0cf0,#030303f5);padding:14px 18px 16px;display:grid;gap:6px}
+#who{font-size:15px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}#line{font-size:21px;font-weight:600;line-height:1.25;min-height:2.5em}
+#picks{display:flex;flex-wrap:wrap;gap:8px}#picks i{font-style:normal;opacity:.6}.touch #picks i{display:none}#picks button{min-height:46px;font-size:17px;padding:0 15px}#picks button:active{background:#fff;color:#000}
+.talking #steer{display:none}#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .4s}#fade.on{opacity:1}
+@media(max-height:480px){#say{width:min(560px,100vw - 28px);padding:9px 14px 11px}#line{font-size:18px;min-height:0}#picks button{min-height:42px}}
 /* The story and the missions */
 .who,.look{display:block;background:#434950 url(assets/riders.jpg) calc(var(--x)*25%) calc(var(--y)*50%)/500% 300%}.look{background:#434950 url(assets/looks.jpg) calc(var(--x)*20%) calc(var(--y)*33.333%)/600% 400%}
 .tile .who,.tile .look{width:74px;height:74px;border-radius:12px;margin:-3px 0 1px;box-shadow:inset 0 0 0 1px #ffffff40}
@@ -390,6 +406,7 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
       <li><b>Stick sideways</b><span>Swerve. In the air, a spin</span></li>
       <li><b>Tricks</b><span>Slide your thumb from Gas on to a trick and hold</span></li>
       <li><b>Nitro</b><span>A burst of speed. Wheelies and tricks fill it up again</span></li>
+      <li><b>Walking man</b><span>Get off the bike. Stick to walk, push it all the way to run, drag to look round. Walk up to people to talk, and into any shop</span></li>
       <li><b>Arrows</b><span>Tap the small arrows button for more tricks: there are nine</span></li>
     </ul>
     <ul class="how keys">
@@ -401,6 +418,7 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
       <li><b>U, I, O, Y</b><span>Four more: seat stand, high chair, side saddle, lay back</span></li>
       <li><b>N</b><span>Knee ride: one knee on the seat, standing on the other leg</span></li>
       <li><b>E, Q</b><span>Nitro / slow motion. Wheelies and tricks fill the blue bar they run on</span></li>
+      <li><b>F</b><span>Get off the bike, or back on. On foot: W A S D to walk, Shift to run, Space to jump, drag to look, E to talk or buy, 1 to 4 to answer</span></li>
       <li><b>V, C</b><span>First person / change camera</span></li>
       <li><b>G, M</b><span>Pause / sound</span></li>
     </ul>
@@ -410,6 +428,7 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
       <li><b>Left stick</b><span>Back lifts the front, forward sets it down, sideways swerves. In the air: flips and spins</span></li>
       <li><b>X, Y, B, A</b><span>Hold for a trick. Hold LB too for four more, or up on the cross for the last</span></li>
       <li><b>RB, L3</b><span>Nitro / slow motion</span></li>
+      <li><b>Down on the cross</b><span>Get off the bike. On foot: RB runs, A jumps, X talks or buys, Y gets back on</span></li>
       <li><b>View, R3</b><span>Change camera / first person</span></li>
       <li><b>Menu</b><span>Pause</span></li>
     </ul>
@@ -426,6 +445,10 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
 <button class="hud" id="eyes" aria-label="First person view"><svg aria-hidden="true"><use href="#i-eye"/></svg></button>
 <button class="hud" id="tape" aria-label="Stop the clip"></button>
 <button class="hud" id="shop" aria-label="Pause"><svg aria-hidden="true"><use href="#i-pause"/></svg></button>
+<button class="hud" id="hop" hidden aria-label="Get off the bike"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="13" cy="4.300" r="2.200" fill="currentColor"/><path d="M12.500 8.500l-1 6 3.500 2.500 1 5M11.500 14.500L9 18l-3 3M12.500 8.500L8.500 10 7 13.500M12.500 8.500l3 3.500 3 .5" fill="none" stroke="currentColor" stroke-width="2.100" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<div id="walk"><div id="gaze"></div><button id="jump">Jump</button><div id="acts"><button id="act" hidden><kbd>E</kbd><span id="do"></span></button><button id="ridebtn"><kbd>F</kbd><span id="mount">Ride</span></button></div></div>
+<div id="say" role="group" aria-label="Conversation"><b id="who"></b><p id="line" aria-live="polite"></p><div id="picks"></div></div>
+<div id="fade"></div>
 <div class="hud" id="top">
   <div id="bar" aria-hidden="true"><i id="sweet"></i><i id="danger"></i><i id="needle"></i></div>
 </div>
@@ -443,7 +466,7 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
 // The loading screen. Counts real kilobytes as files arrive, then the work of building the scene.
 {const $=id=>document.getElementById(id),root=$('load'),touch=matchMedia('(pointer: coarse)').matches;
 document.body.classList.toggle('touch',touch);
-const size={'three.module':692,'BufferGeometryUtils':32,'audio.js':21,'beacons.js':8,'bike.js':25,'bodies.js':13,'city.js':37,'coast.js':25,'config.js':12,'crew.js':18,'figure.js':24,'friends.js':9,'garage.js':14,'hair.js':11,'kit.js':5,'land.js':13,'limbs.js':5,'livery.js':8,'main.js':124,'mates.js':22,'missions.js':20,'moped.js':24,'nature.js':16,'night.js':14,'parts.js':10,'js/people.js':25,'physics.js':32,'police.js':5,'post.js':22,'js/rider.js':16,'roadside.js':14,'signs.js':17,'story.js':6,'streets.js':10,'studio.js':9,'surron.js':19,'tape.js':8,'town.js':11,'traffic.js':13,'vehicles.js':47,'wardrobe.js':19,'world.js':44,'asphalt-n.jpg':240,'asphalt.jpg':346,'facades.jpg':788,'foliage.webp':450,'frond.webp':67,'grass-n.jpg':100,'grass.jpg':377,'green.jpg':82,'hoodie.jpg':106,'jeans.jpg':162,'knit-n.jpg':28,'looks.jpg':60,'menu.jpg':135,'palmbark-n.jpg':20,'palmbark.jpg':80,'panes.png':7,'pavers.jpg':30,'assets/people.js':179,'planks.jpg':34,'print.png':19,'assets/rider.js':2253,'riders.jpg':79,'rock.jpg':44,'sand-n.jpg':15,'sand.jpg':9,'shoes.jpg':77,'skin.jpg':68,'sky.jpg':237,'slabs.jpg':24,'sunset.jpg':140,'twill-n.jpg':24,build:900,warm:700},
+const size={'three.module':692,'BufferGeometryUtils':32,'audio.js':23,'beacons.js':8,'bike.js':25,'bodies.js':13,'city.js':38,'coast.js':25,'config.js':12,'crew.js':18,'figure.js':24,'folk.js':22,'foot.js':20,'friends.js':9,'garage.js':14,'hair.js':11,'kit.js':5,'land.js':13,'limbs.js':5,'livery.js':8,'locals.js':8,'main.js':148,'mates.js':22,'missions.js':20,'moped.js':24,'nature.js':16,'night.js':17,'parts.js':10,'js/people.js':28,'physics.js':32,'police.js':5,'post.js':22,'js/rider.js':16,'roadside.js':14,'rooms.js':52,'signs.js':17,'story.js':6,'streets.js':10,'studio.js':9,'surron.js':19,'tape.js':8,'town.js':12,'traffic.js':13,'vehicles.js':47,'wardrobe.js':19,'when.js':7,'world.js':44,'asphalt-n.jpg':240,'asphalt.jpg':346,'facades.jpg':788,'foliage.webp':450,'frond.webp':67,'grass-n.jpg':100,'grass.jpg':377,'green.jpg':82,'hoodie.jpg':106,'jeans.jpg':162,'knit-n.jpg':28,'looks.jpg':60,'menu.jpg':135,'palmbark-n.jpg':20,'palmbark.jpg':80,'panes.png':7,'pavers.jpg':30,'assets/people.js':179,'planks.jpg':34,'print.png':19,'assets/rider.js':2253,'riders.jpg':79,'rock.jpg':44,'sand-n.jpg':15,'sand.jpg':9,'shoes.jpg':77,'skin.jpg':68,'sky.jpg':237,'slabs.jpg':24,'sunset.jpg':140,'twill-n.jpg':24,build:900,warm:700},
 got={},total=Object.values(size).reduce((a,b)=>a+b),born=performance.now();
 let shown=0,ended=false,over=false,waiting=false;
 const tips=[touch?'Pull the stick back to lift the front, then work the gas to stay in the white zone':'Hold Space to lift the front, then work the gas to stay in the white zone','Hit the ramps. Every one gives you a boost and throws you high',`In a wheelie, hold ${touch?'Hand drag':'H'} to hang off the side and touch the road`,'Different tricks in a row raise the multiplier. Repeats pay less','Land a flip on the back wheel and it pays double','Set both wheels down to bank the cash. Crash and you lose it','Pass cars close for extra cash, and watch for their turn signals','Swerve one way, then the other, without dropping the front'];

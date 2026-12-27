@@ -63,8 +63,8 @@ function unpack() {
 
 // ---------------------------------------------------------------- the shaders
 const PERSON = `
-  uniform highp usampler2D poses; uniform sampler2D wear; uniform vec4 rider, trail; uniform float clock;
-  attribute vec4 about, hold, spot, self, mood;
+  uniform highp usampler2D poses; uniform sampler2D wear; uniform vec4 rider, trail, talk; uniform float clock, berth;
+  attribute vec4 about, hold, spot, self, mood; attribute vec2 mate;
   float ease(float t){ t=clamp(t,0.,1.); return t*t*(3.-2.*t); }
   void pose(float at, bool swap, float w, inout vec3 p, inout vec3 n){
     if(w<=0.) return;
@@ -76,14 +76,14 @@ const PERSON = `
   void spin(float a, inout vec2 v){ float c=cos(a), s=sin(a); v=vec2(c*v.x+s*v.y,c*v.y-s*v.x); } // of x and z, to the left
   void person(out vec3 p, out vec3 n){
     p=n=vec3(0.);
-    bool swap=self.y<0.; float tall=abs(self.y), seed=self.w, r1=fract(seed*7.31), r2=fract(seed*13.7), r3=fract(seed*29.3), react=mood.y, yaw=spot.w;
+    bool swap=self.y<0.; float tall=abs(self.y), seed=self.w, chat=ease(mate.x), r1=fract(seed*7.31), r2=fract(seed*13.7), r3=fract(seed*29.3), react=mood.y, yaw=spot.w;
     vec3 place=spot.xyz; vec2 ahead=vec2(-sin(yaw),-cos(yaw)), aside=vec2(cos(yaw),-sin(yaw)), to=trail.xz-place.xz;
     float far=length(to), near=smoothstep(165.,115.,far);
     // How taken he is with it: some at once, some a little later. Those who film anyway have the phone up in time.
     float wow=smoothstep(.06+.45*r1,.4+.55*r1,rider.w)*smoothstep(135.,105.,far+20.*r2), go=react<.5||react>4.5?0.:react>3.5?max(wow,smoothstep(125.,80.,far+25.*r2)):wow;
     float up=0., text=0., film=0.;
     if(react>4.5){ // strolls up and down, 12 units each way
-      float pace=3.3*tall, along=clock*pace+seed*300., leg=mod(along,48.), f=mod(leg,24.), beat=fract(along/(3.4*tall))*4., k=floor(beat), t=beat-k, back=step(24.,leg);
+      float pace=3.3*tall, along=(mate.x>0.?talk.w:clock-mate.y)*pace+seed*300., leg=mod(along,48.), f=mod(leg,24.), beat=fract(along/(3.4*tall))*4., k=floor(beat), t=beat-k, back=step(24.,leg);
       place.xz+=ahead*(back>.5?12.-f:f-12.); yaw+=3.14159*(back>.5?ease(f/2.):1.-ease(f/2.));
       ahead=vec2(-sin(yaw),-cos(yaw)); aside=vec2(cos(yaw),-sin(yaw)); to=trail.xz-place.xz;
       pose(mod(k,2.)<.5?${row('step')}:${row('pass')},(k>1.5)!=swap,1.-t,p,n);
@@ -105,6 +105,12 @@ const PERSON = `
         }
       }
     }
+    if(chat>0.){ // talking to him: turned to face him, hands moving while he speaks. talk: how far his mouth is open, his hands, which way he faces, and when he stopped walking
+      p*=1.-chat; n*=1.-chat; up*=1.-chat; text*=1.-chat; film*=1.-chat;
+      pose(${row('stand')},swap,chat*(1.-talk.y),p,n); pose(${row('clap')},swap,chat*talk.y,p,n);
+      yaw+=chat*atan(sin(talk.z-yaw),cos(talk.z-yaw)); ahead=vec2(-sin(yaw),-cos(yaw)); aside=vec2(cos(yaw),-sin(yaw)); to=trail.xz-place.xz;
+      if(int(about.x+.5)==0) p.y-=chat*talk.x*.075*smoothstep(.31,.16,about.z/255.);
+    }
     n=normalize(n);
     // Breathing; and hair stands out more on some than on others.
     p+=n*hold.z*(int(about.x+.5)==1?mood.w:.016*sin(clock*(1.4+.5*r1)+seed*40.));
@@ -118,16 +124,16 @@ const PERSON = `
     p*=vec3(mood.z,1.,mood.z)*tall;
     spin(turn,p.xz); spin(turn,n.xz);
     // Out of his way when he comes too close, and slowly back again
-    vec2 off=place.xz-rider.xz, late=place.xz-trail.xz; float shy=max(smoothstep(7.5,2.,length(off)),smoothstep(6.5,2.,length(late)));
-    place.xz+=normalize(off-ahead*1.5+vec2(1e-3))*shy*2.8; place.y+=up+.12*sin(3.1416*shy);
+    vec2 off=place.xz-rider.xz, late=place.xz-trail.xz; float shy=max(smoothstep(7.5*berth,2.*berth,length(off)),smoothstep(6.5*berth,2.*berth,length(late)))*(1.-chat); // berth: how much room he needs, less on foot
+    place.xz+=normalize(off-ahead*1.5*berth+vec2(1e-3))*shy*2.8*berth; place.y+=up+.12*sin(3.1416*shy);
     p+=place;
   }`;
 const DRESS = `
-  varying vec3 vTint, vOther; varying vec4 vPart; varying float vKind;
+  varying vec3 vTint, vOther; varying vec4 vPart; varying float vKind, vSay;
   void dress(inout vec3 p){
     int part=int(about.x+.5), who=int(self.x+.5); vec4 tint=texelFetch(wear,ivec2(part,who),0);
     if(tint.a<.02) p=spot.xyz+vec3(0.,3.,0.); // nothing of that sort on him
-    vTint=tint.rgb; vKind=floor((1.-tint.a)*25.5+.5); vPart=vec4(about.x,about.yzw/255.);
+    vSay=ease(mate.x)*talk.x; vTint=tint.rgb; vKind=floor((1.-tint.a)*25.5+.5); vPart=vec4(about.x,about.yzw/255.);
     // A second colour: hair for the brows, skin at the edge of the hair and below a hem, the pattern of a top, the sole of a shoe
     vOther=texelFetch(wear,ivec2(part==0?1:part==10?15:part>3&&part<8?14:0,who),0).rgb;
   }`;
@@ -138,7 +144,7 @@ const COLOUR = `
       vec4 f=texture2D(face,vec2(u,v)); float s=f.r*2., side=abs(u-.5)*2., edge=mix(.4,.6,smoothstep(.3,.95,side));
       c=vTint*s; c=mix(c,vTint*(kind>7.?vec3(.86,.42,.42):vec3(.88,.56,.54))*s,f.b*.8);
       float beard=(kind>7.?0.:kind)*.14*smoothstep(edge+.03,edge-.06,v)*(1.-f.b)*(1.-.75*smoothstep(.12,.0,abs(v-.47))*step(side,.2));
-      c=mix(c,vOther,max(f.g*(kind>7.?.6:.85),beard)); float eye=smoothstep(.5,.85,f.a); c=mix(c,vec3(1.,.96,.91)*min(f.r,.2),eye); rough=mix(.62,.3,eye);
+      c=mix(c,vOther,max(f.g*(kind>7.?.6:.85),beard)); c=mix(c,vec3(.05,.012,.012),step(.02,vSay)*smoothstep(1.,.6,length(vec2((u-.4925)/.078,(v-.255)/(.012+.05*vSay))))); float eye=smoothstep(.5,.85,f.a); c=mix(c,vec3(1.,.96,.91)*min(f.r,.2),eye); rough=mix(.62,.3,eye);
     } else if(part==1||part==2){ // hair, in strands. Short hair thins out towards its edge
       float w=u*64.+2.5*sin(v*6.+u*11.), fine=clamp(1.3-fwidth(w)*.55,0.,1.);
       c*=.84+.3*v+.4*fine*(.5*sin(w)+.3*sin(w*2.3+v*8.)+.3*sin(u*19.-v*4.));
@@ -189,7 +195,7 @@ function materials(uniforms, lit) {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${PERSON}${DRESS}`)
       .replace('#include <beginnormal_vertex>', 'vec3 stood, objectNormal; person(stood,objectNormal); dress(stood);').replace('#include <begin_vertex>', 'vec3 transformed=stood;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D face, folds; uniform float dark; varying vec3 vTint, vOther; varying vec4 vPart; varying float vKind;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D face, folds; uniform float dark; varying vec3 vTint, vOther; varying vec4 vPart; varying float vKind, vSay;')
       .replace('#include <color_fragment>', `${COLOUR}\n#include <color_fragment>`) // first, so that night still takes the colour out
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rough;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${CREASE}`)
@@ -248,17 +254,17 @@ export class People {
     this.nearest = 999; // how far off the nearest of them are
     this.near = phone ? NEAR * 0.75 : NEAR;
     const wear = new Uint8Array(16 * 4 * Math.max(1, spots.length)), texture = new THREE.DataTexture(wear, 16, Math.max(1, spots.length));
-    this.uniforms = { poses: { value: poses }, face: { value: face }, folds: { value: folds }, wear: { value: texture }, rider: { value: new THREE.Vector4(0, 0, 1e5, 0) }, trail: { value: new THREE.Vector4(0, 0, 1e5, 0) }, clock: { value: 0 }, dark: night };
+    this.uniforms = { poses: { value: poses }, face: { value: face }, folds: { value: folds }, wear: { value: texture }, rider: { value: new THREE.Vector4(0, 0, 1e5, 0) }, trail: { value: new THREE.Vector4(0, 0, 1e5, 0) }, clock: { value: 0 }, talk: { value: new THREE.Vector4() }, berth: { value: 1 }, dark: night };
     const [cloth, depth] = materials(this.uniforms, lit), last = [];
     const folk = spots.map((s, i) => {
       const seed = s.seed ?? (Math.sin(s.x * 12.9898 + s.z * 78.233 + i * 3.7) * 43758.5453 % 1 + 1) % 1, rnd = dice(seed + 0.0137 * i);
       const react = { film: REACT.filming, cheer: REACT.cheer, walk: REACT.walk }[s.act] ?? [REACT.none, REACT.film, REACT.clap, REACT.cheer, REACT.clap][Math.floor(rnd() * 5)];
       // Nobody has the colours of the last few beside him, or the body and the pattern of the last two, as far as it goes.
-      let o; for (let n = 0; n < 24; n++) { o = outfit(rnd, react, i); if (last.every((l, k) => l[1] !== o.look[1] && l[2] !== o.look[2] && (k > 1 || l[0] !== o.look[0] && !(l[3] && l[3] === o.look[3])))) break; }
+      let o; for (let n = 0; n < 24; n++) { o = outfit(rnd, react, i); if (s.man !== undefined && o.body < 2 !== s.man) { n -= 0.7; continue; } if (last.every((l, k) => l[1] !== o.look[1] && l[2] !== o.look[2] && (k > 1 || l[0] !== o.look[0] && !(l[3] && l[3] === o.look[3])))) break; }
       last.unshift(o.look); last.length = Math.min(last.length, 5);
       o.parts.forEach(([c, a], k) => { const h = hex(c), at = (i * 16 + k) * 4; wear[at] = h >> 16; wear[at + 1] = h >> 8 & 255; wear[at + 2] = h & 255; wear[at + 3] = a; });
       const phoned = o.parts[11][1] && rnd() < 0.8;
-      return { s, spot: [s.x, s.y || 0, s.z, s.yaw || 0], self: [i, o.tall * (rnd() < 0.5 ? -1 : 1), o.body, seed % 1], mood: [phoned ? DATA.poses.indexOf('text') : DATA.poses.indexOf('easy'), react, o.wide, o.puff] };
+      return { s, man: o.body < 2, seed: seed % 1, tall: o.tall, walk: react === REACT.walk, lag: 0, spot: [s.x, s.y || 0, s.z, s.yaw || 0], self: [i, o.tall * (rnd() < 0.5 ? -1 : 1), o.body, seed % 1], mood: [phoned ? DATA.poses.indexOf('text') : DATA.poses.indexOf('easy'), react, o.wide, o.puff] };
     });
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.needsUpdate = true;
@@ -274,6 +280,7 @@ export class People {
       const g = new THREE.InstancedBufferGeometry();
       g.setIndex(index); g.setAttribute('position', position); g.setAttribute('about', about); g.setAttribute('hold', hold);
       for (const k of ['spot', 'self', 'mood']) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(f => f[k])), 4));
+      { const mate = g.attributes.mate = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 2), 2); mate.setUsage(THREE.DynamicDrawUsage); list.forEach((f, i) => { f.mate = mate; f.i = i; }); }
       g.instanceCount = list.length;
       const box = new THREE.Box3().setFromPoints(list.map(f => new THREE.Vector3(f.spot[0], f.spot[1] + 3, f.spot[2])));
       if (list.some(f => f.mood[1] === REACT.walk)) box.expandByScalar(12);
@@ -290,8 +297,26 @@ export class People {
       this.chunks.push(mesh);
       this.show(mesh, false);
     };
-    split(folk);
+    split([...folk]);
+    this.folk = folk; // in the order of the spots
+    this.mate = null; this.stuff = { texture, cloth, depth };
   }
+  // Where somebody is now, and which way he looks: the same sums as in the shader.
+  where(f, o = {}) {
+    o.x = f.spot[0]; o.z = f.spot[2]; o.y = f.spot[1]; o.yaw = f.spot[3];
+    if (!f.walk) return o;
+    const along = ((f === this.mate ? this.uniforms.talk.value.w : this.uniforms.clock.value - f.lag) * 3.3 * f.tall + f.seed * 300) % 48, k = along % 24, back = along >= 24, to = back ? 12 - k : k - 12, t = Math.min(1, k / 2), e = t * t * (3 - 2 * t);
+    o.x -= Math.sin(o.yaw) * to; o.z -= Math.cos(o.yaw) * to; o.yaw += Math.PI * (back ? e : 1 - e);
+    return o;
+  }
+  // Somebody he talks to stops and turns to him; nobody: whoever it was goes on.
+  meet(f) {
+    const t = this.uniforms.talk.value;
+    if (this.mate && this.mate !== f) this.left = this.mate;
+    this.mate = f;
+    if (f) { if (f === this.left) this.left = null; else { f.chat = 0; t.w = this.uniforms.clock.value - f.lag; } }
+  }
+  dispose() { for (const { geometry: g } of this.chunks) { g.setIndex(null); for (const k of ['position', 'about', 'hold']) g.deleteAttribute(k); g.dispose(); } for (const k in this.stuff) this.stuff[k].dispose(); } // what every crowd shares stays
   show(mesh, full = mesh.castShadow) { mesh.castShadow = full; if (full) mesh.geometry.setDrawRange(0, DATA.near); else mesh.geometry.setDrawRange(DATA.near, DATA.far); }
   // Where he is, and up: how much there is to see, 0..1. 1 is a wheelie, or being in the air.
   update(dt, clock, { x, y, z, up }) {
@@ -299,6 +324,11 @@ export class People {
     up = +up || 0;
     this.up += (up - this.up) * (1 - Math.exp(-dt * (up > this.up ? 4.5 : 1))); // it takes them a while to calm down
     this.uniforms.clock.value = clock % 7200;
+    for (const f of [this.mate, this.left]) if (f) {
+      f.chat = Math.min(1, Math.max(0, (f.chat || 0) + dt * (f === this.mate ? 3.2 : -3.2)));
+      if (f.chat === 0 && f === this.left) { f.lag = this.uniforms.clock.value - this.uniforms.talk.value.w; this.left = null; } else if (f.chat === 0) f.chat = 1e-3;
+      f.mate.setXY(f.i, f.chat, f.lag); f.mate.needsUpdate = true;
+    }
     rider.value.set(x, y, z, this.up);
     if (Math.hypot(x - t.x, z - t.z) > 80) t.set(x, y, z, 0); // he was put somewhere else
     t.lerp(rider.value, 1 - Math.exp(-dt * 4));
