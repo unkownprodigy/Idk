@@ -1,7 +1,8 @@
 # Rearbound
 
-A 3D browser game: balance an electric dirt bike on its back wheel. There are two to ride, picked in the garage: a Stark VARG,
-big and strong, and a Surron, half the weight and quicker to lift. **Play** is a coastal highway with traffic,
+A 3D browser game: balance an electric dirt bike on its back wheel. There are six to ride, picked in the garage: a Stark VARG,
+big and strong, a road version of it on smooth tyres, a STARK MAX in black and chrome with gothic crosses, a Surron, half the weight and
+quicker to lift, and two fat-tyred city bikes, the Macfox X1 and the Super73. **Play** is a coastal highway with traffic,
 boost ramps and a fender you can snap. **Open World** is the country inside that highway: hills, a dirt trail with
 more ramps, and nowhere you have to be. Every second on one wheel pays. The menus
 are black and silver, the ride is in full colour, and Settings picks the hour: sunset, after rain, a thunderstorm, day or night.
@@ -106,7 +107,7 @@ manufacturer's data.
 - `tools/make-rider.py`: sculpts the rider (skin, hair, clothes) from the character sheet in
   `tools/rider-ref.png` and `tools/rider-body.png` and writes `tools/rider.glb`, a standard rigged model.
   `tools/pack-rider.mjs` then turns that into what the game loads: `assets/rider.js` and the pictures beside it
-- `js/bike.js`: the Stark VARG; `js/surron.js`: the Surron; `js/parts.js`: wheels, mudguards and paint they share
+- `js/bike.js`: the Stark VARG; and the STARK MAX (the same bike in black and chrome, with crosses); `js/surron.js`: the Surron; `js/moped.js`: the Macfox X1 and the Super73; `js/parts.js`: wheels, mudguards and paint they share
 - `js/world.js`: sky, road, scenery; `js/city.js` and `js/signs.js`: downtown; `js/coast.js`: beach, pier, sea and tunnel; `js/kit.js`: what they are built with
 - `js/people.js`: the crowd that stops to watch and film; `tools/people/` makes `assets/people.js`
 - `js/traffic.js`: how the other drivers behave (`npm test` checks it); `js/vehicles.js`: what they drive

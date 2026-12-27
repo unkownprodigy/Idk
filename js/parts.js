@@ -134,5 +134,7 @@ export const materials = () => set ||= {
   plastic: worn(lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), 0, 0.3)),
   metal: worn(lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.7 }), 0, 0.3)),
   rubber: worn(lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), 0, 0.22)),
+  chrome: worn(lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.72, envMapIntensity: 1.3 }), 0, 0.3)),
+  gloss: worn(lit(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.08, side: THREE.DoubleSide }), 0, 0.3)),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
 };

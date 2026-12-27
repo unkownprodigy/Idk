@@ -18,6 +18,7 @@ import { drawGarage, outfit, owned, has, give, putOn, list, dressed } from './ga
 import { dressUp, lightUp } from './livery.js';
 import { materials } from './parts.js';
 import { buildSurron } from './surron.js';
+import { buildMoped } from './moped.js';
 import { buildWorld, groundShadow } from './world.js';
 import { buildStudio } from './studio.js';
 import { night, dusk, high, flash, dash, Mirror } from './night.js';
@@ -79,7 +80,7 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 2600);
 const mirror = new Mirror(renderer), lens = new Lens(renderer);
 const [world, clothes] = await Promise.all([buildWorld(renderer, scene, PHONE, mirror), loadRider(PHONE)]).catch(e => { loading.fail(); throw e; });
 const rider = new Figure(clothes);
-const BUILD = { varg: () => buildBike(), supermoto: () => buildBike(true), surron: buildSurron }, shed = [];
+const BUILD = { varg: () => buildBike(), supermoto: () => buildBike(true), surron: buildSurron, max: () => buildBike(false, true), macfox: () => buildMoped('macfox'), super73: () => buildMoped('super73') }, shed = [];
 // Each bike is built the first time it is wanted.
 function wheelOut(i) {
   if (shed[i]) return shed[i];

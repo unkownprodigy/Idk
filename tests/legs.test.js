@@ -13,7 +13,7 @@ function apart(a, b, c, d) {
   for (let i = 0; i <= 14; i++) for (let j = 0; j <= 14; j++) best = Math.min(best, p.lerpVectors(a, b, i / 14).distanceTo(q.lerpVectors(c, d, j / 14)));
   return best;
 }
-const FITS = { Stark: { seat: [0, 0], pegs: [0, 0] }, Surron: { seat: [-0.3, 0.2], pegs: [-0.085, 0.235] } };
+const FITS = { Stark: { seat: [0, 0], pegs: [0, 0] }, Surron: { seat: [-0.3, 0.2], pegs: [-0.085, 0.235] }, 'City bikes': { seat: [-0.27, 0.22], pegs: [-0.055, 0.19] } };
 let worst = 9, bad = 0;
 for (const [bike, fit] of Object.entries(FITS)) for (let i = 0; i < TRICKS.length; i++) for (const air of [false, true]) for (const side of [1, -1]) {
   const body = new Body(), legs = new Legs(), tricks = TRICKS.map((_, n) => ({ i: n, on: false, air, t: 0, side })), k = tricks[i];
@@ -37,4 +37,4 @@ for (const [bike, fit] of Object.entries(FITS)) for (let i = 0; i < TRICKS.lengt
   if (SHOW || !ok) console.log(`${ok ? '     ' : 'WRONG'} ${bike} ${name} ${side > 0 ? 'right' : 'left'}: ${least.toFixed(2)} apart at ${when}, jolt ${jerk.toFixed(2)} ${what}`);
 }
 assert.equal(bad, 0, `${bad} tricks where legs go through each other or jump`);
-console.log(`legs: all ${TRICKS.length * 2} tricks, both sides, both bikes: never closer than ${worst.toFixed(2)}`);
+console.log(`legs: all ${TRICKS.length * 2} tricks, both sides, every bike: never closer than ${worst.toFixed(2)}`);

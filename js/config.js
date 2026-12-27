@@ -119,6 +119,41 @@ BIKES.push({ // the road version: smooth tyres that grip, stiffer springs, quick
   own: { bike: 118, grip: 1.42, drag: 0.33, rolling: 32, brakeRear: 1700, brakeFront: 1950,
     rear: { spring: 9800, rise: 1.2, squash: 1120, rebound: 1950, stop: 0.15, hub: 16, spin: 8 }, front: { spring: 10600, rise: 0.8, squash: 950, rebound: 1680, stop: 0.16, hub: 13, spin: 5, rake: 0.454 } },
 });
+// Made from the owner's own models of them. The Max is the VARG with more of everything; the other two are fat-tyred city bikes.
+BIKES.push({
+  name: 'STARK MAX', model: 'max', about: 'Black and chrome, up to 88 hp', whine: 0.94, cost: 0,
+  maps: BIKES[0].maps.map(m => ({ ...m, hp: Math.round(m.hp * 1.1), force: Math.round(m.force * 1.06), power: Math.round(m.power * 1.1), top: m.top * 1.04 })),
+  own: { bike: 118, grip: 1.24 },
+});
+const moped = (more, help) => ({
+  hang: { down: 0.144, back: 0.163, rub: 40 }, riderReach: 0.22, riderShift: 0.125, riderHigh: 0.52, wheelbase: 1.24, wheelRadius: 0.29, cgAhead: 0.56, cgAbove: 0.54,
+  tail: [-0.334, 0.4], fragile: [[0.24, 1.33], [0.86, 0.8], [0.05, 0.58]], ...more,
+  help: { gas: 165, burst: 300, cover: 500, brace: 0.6, ...help },
+});
+BIKES.push({
+  name: 'Macfox X1', model: 'macfox', about: 'Long seat, fat tires, easy to lift, up to 36 hp', whine: 1.62, cost: 0,
+  maps: [
+    { name: 'Street', hp: 10, force: 950, power: 7600, top: 61.5, cost: 0 },
+    { name: 'Unlocked', hp: 16, force: 1150, power: 12800, top: 73, cost: 1200 },
+    { name: '72 volt', hp: 27, force: 1480, power: 20600, top: 86, cost: 6000 },
+    { name: 'Full build', hp: 36, force: 1800, power: 27600, top: 97, cost: 20000 },
+  ],
+  own: moped({ bike: 50, inertia: 26, drag: 0.35, rolling: 36, brakeRear: 1020, brakeFront: 860, regen: 66,
+    rear: { spring: 5600, rise: 1.3, squash: 660, rebound: 1150, stop: 0.13, hub: 9.5, spin: 5 }, front: { spring: 6100, rise: 0.9, squash: 570, rebound: 1000, stop: 0.13, hub: 8, spin: 3.6, rake: 0.485 },
+    tyre: { spring: 82000, damper: 1500, bite: 9.5, loose: 5, shape: 1.55 } }),
+});
+BIKES.push({
+  name: 'Super73', model: 'super73', about: 'Cruiser with the fattest tires and the most grip, up to 34 hp', whine: 1.5, cost: 0,
+  maps: [
+    { name: 'Street', hp: 10, force: 1010, power: 8000, top: 61, cost: 0 },
+    { name: 'Unlocked', hp: 15, force: 1240, power: 12200, top: 71, cost: 1200 },
+    { name: '72 volt', hp: 25, force: 1500, power: 19600, top: 83, cost: 6000 },
+    { name: 'Full build', hp: 34, force: 1840, power: 26000, top: 94, cost: 20000 },
+  ],
+  own: moped({ bike: 56, inertia: 28, grip: 1.3, drag: 0.37, rolling: 40, brakeRear: 1080, brakeFront: 900, regen: 70,
+    rear: { spring: 6000, rise: 1.3, squash: 700, rebound: 1230, stop: 0.12, hub: 11, spin: 5.8 }, front: { spring: 6500, rise: 0.9, squash: 600, rebound: 1060, stop: 0.13, hub: 9, spin: 4, rake: 0.485 },
+    tyre: { spring: 78000, damper: 1600, bite: 9.5, loose: 5, shape: 1.55 } }, { gas: 172 }),
+});
 export const COLORS = [
   { name: 'White', hex: '#eceae6', cost: 0 },
   { name: 'Grey', hex: '#59615f', cost: 0 },
