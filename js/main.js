@@ -1827,7 +1827,6 @@ function drawFriends() {
   $('pin').textContent = code ? `${code.slice(0, 3)} ${code.slice(3)}` : '';
   $('said').textContent = said;
   $('host').disabled = $('join').disabled = busy;
-  $('invite').hidden = web;
   $('present').hidden = web && !code;
   $('shared').hidden = !on;
   $('online').hidden = !all.length;
@@ -2457,7 +2456,7 @@ loading.done();
 if (!save.muted) prime();
 last = performance.now();
 requestAnimationFrame(loop);
-friends.connect(card()).then(on => { if (on) drawPage(); });
+friends.card = card();
 
 // The picture on the main menu stands still, so the garage and the open world are made ready behind it, a bit at a time.
 // That way neither stutters the first time he goes there.

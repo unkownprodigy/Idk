@@ -442,6 +442,7 @@ const paintwork = () => {
       else if(lamp==5) totalEmissiveRadiance+=vec3(1.,.012,.012)*(.35+.5*night);
       else if(lamp==6) totalEmissiveRadiance+=vec3(1.,.38,.03)*.9;`);
   };
+  material.defines = { ...material.defines, CLEAN: '' }; // it moves: marks fixed to the street would slide over it
   return lit(material);
 };
 

@@ -20,7 +20,7 @@ const TIMES = {
   dusk: { bearing: 0.3, height: 0.118, fog: colour(0.83, 0.43, 0.23), near: 60, far: 2000, sun: '#ff9d5c', power: 7.2, bulb: ['#ffd9a0', 2.4], windows: 1 },
   rain: { bearing: 0.24, height: 0.15, fog: colour(0.72, 0.46, 0.32), near: 40, far: 1700, sun: '#ffab6e', power: 6.4, bulb: ['#ffd9a0', 2.4], windows: 1 },
   storm: { bearing: 0.24, height: 0.62, fog: colour(0.4, 0.43, 0.46), near: 10, far: 1100, sun: '#b4c2d0', power: 1.5, bulb: ['#ffd9a0', 2.4], windows: 1 },
-  day: { bearing: 0.95, height: 0.836, fog: colour(0.71, 0.78, 0.84), near: 60, far: 2500, sun: '#ffeed4', power: 7.4, bulb: ['#ffe2b0', 1], windows: 0 },
+  day: { bearing: 0.95, height: 0.836, fog: colour(0.6, 0.69, 0.78), near: 60, far: 3300, sun: '#ffeed4', power: 7.4, bulb: ['#ffe2b0', 1], windows: 0 },
   night: { bearing: 0, height: 0.34, fog: colour(0.03, 0.032, 0.036), near: 60, far: 1900, sun: '#e9f0ff', power: 2.2, bulb: ['#ffffff', 3], windows: 0 },
 };
 let now = TIMES.dusk;

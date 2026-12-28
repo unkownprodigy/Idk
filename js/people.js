@@ -178,7 +178,10 @@ const COLOUR = `
       }
     }
     crease=(crease+.02+.96*vec2(u,vPart.z))*.5;
-    if(fold>0.) c*=1.+fold*.5*(texture2D(folds,crease).r-.5);
+    if(fold>0.){ // worn and washed: folds that hold shadow, colour gone from the seams, never one flat tone
+      float deep=texture2D(folds,crease).r-.5, worn=.5+.5*sin(u*23.+vTint.r*40.+2.*sin(vPart.z*17.))*sin(vPart.z*29.+vTint.g*30.);
+      c=mix(c,vec3(dot(c,vec3(.3,.59,.11))),.2+.16*worn); c*=(1.+fold*.95*deep)*(.88+.16*worn); }
+    else if(part==0||kind>8.5) c*=vec3(1.)+vec3(.05,-.02,-.03)*sin(u*31.+3.*sin(vPart.z*19.)); // skin is never one colour
     diffuseColor.rgb=c*vPart.w;
   }`;
 // Folds bend the light as well. Heights are in game units, so they are as deep from any distance.
@@ -190,7 +193,7 @@ const CREASE = `
   }`;
 
 function materials(uniforms, lit) {
-  const cloth = new THREE.MeshStandardMaterial({ roughness: 0.9 });
+  const cloth = new THREE.MeshStandardMaterial({ roughness: 0.9, defines: { STANDARD: '', CLEAN: '' } });
   cloth.onBeforeCompile = s => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${PERSON}${DRESS}`)

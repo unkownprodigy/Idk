@@ -50,6 +50,7 @@ export function wallMaterial(texture) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       uniform sampler2DArray walls; uniform float lamps, dusk; varying vec2 vCell; flat varying vec4 vLook; varying vec3 vTint; varying float vUp;
       flat varying vec3 vWall; const vec2 SIZES[8]=vec2[8](${LOOKS.map(l => `vec2(${l[2].toFixed(1)},${l[3].toFixed(1)})`).join()});
+      float smear(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); vec4 h=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i+vec2(1.,0.),vec2(127.1,311.7)),dot(i+vec2(0.,1.),vec2(127.1,311.7)),dot(i+1.,vec2(127.1,311.7))))*4375.85453); return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y); }
       vec4 shot; vec2 pane; vec3 dice; float grounded, near_, glass, reveal;`)
       .replace('#include <map_fragment>', `
         // Which way he looks at the wall: along it, up it and into it, counted in windows.
@@ -63,7 +64,12 @@ export function wallMaterial(texture) {
         glass=shot.a*mix(1.,back.a,near_);
         vec2 at_=vCell+deep; pane=floor(at_); dice=fract(sin(vec3(dot(pane+vLook.w,vec2(12.9898,78.233)),dot(pane-vLook.w,vec2(39.346,11.135)),dot(pane,vec2(73.156,52.235))+vLook.w))*43758.5453);
         grounded=.55+.45*smoothstep(-10.,70.,vUp); // darker down in the street
-        vec3 wallC=shot.rgb*vTint;
+        vec3 wallC=shot.rgb*vTint; wallC.b=min(wallC.b,wallC.g*1.08); wallC=mix(vec3(dot(wallC,vec3(.3,.59,.11)))*vec3(1.04,1.,.94),wallC,.68); // paint and brick, bleached by years of sun
+        { float run=dot(vWorld,wallT), wide=fwidth(run)+fwidth(vUp), up=fract(vCell.y); // water off every sill, soot in the joints, patches that were painted over
+          float far=1.-smoothstep(.12,.7,wide);
+          if(far>0.){ float drip=smear(vec2(run*2.1,vUp*.11))*.6+smear(vec2(run*5.3,vUp*.2)+9.)*.4; wallC*=1.-far*.5*smoothstep(.5,.8,drip)*(.45+.55*smoothstep(.35,.0,up)); }
+          wallC*=.68+.44*smear(vec2(run,vUp)*.055+vLook.w);
+          float mend=step(.86,fract(sin(dot(floor(vec2(run/19.,vUp/11.)+vLook.w),vec2(12.99,78.23)))*4375.5)); wallC*=1.+mend*.1; }
         diffuseColor.rgb=mix(wallC,mix(shot.rgb*.42,shot.rgb*.07,near_),shot.a);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.32,.3)*vTint,reveal);
         diffuseColor.rgb*=.82+.36*texture(walls,vec3(vCell*sheet/7.3,vLook.x)).g; // rain and soot, unevenly

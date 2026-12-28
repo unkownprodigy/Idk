@@ -32,6 +32,6 @@ html = html.replace(/<link rel="preload"[^>]*>/g, '').replace(/<link[^>]*(?:mani
 for (const p of ['assets/menu.jpg', 'assets/logo.svg', 'assets/roboto-condensed.woff2', 'assets/roboto-condensed-italic.woff2']) html = swap(html, p, data(p));
 html = swap(html, 'let shown=0,ended=false', "for(const k in size)if(k!=='build'&&k!=='warm')got[k]=size[k];\nlet shown=0,ended=false"); // it is all here already
 html = swap(html, '<script type="module" src="js/main.js"></script>', `<script type="module">${out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--')}</script>`);
-if (demo) html = swap(html, '<title>Rearbound</title>', '<title>Rearbound: free demo</title>').replace(/(<meta name="claude:search" content=")[^"]*/, '$1The free demo of Rearbound, a 3D motorbike wheelie game for phones and computers: the highway with its ramps, traffic, police and tricks, one bike and the first three story missions. The open world, walking around the city, the other bikes and the other missions are in the full game.');
+if (demo) html = swap(html, '<title>Rearbound</title>', '<title>Rearbound: free demo</title>');
 writeFileSync(process.argv[2], html);
 console.log((html.length / 1e6).toFixed(1), 'MB; still outside:', html.match(/(?:src|href)="(?!data:|#)[^"]{1,80}"/g) || 'nothing');

@@ -1,7 +1,6 @@
 // Saving what is on the screen: a photo, or a clip of the ride with its sound.
 import { tap } from './audio.js';
 
-const claude = window.claude?.use?.('downloads').catch(() => null);
 const KINDS = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
 const kind = () => typeof MediaRecorder !== 'undefined' && KINDS.find(k => MediaRecorder.isTypeSupported(k));
 export const canRecord = () => !!kind() && !!HTMLCanvasElement.prototype.captureStream;
@@ -29,12 +28,6 @@ export function stop() { if (running?.r.state !== 'inactive') running?.r.stop();
 // Must be called from a tap. Returns what to tell him.
 export async function keep(file) {
   try {
-    if (window.claude) {
-      const d = await claude;
-      if (!d) return 'Saving isn\'t available here';
-      await d.save({ filename: file.name, data: file });
-      return 'Saved';
-    }
     if (navigator.canShare?.({ files: [file] }) && matchMedia('(pointer:coarse)').matches) { await navigator.share({ files: [file] }); return ''; }
     const a = document.createElement('a'), url = URL.createObjectURL(file);
     Object.assign(a, { href: url, download: file.name }).click();

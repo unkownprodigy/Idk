@@ -1,4 +1,4 @@
-// Friends who have the game open at the same moment. In Claude a page can share a room with everyone who is looking at it; anywhere else he rides with the crew alone.
+// Friends who typed the same code: where they are and what they do. Without any he rides with the crew alone.
 // Whatever comes in was sent by somebody else's copy of the game, so every number, name and colour is checked before it is used. No graphics in here.
 import { BIKES } from './config.js';
 import { newRide, wrapAngle } from './physics.js';
@@ -83,16 +83,7 @@ export class Friend {
 
 export class Friends {
   constructor(changed) { Object.assign(this, { all: new Map(), room: null, card: null, sent: 0, silent: true, changed }); }
-  // Is there a room? It can take a minute to say so, and nothing waits for it.
-  async connect(card) {
-    this.card = card;
-    let room = null;
-    try { room = await window.claude?.use?.('room'); } catch {}
-    if (!room) return false;
-    this.use(room);
-    return true;
-  }
-  // Into a room: that one, or one with a code (online.js).
+  // Into a room with a code (online.js).
   use(room) {
     this.room = room;
     this.silent = true;

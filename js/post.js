@@ -181,6 +181,10 @@ export class Lens {
         c*=1.+drop.z*(.25-length(drop.xy)*.45); c+=flash*vec3(.1,.12,.16)*(1.-c);
         float l=dot(c,vec3(.3,.59,.11));
         c=mix(c,c*c*(3.-2.*c),.2);
+        if(neon<=0.){ // a real camera is shyer with strong colours than a screen is, blue most of all, and its whites come in slowly
+          float top=max(c.r,max(c.g,c.b)), low=min(c.r,min(c.g,c.b)), full=(top-low)/max(top,.04), blue=smoothstep(.0,.25,c.b-max(c.r,c.g*.92));
+          float grey=dot(c,vec3(.3,.59,.11)); c=mix(c,vec3(grey),(.1+.3*smoothstep(.25,.85,full)+.16*blue)*(1.-.45*night_));
+          c=mix(c,vec3(1.)-exp(-c*1.62)*vec3(1.),.28); c=c*.985+.008; }
         c*=mix(vec3(1.),mix(vec3(.965,.99,1.045),vec3(1.025,1.,.965),smoothstep(.15,.75,l)),warm);
         if(past>.01){ // time running backwards: colder, and torn like an old tape
           float line=fract(at.y*3.-clock*.021), tear=smoothstep(.06,0.,abs(line-.5))*past; vec2 q=at+vec2(tear*.03+(grit(vec2(floor(at.y*240.),clock))-.5)*.006*past,0.);

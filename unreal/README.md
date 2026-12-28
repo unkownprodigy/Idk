@@ -14,16 +14,6 @@ A plugin that drops into any Unreal project. It holds the riding in C++ (the sam
 
 The script changes two things in the project itself, in `Config/DefaultEngine.ini`: it turns on the features below, and it makes the highway the map that opens. The old file stays beside it as `DefaultEngine.before-rearbound.ini`. Running it again rebuilds the materials and the things it put in the level; whatever you added to the level stays.
 
-## Letting Claude work in the editor
-
-Unreal 5.9 comes with Epic's own Unreal MCP plugin (marked Experimental), which lets Claude Code on the same computer build, change and test things in the open project.
-
-1. Edit > Plugins: check that **Unreal MCP** is on, turn on **All Toolsets**, and restart the editor.
-2. In the editor's Cmd box, type `ModelContextProtocol.GenerateClientConfig ClaudeCode`. It writes `.mcp.json` in the project's folder.
-3. Leave the editor open, and start Claude Code in that folder. `/mcp` should list `unreal-mcp` as connected.
-
-It only listens on this computer and has no password, so don't open its port to the network. Save the project, or commit it, before letting anything change it.
-
 ## Riding
 
 | | Keys | Gamepad |
