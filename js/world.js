@@ -10,7 +10,7 @@ import { night, dusk, dash, lit, LAMP, LAMPLIGHT, CAVE, DEEP, Glows } from './ni
 import { buildCity, facades, Walls, roof } from './city.js';
 import { buildCoast, WALL } from './coast.js';
 import { buildRoadside } from './roadside.js';
-import { rain, storm, flash, gust, POOL, leafy, dense, Field } from './nature.js';
+import { rain, storm, snow, veil, flash, gust, POOL, leafy, dense, Field } from './nature.js';
 import { LOOKS, CROSS, PITCH, SOUTH, NORTH } from './town.js';
 
 // The three times of day. bearing: where the sun is, radians right of the first straight, and height: how high, in radians.
@@ -21,6 +21,8 @@ const TIMES = {
   rain: { bearing: 0.24, height: 0.15, fog: colour(0.72, 0.46, 0.32), near: 40, far: 1700, sun: '#ffab6e', power: 6.4, bulb: ['#ffd9a0', 2.4], windows: 1 },
   storm: { bearing: 0.24, height: 0.62, fog: colour(0.4, 0.43, 0.46), near: 10, far: 1100, sun: '#b4c2d0', power: 1.5, bulb: ['#ffd9a0', 2.4], windows: 1 },
   day: { bearing: 0.95, height: 0.836, fog: colour(0.6, 0.69, 0.78), near: 60, far: 3300, sun: '#ffeed4', power: 7.4, bulb: ['#ffe2b0', 1], windows: 0 },
+  snow: { bearing: 0.24, height: 0.7, fog: colour(0.71, 0.75, 0.8), near: 7, far: 1250, sun: '#dfe8f4', power: 2.1, bulb: ['#ffd9a0', 2.4], windows: 1, veil: 1 },
+  fog: { bearing: 0.24, height: 0.6, fog: colour(0.62, 0.64, 0.66), near: 4, far: 430, sun: '#d8dde2', power: 1.6, bulb: ['#ffd9a0', 2.4], windows: 1, veil: 1 },
   night: { bearing: 0, height: 0.34, fog: colour(0.03, 0.032, 0.036), near: 60, far: 1900, sun: '#e9f0ff', power: 2.2, bulb: ['#ffffff', 3], windows: 0 },
 };
 let now = TIMES.dusk;
@@ -39,9 +41,21 @@ const HAZE = (() => { const v = toSun(TIMES.dusk); return `
 Object.assign(THREE.ShaderChunk, {
   fog_pars_vertex: '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogWay;\n#endif',
   fog_vertex: '#ifdef USE_FOG\n vFogDepth=-mvPosition.z; vFogWay=mvPosition.xyz*mat3(viewMatrix);\n#endif',
-  fog_pars_fragment: `#ifdef USE_FOG\n uniform vec3 fogColor; uniform float fogNear, fogFar; varying float vFogDepth; varying vec3 vFogWay;${HAZE}\n#endif`,
+  fog_pars_fragment: `#ifdef USE_FOG\n uniform vec3 fogColor; uniform float fogNear, fogFar; varying float vFogDepth; varying vec3 vFogWay;${HAZE}\n float flake(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); vec4 h=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i+vec2(1.,0.),vec2(127.1,311.7)),dot(i+vec2(0.,1.),vec2(127.1,311.7)),dot(i+1.,vec2(127.1,311.7))))*4375.85453); return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y); }\n#endif`,
   fog_fragment: '#ifdef USE_FOG\n { float k=clamp((vFogDepth-fogNear)/(fogFar-fogNear),0.,1.); k=1.-pow(1.-k,2.2); gl_FragColor.rgb=mix(gl_FragColor.rgb,hazeAt(normalize(vFogWay),fogColor),k*k*(1.6-.6*k)); }\n#endif',
 });
+
+// While it snows, it lies on whatever faces up: every material that knows the haze does this, unless it says BARE. It is snowing when the haze starts at 7.
+{
+  const lie = rough => `
+  #if defined(USE_FOG) && !defined(BARE)
+    if(abs(fogNear-7.)<.01){ vec3 at_=cameraPosition+vFogWay; float up_=(vec4(normalize(normal),0.)*viewMatrix).y, lies=smoothstep(.42,.86,up_+(flake(at_.xz*.35)-.5)*.34);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.78,.84)*(.9+.12*flake(at_.xz*2.3)),lies*.94); ${rough ? 'roughnessFactor=mix(roughnessFactor,.88,lies); metalnessFactor*=1.-lies;' : ''} }
+  #endif
+  `;
+  THREE.ShaderChunk.lights_physical_fragment = lie(true) + THREE.ShaderChunk.lights_physical_fragment;
+  THREE.ShaderChunk.lights_lambert_fragment = lie(false) + THREE.ShaderChunk.lights_lambert_fragment;
+}
 
 // The sky: a photograph by day, and at night the silver light of the main menu. It is the backdrop, and the light
 // that falls on everything. Gives back a function that hangs up the right one.
@@ -67,10 +81,10 @@ function sky(renderer, scene, map, evening) {
   const picture = { value: map };
   const face = { value: 0 }, box = { value: 0 }, turn = { value: 0 }, haze = { value: new THREE.Color() }, sun = { value: new THREE.Vector3() };
   const material = new THREE.ShaderMaterial({
-    uniforms: { map: picture, turn, haze, sun, night, dusk, storm, flash, face, box },
+    uniforms: { map: picture, turn, haze, sun, night, dusk, storm, veil, flash, face, box },
     vertexShader: 'varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `
-      varying vec3 dir; uniform sampler2D map; uniform float turn, night, dusk, storm, flash, face, box; uniform vec3 haze, sun;${SILVER}${HAZE}
+      varying vec3 dir; uniform sampler2D map; uniform float turn, night, dusk, storm, veil, flash, face, box; uniform vec3 haze, sun;${SILVER}${HAZE}
       vec3 day(vec3 d){
         float up=asin(clamp(d.y,-1.,1.))/1.5707963;
         vec2 uv=vec2(fract(atan(d.x,-d.z)/6.2831853+turn),clamp(up-dusk*${LIFT},.001,.999));
@@ -86,6 +100,8 @@ function sky(renderer, scene, map, evening) {
           float grey=min(dot(c,vec3(.3,.59,.11)),1.); c=vec3(.86,.94,1.04)*(.05+.4*smoothstep(.2,.8,low))*(.75+.4*grey);
           c+=flash*vec3(.8,.9,1.2)*(.25+2.2*pow(max(dot(d,normalize(vec3(.5,.35,-.8))),0.),5.))*(.4+low);
         }
+        if(veil>.5){ // one low sheet of cloud, a little brighter where the sun is behind it
+          float s=max(dot(d,sun),0.); c=pow(haze,vec3(2.2))*(1.05+.35*pow(s,2.)+.12*sin(d.x*5.+sin(d.z*4.))*smoothstep(.05,.5,d.y)); }
         return c;
       }
       void main(){
@@ -96,7 +112,7 @@ function sky(renderer, scene, map, evening) {
         if(night<.5){ // the horizon is lost in the same haze as everything far off
           vec3 far=hazeAt(normalize(vec3(d.x,max(d.y,0.),d.z)),haze); float up=asin(clamp(d.y,-1.,1.))/1.5707963;
           if(box>.5) far=mix(pow(far,vec3(2.2)),vec3(.11,.075,.06),smoothstep(0.,-.1,d.y)); // what lies below is ground
-          gl_FragColor.rgb=mix(far,gl_FragColor.rgb,smoothstep(-.002,.055,up));
+          gl_FragColor.rgb=mix(far,gl_FragColor.rgb,smoothstep(-.002,.055+veil*.5,up));
         }
         gl_FragColor.rgb+=night*(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/200.; // so dark skies don't show steps
       }`,
@@ -110,7 +126,7 @@ function sky(renderer, scene, map, evening) {
   scene.add(dome);
   return {
     hang() {
-      const k = night.value ? 2 : storm.value ? 3 : dusk.value;
+      const k = night.value ? 2 : storm.value ? 3 : now === TIMES.snow ? 4 : now === TIMES.fog ? 5 : dusk.value;
       picture.value = dusk.value ? evening : map;
       turn.value = SKY_SUN[dusk.value ? 'dusk' : 'day'] - now.bearing / (Math.PI * 2);
       now.fog.getRGB(haze.value, THREE.SRGBColorSpace);
@@ -150,7 +166,8 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   // Road: photographed asphalt, with paint, wheel tracks and patches mixed in the shader.
   const wide = ROAD + 10;
   for (const t of [asphalt, asphaltN]) t.repeat.set(wide / 11, 1 / 11);
-  const road = patch(new THREE.MeshStandardMaterial({ map: asphalt, normalMap: asphaltN, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.86 }), { night, mirror: { value: mirror.target.texture }, lay: { value: mirror.lay }, mirrored: { value: mirror.at }, rain, dusk }, `${LAMPLIGHT}${POOL}uniform float rain, dusk;
+  const road = patch(new THREE.MeshStandardMaterial({ map: asphalt, normalMap: asphaltN, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.86 }), { night, mirror: { value: mirror.target.texture }, lay: { value: mirror.lay }, mirrored: { value: mirror.at }, rain, dusk, snow }, `#define BARE
+    ${LAMPLIGHT}${POOL}uniform float rain, dusk, snow;
     uniform sampler2D mirror; uniform mat4 lay; uniform vec3 mirrored;${CAVE}
     float band(float x,float at,float half_,float soft){return 1.-smoothstep(half_-soft,half_+soft,abs(x-at));}
     float paintAmount=0., wet=0., stand=0., studs=0.;`, {
@@ -195,6 +212,9 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       { float s_=mod(m.y,36.)-6.; float stud=band(abs(m.x),14.,.16,soft*.6)*band(s_,0.,.2,aw*.6)+band(abs(m.x),26.9,.16,soft*.6)*band(mod(m.y,18.)-9.,0.,.2,aw*.6); studs=clamp(stud,0.,1.); c=mix(c,mix(vec3(.5,.5,.46),vec3(.6,.32,.05),step(20.,abs(m.x))),studs*.85); }
       float snake=dew(m*vec2(.35,.05)+3.)+dew(m*vec2(1.3,.22))*.18; float thin=fwidth(snake); c*=1.-.34*smoothstep(.007+thin*1.2,.0,abs(snake-.62))*min(1.,.009/(thin+.002))*smoothstep(.45,.7,dew(m*vec2(.05,.02)))*(1.-paintAmount);
       if(rain>0.){ stand=pool(vSpot.xz); wet=max(wet,rain*(.62+.38*stand)*(1.-.35*paintAmount)); c*=mix(1.,mix(.6,.38,stand),rain); }
+      if(snow>0.){ // it lies between the wheel tracks, and deepest at the sides; the tunnel keeps dry
+        float lies=1.-.9*band(abs(lane),2.7,1.2,1.5); lies*=.45+.55*smoothstep(.25,.6,dew(m*vec2(.42,.2))*.65+dew(m*vec2(1.7,.6))*.35); lies=max(lies,smoothstep(26.,30.,abs(m.x)))*smoothstep(-1640.,-1590.,vSpot.z);
+        c=mix(c*.8,vec3(.7,.74,.8)*(.86+grain*.1),clamp(lies,0.,1.)*.93); stand=0.; }
       diffuseColor.rgb=c;
     }`,
     roughnessmap_fragment: 'roughnessFactor=mix(mix(roughnessFactor-.16*(1.-smoothstep(.02,.12,diffuseColor.r)),.6,paintAmount),.17,wet); roughnessFactor=mix(roughnessFactor,mix(.3,.045,stand),rain*(1.-.4*paintAmount));',
@@ -459,7 +479,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     // Sunset, day or night: the sky, the light, the haze, and everything that glows.
     time(name) {
       now = TIMES[name] || TIMES.dusk;
-      night.value = now === TIMES.night ? 1 : 0; dusk.value = now === TIMES.dusk || now === TIMES.rain || now === TIMES.storm ? 1 : 0; rain.value = now === TIMES.rain || now === TIMES.storm ? 1 : 0; storm.value = now === TIMES.storm ? 1 : 0; flash.value = 0;
+      night.value = now === TIMES.night ? 1 : 0; dusk.value = now === TIMES.dusk || now === TIMES.rain || now === TIMES.storm || now.veil ? 1 : 0; snow.value = now === TIMES.snow ? 1 : 0; veil.value = now.veil || 0; rain.value = now === TIMES.rain || now === TIMES.storm ? 1 : 0; storm.value = now === TIMES.storm ? 1 : 0; flash.value = 0;
       air.hang();
       scene.fog.color.copy(now.fog); scene.fog.near = now.near; scene.fog.far = now.far;
       light.color.set(now.sun); light.intensity = now.power;
@@ -469,7 +489,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       glows.done();
     },
     // Whatever moves by itself: the sea, the big wheel, and which of the parked cars are drawn.
-    sun: () => night.value || storm.value ? null : toSun(now),
+    sun: () => night.value || storm.value || veil.value ? null : toSun(now),
     signals: town.signals,
     tick(dt, camera, bike) {
       if (storm.value) light.intensity = now.power + flash.value * 9;

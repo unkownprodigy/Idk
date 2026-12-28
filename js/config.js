@@ -172,7 +172,9 @@ export const COLORS = [
   { name: 'Chrome', hex: '#dfe3e8', cost: 9000 },
   { name: 'Gold', hex: '#d9a62e', cost: 16000 },
 ];
-export const mph = v => Math.round(v / 3 * 2.237);
+export const metric = { on: false }; // kilometres instead of miles
+export const mph = v => Math.round(v / 3 * (metric.on ? 3.6 : 2.237)), per = () => metric.on ? 'km/h' : 'mph';
+export const miles = v => metric.on ? `${(v / 3000).toFixed(1)} km` : `${(v / 3 / 1609.34).toFixed(1)} mi`;
 
 // On Steam (steam/) these three have names of their own.
 if (globalThis.desktop) for (const [model, name] of [['surron', 'Wisp'], ['macfox', 'Stoop X'], ['super73', 'Boardwalk']]) BIKES.find(b => b.model === model).name = name;

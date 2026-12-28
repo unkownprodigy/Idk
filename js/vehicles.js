@@ -478,6 +478,7 @@ export const COLOURS = ['#e9e8e4', '#e4e4e0', '#0d0e10', '#121316', '#3a3d42', '
 const FLEET = { cop: ['#0b0c0e'], van: ['#e9e8e4', '#e9e8e4', '#dcdcd8', '#23262b'], box: ['#e9e8e4', '#d8a21c', '#e9e8e4'], semi: ['#8f1418', '#14264c', '#e4e4e0', '#1a1b1e'] };
 const NEAR = 150; // units; the simpler models take over past this
 
+const GOLD = new THREE.Color('#ffae17'); // worth finding, see main.js
 export class Fleet {
   constructor(scene, traffic, phone, streets) { // streets: the cars about in the city
     const cars = this.cars = [...traffic.cars, ...streets.cars];
@@ -550,7 +551,7 @@ export class Fleet {
     const middle = c.d + c.dir * (front + frontZ), far = c.street ? Math.hypot(ax - this.eye.x, az - this.eye.z) : Math.abs(((middle - d) % TOTAL + TOTAL * 1.5) % TOTAL - TOTAL / 2);
     const m = this.sets[kind][far < this.near + len ? 0 : 1], i = m.count++, a = m.geometry.attributes;
     m.setMatrixAt(i, M);
-    look.paint.toArray(a.paint.array, i * 3);
+    (c.gold ? GOLD : look.paint).toArray(a.paint.array, i * 3);
     a.lamps.array.set(lamps, i * 4);
     a.motion.array.set(motion, i * 4);
     this.shade.setMatrixAt(this.shade.count++, AT.copy(M).scale(S.set(wide * 3, 1, len * 2 + wide * 1.1)));

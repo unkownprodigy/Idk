@@ -160,6 +160,7 @@ export class Figure {
     this.palms = { R: [[], []], L: [[], []] }; // each hand comes twice, as a fist and open
     this.above = [];
     this.stuff = { ...stuff, fleece: dyed(stuff.fleece, 0.011), denim: dyed(stuff.denim, 0.014), leather: dyed(stuff.leather, 0), hands: dyed(stuff.hands, 0.095), skin: toned(stuff.skin), hair: dyed(stuff.hair, 0.009), finish: finish(), locks: finish() };
+    for (const m of Object.values(this.stuff)) if (m.isMaterial) m.defines = { ...m.defines, BARE: '' }; // snow doesn't settle on somebody who moves
     if (!light) this.dress();
     this.wear(look);
   }

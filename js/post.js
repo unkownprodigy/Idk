@@ -14,6 +14,7 @@ const PLACE = `uniform sampler2D depth; uniform mat4 lens, unlens;
   float grit(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }`;
 
 const UP = new THREE.Vector3(0, 1, 0);
+export const FILMS = ['None', 'Noir', 'Golden', 'Ice', 'Old print', 'Pop', 'Miami', 'Home video'];
 export class Lens {
   constructor(renderer) {
     this.renderer = renderer;
@@ -96,8 +97,8 @@ export class Lens {
       void main(){ vec2 o=(at-sun)*vec2(aspect,1.); vec3 c=texture2D(map,at).rgb; gl_FragColor=vec4(step(.99999,texture2D(depth,at).r)*c*c*exp(-dot(o,o)*7.),1.); }`);
     this.stream = pass({ map: none, sun: v2(), far: 1 }, `uniform sampler2D map; uniform vec2 sun; uniform float far;
       void main(){ vec2 s=(sun-at)*far/10.; vec3 c=vec3(0.); float k=1.; for(int i=0;i<10;i++){ c+=texture2D(map,at+s*float(i)).rgb*k; k*=.9; } gl_FragColor=vec4(c/6.5,1.); }`);
-    this.last = pass({ map: none, meter: none, night_: 0, depth: none, near: none, wide: none, shade: none, wet: none, beams: none, lens: mat(), unlens: mat(), world: mat(), before: mat(), bike: v3(), sun: v3(), px: v2(), glow: 0.5, rush: 0, clock: 0, warm: 0, blur: 0, drops: 0, flash: 0, alarm: v2(), level: 0, focus: 0, aspect: 1, streaming: 0, neon: 0, past: 0 }, `
-      ${PLACE} uniform sampler2D meter,map,near,wide,shade,wet,beams; uniform mat4 world,before; uniform vec3 bike,sun; uniform vec2 px; uniform vec2 alarm; uniform float night_,glow,rush,clock,warm,blur,drops,flash,level,focus,aspect,streaming,neon,past;
+    this.last = pass({ map: none, meter: none, night_: 0, depth: none, near: none, wide: none, shade: none, wet: none, beams: none, lens: mat(), unlens: mat(), world: mat(), before: mat(), bike: v3(), sun: v3(), px: v2(), glow: 0.5, rush: 0, clock: 0, warm: 0, blur: 0, drops: 0, flash: 0, alarm: v2(), level: 0, focus: 0, aspect: 1, streaming: 0, neon: 0, past: 0, film: 0 }, `
+      ${PLACE} uniform sampler2D meter,map,near,wide,shade,wet,beams; uniform mat4 world,before; uniform vec3 bike,sun; uniform vec2 px; uniform vec2 alarm; uniform float night_,glow,rush,clock,warm,blur,drops,flash,level,focus,aspect,streaming,neon,past,film;
       // A world of light: every edge in the picture glows, the ground is a grid, and the sky an old arcade's. It spreads out from him.
       vec3 neons(vec3 c){
         float d=texture2D(depth,at).r; vec3 v=seen(at), w=(world*vec4(v,1.)).xyz, eye=world[3].xyz, way=normalize(w-eye); float far=-v.z, off=distance(w.xz,bike.xz);
@@ -190,6 +191,16 @@ export class Lens {
           float line=fract(at.y*3.-clock*.021), tear=smoothstep(.06,0.,abs(line-.5))*past; vec2 q=at+vec2(tear*.03+(grit(vec2(floor(at.y*240.),clock))-.5)*.006*past,0.);
           vec3 old=vec3(texture2D(map,q+vec2(.004*past,0.)).r,texture2D(map,q).g,texture2D(map,q-vec2(.004*past,0.)).b); float grey=dot(old,vec3(.3,.59,.11));
           c=mix(c,mix(old,vec3(grey),.65)*vec3(.8,1.,1.25)*(.88+.12*sin(at.y*700.))+tear*.12,past); }
+        if(film>.5){ // the filters for photos and replays
+          float grey=dot(c,vec3(.3,.59,.11));
+          if(film<1.5) c=vec3(smoothstep(.03,.92,grey)); // noir
+          else if(film<2.5) c=mix(vec3(grey),c,.85)*vec3(1.16,1.02,.8)+vec3(.035,.012,0.); // golden
+          else if(film<3.5) c=mix(vec3(grey),c,.7)*vec3(.84,1.,1.2)+vec3(0.,.012,.035); // ice
+          else if(film<4.5) c=mix(vec3(.14,.09,.1),vec3(.98,.92,.78),mix(vec3(grey),c,.55)); // old print
+          else if(film<5.5){ c=mix(vec3(grey),c,1.55); c=clamp(c,0.,1.); c=mix(c,c*c*(3.-2.*c),.55); } // pop
+          else if(film<6.5){ vec3 lo=vec3(.09,.02,.2), mid=vec3(.93,.16,.5), hi=vec3(1.,.85,.42); c=grey<.45?mix(lo,mid,grey/.45):mix(mid,hi,(grey-.45)/.55); c=mix(c,vec3(1.),smoothstep(.93,1.,grey)); } // miami
+          else { float line=.9+.1*sin(at.y*900.); c=vec3(texture2D(map,at+vec2(.0035,0.)).r,c.g,texture2D(map,at-vec2(.0035,0.)).b)*.55+c*.45; c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,.8)*line*vec3(1.03,1.,.96)+.02; } // home video
+        }
         c*=1.-r*r*.24;
         { // what a sensor adds: noise, most of it in the shade, a little of it coloured, and no two pictures alike
           vec2 q=gl_FragCoord.xy+vec2(mod(clock,61.)*7.,mod(clock,53.)*11.); vec3 n=fract(sin(vec3(dot(q,vec2(12.9898,78.233)),dot(q,vec2(39.346,11.135)),dot(floor(q*.5),vec2(73.156,52.235))))*43758.5453)-.5;
@@ -208,7 +219,7 @@ export class Lens {
   #pass(material, to, set) { for (const k in set) material.uniforms[k].value = set[k]; this.quad.material = material; this.renderer.setRenderTarget(to); this.renderer.render(this.stage, this.eye); }
   // o: { rush: how fast it feels 0..1, clock, dt: seconds since the last picture, glow, floor: how bright a thing has to be to glow, warm, bike, sun: the way to it, or nothing, rain, night, focus: how far off, for a photo }
   draw(scene, camera, o) {
-    const { renderer, shot, last } = this, level = o.neon || o.past ? Math.max(1, this.level) : this.level; // those two are made here
+    const { renderer, shot, last } = this, level = o.neon || o.past || o.film ? Math.max(1, this.level) : this.level; // those are made here
     if (!level) return renderer.render(scene, camera);
     const { x: w, y: h } = renderer.getDrawingBufferSize(this.size);
     if (shot.width !== w || shot.height !== h) {
@@ -262,7 +273,7 @@ export class Lens {
       this.metered.reverse(); this.fresh = false;
     }
     this.#pass(last, null, { map, depth, meter: this.metered[0].texture, night_: o.night, near: a.texture, wide: d.texture, shade: shade.texture, wet: wet.texture, beams: beams2.texture, lens, unlens, world, before: this.before, bike: o.bike, sun: new THREE.Vector3(sun.x, sun.y, flare * (o.sun ? 1 : 0)),
-      px, glow: o.glow, rush: o.rush, clock: o.clock % 97 * 60 | 0, warm: o.warm, blur, drops: o.drops || 0, flash: o.flash || 0, alarm: o.alarm || new THREE.Vector2(), level, focus: o.focus || 0, aspect: w / h, streaming, neon: o.neon || 0, past: o.past || 0 });
+      px, glow: o.glow, rush: o.rush, clock: o.clock % 97 * 60 | 0, warm: o.warm, blur, drops: o.drops || 0, flash: o.flash || 0, alarm: o.alarm || new THREE.Vector2(), level, focus: o.focus || 0, aspect: w / h, streaming, neon: o.neon || 0, past: o.past || 0, film: o.film || 0 });
     this.before.copy(this.now); this.was.copy(camera.position);
     renderer.shadowMap.autoUpdate = shadows;
   }

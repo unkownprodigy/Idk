@@ -31,6 +31,11 @@ export const TROPHIES = [
   ['fall', 'Rubber bones', 'Crash 50 times', stat('crashes'), 50, 500],
   ['token', 'Collector', 'Find every token', s => s.coins?.length || 0, COINS, 5000],
   ['stars', 'Star rider', 'Earn 40 mission stars', s => total(s.stars || {}), 40, 4000],
+  ['zones', 'Zoned out', 'Clear 10 wheelie zones', stat('zones'), 10, 1500],
+  ['rings', 'Ringmaster', 'Fly through 30 rings', stat('rings'), 30, 1500],
+  ['gold', 'Gold rush', 'Catch 5 gold cars', stat('golds'), 5, 1500],
+  ['laps', 'Round and round', 'Finish 10 laps', stat('laps'), 10, 2000],
+  ['snap', 'Say cheese', 'Get flashed by 20 speed cameras', stat('flashed'), 20, 800],
   ['level', 'City legend', 'Reach level 15', s => levelOf(s.points || 0), 15, 3000],
 ].map(([id, name, about, has, need, cash]) => ({ id, name, about, has, need, cash }));
 // Those he has just earned. Marks them as his.

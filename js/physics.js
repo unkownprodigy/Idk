@@ -17,7 +17,7 @@ export let BALANCE, STAND, UP;
 let R, ARM; // the wheels, and how far the centre of mass is from the rear axle
 
 // The sliders on the Bike physics page, as shares of normal.
-export const TUNE = {}, LIGHT = { air: 1 }; // LIGHT: what share of his weight is left in the air (js/missions.js, moon gravity)
+export const TUNE = {}, LIGHT = { air: 1, rubber: 1 }; // LIGHT: what share of his weight is left in the air (js/missions.js, moon gravity)
 const K = {}; // what follows from them
 export function tune(shares = {}) {
   for (const k in TUNING) TUNE[k] = clamp(+shares[k] || 1, ...TUNING[k]);
@@ -422,7 +422,7 @@ export function stepRide(s, input, map, fender, dt, help = true, land = FLAT) {
   if (s.drift < 0.01) s.drift = 0;
   if (s.nose < 0.01) s.nose = 0;
   if (s.burn > 0.5 && s.rearSpin - s.speed / UNITS > 5) {
-    s.heat = Math.min(1, s.heat + dt / S.cook);
+    s.heat = Math.min(1, s.heat + dt / (S.cook * LIGHT.rubber));
     if (s.heat === 1 && (s.worn += dt) > S.burst) { s.pop = true; s.heat = s.worn = 0; s.flat = 2.5; s.burn = 0; }
   } else { s.heat = s.heat > 0.01 ? s.heat * Math.exp(-dt / 6) : 0; s.worn = Math.max(0, s.worn - dt); }
   const steps = Math.max(1, Math.ceil(dt * 480 - 0.01)), from = s.dist;

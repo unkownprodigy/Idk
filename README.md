@@ -12,6 +12,10 @@ thirty tokens hidden in the open world, and modes just for fun that stars open. 
 
 **Burnouts, donuts, stoppies and drifts**: stopped or slow, hold W and S (or X) and the front brake holds while the back tyre spins, smokes and heats up. Steer to swing round in donuts. Let go of S while the tyre is hot for a harder start, or hold on until it pops. At speed, W, S and a direction is a drift, and S with Shift is a stoppie. On a phone the Nitro button turns into Burnout when you stop. All of it is worked out by `js/physics.js` from tyre forces. Smoke colours are in the garage, drag races are under Missions, and `js/trophies.js` has 26 trophies
 
+**On the highway**: wheelie zones between blue signs pay more in a row; gold rings hang where the ramps throw you; three yellow speed cameras keep your best; a gold car turns up now and then and pays for a close pass. The checkered line starts a lap, and your best lap rides beside you as a ghost.
+
+**In the garage**: motor sounds, horns, lights underneath, three saved looks, *Surprise me*, and upgrades for nitro, tires, insurance and sponsors. **For filming**: snow and fog, photo and replay filters, the light in photos, and a clean screen (P). Settings also has km/h and left-handed controls, and there is a gift to open every day.
+
 **Nitro and levels**: riding on one wheel and doing tricks fills the blue bar that nitro (E) and slow motion (Q) run on. Combos, flips and escapes earn points
 towards levels, and each level pays cash.
 **Garage > Rider** picks a ready-made rider or makes one: skin, hair, beard, glasses, build.

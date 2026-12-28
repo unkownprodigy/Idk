@@ -1,10 +1,11 @@
+import { Round, ZONES, RINGS, LINE, GIFTS, UPGRADES, clockOf, gift, claim, improve, has as step_ } from '../js/extras.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TROPHIES, earned } from '../js/trophies.js';
 import { STORY, JOBS, Run, find, opened, after, today, fill, dayOf, total, MOST, levelOf, rank, rankAt } from '../js/missions.js';
 import * as land from '../js/land.js';
 import { coins } from '../js/tokens.js';
-import { RAMPS, wrap } from '../js/ramps.js';
+import { RAMPS, TOTAL, wrap, gap } from '../js/ramps.js';
 
 const all = [...STORY.flatMap(c => c.jobs), ...JOBS];
 const still = { up: false, wheel: 0, cash: 0, mult: 1, run: 0, gone: 0, x: 0, z: 0 };
@@ -98,4 +99,38 @@ test('trophies are won once each', () => {
   save.stats.pops = 1; save.stats.donuts = 12;
   assert.deepEqual(earned(save).map(t => t.id), ['pop', 'donut', 'dozen']);
   assert.deepEqual(earned(save), []);
+});
+test('laps, zones, cameras and rings', () => {
+  for (const z of ZONES) assert.ok(z.to < TOTAL && z.to - z.from === 450);
+  assert.ok(RINGS.length > 8);
+  const round = new Round(), seen = {}, me = { d: LINE - 40, x: 14, y: 0, up: true, mph: 90 };
+  let time = 0;
+  for (let i = 0; i < 60 * 260; i++) {
+    const r = RINGS.find(r => Math.abs(gap(me.d, r.d)) < 5);
+    Object.assign(me, { d: wrap(me.d + 1.1), x: r ? r.x + 2 : 7, y: r ? r.y - 3 : 0 });
+    for (const e of round.step(1 / 60, me)) { (seen[e.what] ||= []).push(e); if (e.what === 'lap') time = e.time; }
+  }
+  assert.equal(seen.lap.length, 2); assert.ok(Math.abs(time - TOTAL / 66) < 1);
+  assert.deepEqual(seen.camera.slice(0, 3).map(e => e.i).sort(), [0, 1, 2]);
+  assert.equal(seen.cleared[1].row, 2); assert.ok(new Set(seen.ring.map(e => e.i)).size === RINGS.length);
+  me.d = wrap(me.d + 900); assert.deepEqual(round.step(1 / 60, me), []); assert.equal(round.lap, null); // put somewhere else: that lap is off
+  const down = new Round(); let lost = 0;
+  for (let d = ZONES[0].from - 5; d < ZONES[0].to + 9; d++) for (const e of down.step(1 / 60, { d, x: 7, y: 0, up: d < ZONES[0].to - 90, mph: 50 })) { assert.notEqual(e.what, 'cleared'); if (e.what === 'dropped') lost++; }
+  assert.equal(lost, 1);
+  assert.equal(clockOf(83.24), '1:23.2'); assert.equal(clockOf(5), '0:05.0');
+});
+test('a gift a day, and the week starts again after a missed one', () => {
+  const save = { cash: 0 };
+  assert.deepEqual(gift(save, 20261230), { n: 0, open: true });
+  assert.equal(claim(save, 20261230), GIFTS[0]); assert.equal(claim(save, 20261230), 0);
+  assert.equal(claim(save, 20261231), GIFTS[1]); assert.equal(claim(save, 20270101), GIFTS[2]);
+  assert.equal(claim(save, 20261225), 0); // the clock put back
+  assert.equal(claim(save, 20270103), GIFTS[0]);
+  for (let i = 4; i < 10; i++) claim(save, 20270100 + i);
+  assert.equal(gift(save, 20270110).n, 0);
+});
+test('upgrades cost what they say, three of each', () => {
+  const save = { cash: 1e6 };
+  for (const u of UPGRADES) { const before = save.cash; assert.ok(improve(save, u.id)); assert.equal(before - save.cash, u.cost); assert.ok(improve(save, u.id) && improve(save, u.id)); assert.ok(!improve(save, u.id)); assert.equal(step_(save, u.id), 3); }
+  assert.ok(!improve({ cash: 10 }, 'tank')); assert.ok(!improve(save, 'nothing'));
 });

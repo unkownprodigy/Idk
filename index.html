@@ -33,7 +33,7 @@ h1,h2,h3,p,ul{margin:0;padding:0;list-style:none}
 #pills{position:absolute;left:calc(var(--l) + max(1.88vw,12px));right:calc(var(--r) + max(2.04vw,12px));top:calc(var(--t) + 1.32*var(--h));display:flex;align-items:center}
 .pill{display:flex;align-items:center;height:calc(6.95*var(--u));border:max(1px,.22*var(--u)) solid var(--line);border-radius:99px;background:var(--glass);font-size:calc(3.35*var(--u));letter-spacing:.02em;position:relative}
 .pill::after{content:"";position:absolute;inset:-9px -5px} /* easier to hit than it looks */
-#version{margin-right:auto;gap:calc(2.2*var(--u));padding:0 calc(2.9*var(--u)) 0 calc(2.3*var(--u))}#version i{width:calc(2.35*var(--u));height:calc(2.35*var(--u));border-radius:50%;background:#f3f4f5}
+#version,#present_{margin-right:auto;gap:calc(2.2*var(--u));padding:0 calc(2.9*var(--u)) 0 calc(2.3*var(--u))}#version i,#present_ i{width:calc(2.35*var(--u));height:calc(2.35*var(--u));border-radius:50%;background:#f3f4f5}
 #purse{padding:0 calc(2.9*var(--u)) 0 calc(4.4*var(--u))}#purse b{font-weight:600;letter-spacing:.09em;font-variant-numeric:tabular-nums;line-height:calc(3.35*var(--u));padding:calc(.35*var(--u)) calc(4.2*var(--u)) 0 0;margin-right:calc(5.4*var(--u));border-right:max(1px,.18*var(--u)) solid #ffffff52}
 #purse svg{width:calc(2.95*var(--u));height:calc(2.95*var(--u))}
 #me{width:calc(9.1*var(--u));height:calc(9.1*var(--u));margin:calc(.58*var(--u)) 0 0 calc(4.2*var(--u));justify-content:center;color:#dddfe1}#me svg{width:calc(6.1*var(--u));height:calc(6.1*var(--u))}
@@ -71,6 +71,7 @@ h1::after{content:"";position:absolute;left:-9%;right:-13.2%;top:calc(100% + 1.8
 #load.failed #track{display:none}#load.failed #tip{grid-column:1/-1;display:block}
 #again{display:block;border:2px solid #fff;border-radius:14px;box-shadow:0 0 20px #ffffff66,inset 0 0 18px #ffffff40;background:#000c;font-size:18px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;min-height:50px;padding:0 26px;margin-top:14px}
 #list>*,#pills,#motto{transition:opacity .5s calc(var(--i,0)*55ms),transform .55s calc(var(--i,0)*55ms) cubic-bezier(.2,.8,.2,1),background .15s,border-color .15s,box-shadow .15s}
+#present_{border-color:#fff;box-shadow:0 0 12px #ffffff4d;font-weight:700}#present_ i{animation:beat 1.6s ease-in-out infinite}@keyframes beat{50%{opacity:.25}}@media(prefers-reduced-motion:reduce){#present_ i{animation:none}}
 .loading #list>*,.loading #pills,.loading #motto{opacity:0;visibility:hidden}.loading #list>*{transform:translateX(-26px)}
 .loading #art img{transform:scale(1.035)}#art img{transition:transform 1.4s cubic-bezier(.2,.7,.2,1)}
 
@@ -105,12 +106,19 @@ h3{margin:5px 0 -5px;font-size:15px;font-weight:600;letter-spacing:.16em;text-tr
 #lobby,#room{display:grid;gap:10px}#lobby[hidden],#room[hidden],#present[hidden],#said:empty{display:none}#more{list-style:none;margin:0;padding:0;display:grid;gap:10px}#more li{padding:12px 15px;border:1.5px solid #ffffff3a;border-radius:15px;color:#c9ccd0;font-size:16px;line-height:1.3}#more b{display:block;color:#fff;font-size:18px}a.b{color:inherit;text-decoration:none}a.b.lit{color:#fff}a.b[hidden]{display:none}.wide{min-height:56px;border-radius:15px;background:#fff;color:#000;font-size:22px;font-weight:800;text-align:center;padding:0 22px}.wide:disabled{opacity:.5}.or{text-align:center;color:var(--soft);font-size:16px;margin:0}
 .enter{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px}#code{min-width:0;height:56px;border:1.5px solid var(--line);border-radius:15px;background:#0b0c0d;color:#fff;font:inherit;font-size:28px;font-weight:800;letter-spacing:.12em;text-align:center;user-select:text;-webkit-user-select:text}#code:focus{outline:0;border-color:#fff}#code::placeholder{color:#ffffff40}
 #room{justify-items:center;text-align:center;border:1.5px solid #ffffff8c;border-radius:20px;padding:14px 12px 8px;gap:4px}#room small{color:var(--soft);font-size:15px}#pin{font-size:58px;font-weight:800;line-height:1.05;letter-spacing:.06em;font-variant-numeric:tabular-nums;user-select:text;-webkit-user-select:text}#part{min-height:44px;padding:0 16px;font-size:16px;font-weight:700;text-decoration:underline}#said{margin:0;text-align:center;font-weight:700;font-size:17px}#present{display:grid;gap:13px}
-.tabs{display:grid;grid-template-columns:repeat(4,auto);border:1.5px solid var(--line);border-radius:14px;padding:3px;background:#0b0c0dcc;flex:none}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);border:1.5px solid var(--line);border-radius:14px;padding:3px;background:#0b0c0dcc;flex:none}
 .tabs button{min-height:42px;text-align:center;border-radius:10px;font-size:18px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);transition:background .15s,color .15s}.tabs [aria-selected=true]{background:#fff;color:#000}
 #offer{position:sticky;bottom:calc(0px - var(--b));z-index:1;display:flex;align-items:center;gap:12px;margin:2px -6px -4px;padding:11px 12px 11px 16px;border:1.5px solid #ffffff8c;border-radius:18px;background:#0b0c0ef7;box-shadow:0 0 26px #000c,0 0 18px #ffffff2b;flex:none}#offer[hidden]{display:none}
 #offer>div{flex:1;min-width:0}#offer b{font-size:21px;font-weight:800;line-height:1.1}#offer small{display:block;color:var(--soft);font-size:15px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#buy{min-height:48px;padding:0 20px;border-radius:13px;background:#fff;color:#000;font-size:20px;font-weight:800;white-space:nowrap}#buy:disabled{background:none;box-shadow:inset 0 0 0 1.5px #ffffff40;color:#a5a9ae}
 .try{border-color:#fff!important;border-style:dashed!important}.can{color:#fff;font-weight:700}
 .tiles.few{grid-template-columns:repeat(3,1fr)}.hat{width:44px;height:44px;margin:-3px 0 -1px}.tile .none{background:linear-gradient(45deg,#0000 46%,#ffffff8c 47% 53%,#0000 54%)}.tile .ring{-webkit-mask:radial-gradient(circle,#0000 0 40%,#000 43%);mask:radial-gradient(circle,#0000 0 40%,#000 43%);box-shadow:none}
+.wave{width:44px;height:26px;margin:4px 0;fill:none;stroke:currentColor;stroke-width:2.200;stroke-linecap:round}
+.kept{grid-template-columns:minmax(0,1fr) auto auto!important;gap:8px}.kept button{min-height:40px;padding:0 14px;border:1.5px solid #ffffff8c;border-radius:11px;font-weight:700;background:#0b0c0dcc}.kept button:disabled{opacity:.35}.kept button:active{background:#fff;color:#000}.kept small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.step em{display:flex;gap:5px;margin-top:7px}.step em i{flex:0 0 34px;height:5px;border-radius:3px;background:#ffffff2e}.step em i.on{background:#fff}
+#week{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}#week li{display:grid;justify-items:center;align-content:center;gap:6px;min-height:92px;border:1.5px solid var(--line);border-radius:14px;background:var(--glass);font-weight:700;font-size:20px}#week li:last-child{grid-column:span 2}#week small{font-size:14px;color:var(--soft);font-weight:600}#week .now{border-color:#fff;box-shadow:0 0 18px #ffffff59,inset 0 0 18px #ffffff38}#week .got{opacity:.45}#gifted{min-height:1.3em}
+.lab{position:absolute;left:0;right:0;bottom:calc(92px + var(--b));display:flex;justify-content:center;gap:8px}.lab button{min-height:42px;padding:0 16px;border:1.5px solid #ffffffa6;border-radius:99px;background:#050606b8;font-size:16px;color:#d5d8db}.lab b{color:#fff;margin-left:4px}.lab button:active{background:#fff;color:#000}body.filming #replay .lab{display:none}#photo p{bottom:calc(146px + var(--b))!important}
+.lefty #steer{left:auto;right:0}.lefty #gas{right:auto;left:0;scale:-1 1}.lefty #gas>*{scale:-1 1}.lefty #steer .stick:not(.on){left:auto;right:calc(22px + var(--r))}
+.clean .hud:not(#shop),.clean #log,.clean #pads,.clean #toast{opacity:0!important}.clean.riding #shop{opacity:.22}
 .tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
 .tile{display:grid;justify-items:center;gap:5px;padding:10px 2px 8px;border:1.5px solid var(--line);border-radius:14px;background:var(--glass);font-size:16px;font-weight:600;line-height:1.1;text-align:center;transition:border-color .15s,box-shadow .15s}
 .tile i{width:34px;height:34px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #ffffff73,inset 0 -7px 10px #0006}
@@ -299,7 +307,7 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
 
 <div id="menus">
 <main class="page" id="title">
-  <div id="pills"><span class="pill" id="version"><i></i>v1.0.0</span><button class="pill" id="party" data-go="friends" hidden><b></b></button><button class="pill" id="online" data-go="friends" hidden><i></i><b></b></button><button class="pill" id="purse" data-go="pays" aria-label="Cash, and how to get more"><b id="menucash">$0</b><svg aria-hidden="true"><use href="#i-plus"/></svg></button><button class="pill" id="me" data-go="achievements" aria-label="Your achievements"><svg aria-hidden="true"><use href="#i-rider"/></svg></button></div>
+  <div id="pills"><button class="pill" id="present_" data-go="gift" hidden><i></i><b>Daily gift</b></button><span class="pill" id="version"><i></i>v1.0.0</span><button class="pill" id="party" data-go="friends" hidden><b></b></button><button class="pill" id="online" data-go="friends" hidden><i></i><b></b></button><button class="pill" id="purse" data-go="pays" aria-label="Cash, and how to get more"><b id="menucash">$0</b><svg aria-hidden="true"><use href="#i-plus"/></svg></button><button class="pill" id="me" data-go="achievements" aria-label="Your achievements"><svg aria-hidden="true"><use href="#i-rider"/></svg></button></div>
   <h1><img src="assets/logo.svg" width="854" height="150" alt="Rearbound"></h1>
   <nav id="list">
     <button class="b lit" id="start" disabled><svg aria-hidden="true"><use href="#i-play"/></svg><span>Play</span><svg aria-hidden="true"><use href="#i-next"/></svg></button>
@@ -323,6 +331,11 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
   <section class="page" id="powers" hidden>
     <header><button class="back" data-go="back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2>Powers</h2></header>
     <div class="rows" id="switches"></div><p>Turn on as many as you like. They rest during missions.</p>
+  </section>
+  <section class="page" id="gift" hidden>
+    <header><button class="back" data-go="back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2>Daily gift</h2></header>
+    <ol id="week"></ol><p id="gifted" role="status"></p>
+    <button class="b lit foot" id="open_"><svg aria-hidden="true"><use href="#i-star"/></svg><span></span><svg aria-hidden="true"><use href="#i-next"/></svg></button>
   </section>
   <section class="page" id="full" hidden>
     <header><button class="back" data-go="back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2>Full game</h2></header>
@@ -367,14 +380,18 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
       <button class="row switch" id="slowmo" role="switch"><b>Slow motion<small>On big jumps and close calls</small></b><em></em></button>
       <button class="row switch" id="traffic" role="switch"><b>Traffic<small>Other cars on the road</small></b><em></em></button>
       <button class="row switch" id="police" role="switch"><b>Police<small>Wheelie past them and they chase you</small></b><em></em></button>
+      <button class="row switch" id="ghosts" role="switch"><b>Lap ghost<small>Race your own best lap of the highway</small></b><em></em></button>
       <button class="row switch" id="crew" role="switch"><b>Crew<small>Three riders wheelie along with you</small></b><em></em></button>
       <button class="row" id="install" hidden><b>Add to Home Screen<small>Its own icon, full screen, plays offline</small></b><svg aria-hidden="true"><use href="#i-next"/></svg></button>
       <button class="row" id="mates" data-go="friends" hidden><b>Friends online<small>Ride with whoever has the game open</small></b><svg aria-hidden="true"><use href="#i-next"/></svg></button>
       <button class="row switch" id="help" role="switch"><b>Riding help<small>Catches small mistakes in a wheelie</small></b><em></em></button>
-      <button class="row" id="hour"><b>Time of day<small>Sunset, after rain, storm, day or night</small></b><span></span></button>
+      <button class="row" id="hour"><b>Time and weather<small>Sunset, day, night, rain, storm, snow or fog</small></b><span></span></button>
       <button class="row" id="looks"><b>Graphics<small>Auto, best or fast</small></b><span></span></button>
       <button class="row switch" id="filled" role="switch" hidden><b>Full screen</b><em></em></button>
       <button class="row" id="cam"><b>Camera<small>Tap to change</small></b><span></span></button>
+      <button class="row switch" id="kmh" role="switch"><b>Kilometers<small>km/h instead of mph</small></b><em></em></button>
+      <button class="row switch" id="lefty" role="switch"><b>Left-handed<small>Gas on the left, stick on the right</small></b><em></em></button>
+      <button class="row switch" id="clean" role="switch"><b>Clean screen<small>Hides text and buttons for filming. They still work</small></b><em></em></button>
       <button class="row" data-go="tune"><b>Bike physics<small>Weight, power, suspension, grip</small></b><svg aria-hidden="true"><use href="#i-next"/></svg></button>
       <button class="row" data-go="howto"><b>Controls</b><svg aria-hidden="true"><use href="#i-next"/></svg></button>
       <button class="row" data-go="about"><b>About and privacy</b><svg aria-hidden="true"><use href="#i-next"/></svg></button>
@@ -422,6 +439,7 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
       <li><b>Drift</b><span>At speed, hold Gas and push the stick into a top corner</span></li>
       <li><b>Stoppie</b><span>At speed, let go of Gas and push the stick all the way forward</span></li>
       <li><b>Horn</b><span>Tap your speed in the top corner</span></li>
+      <li><b>On the highway</b><span>Hold a wheelie through the blue zones, fly through the gold rings, pass the gold car close, and set your speed at the yellow cameras. A lap starts at the checkered line</span></li>
       <li><b>Double arrow</b><span>Hold it to turn back time, even after a crash</span></li>
       <li><b>Walking man</b><span>Get off the bike. Stick to walk, push it all the way to run, drag to look round. Walk up to people to talk, and into any shop</span></li>
       <li><b>Arrows</b><span>Tap the small arrows button for more tricks: there are nine</span></li>
@@ -438,6 +456,8 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
       <li><b>W + S + A / D</b><span>Drift, at speed</span></li>
       <li><b>S + Shift</b><span>Stoppie, at speed: up on the front wheel</span></li>
       <li><b>B</b><span>Horn</span></li>
+      <li><b>P</b><span>Clean screen, for filming. P again brings everything back</span></li>
+      <li><b>On the highway</b><span>Hold a wheelie through the blue zones, fly through the gold rings, pass the gold car close, and set your speed at the yellow cameras. A lap starts at the checkered line</span></li>
       <li><b>E, Q</b><span>Nitro / slow motion. Wheelies and tricks fill the blue bar they run on</span></li>
       <li><b>R</b><span>Hold it to turn back time, even after a crash</span></li>
       <li><b>F</b><span>Get off the bike, or back on. On foot: W A S D to walk, Shift to run, Space to jump, drag to look, E to talk or buy, 1 to 4 to answer</span></li>
@@ -459,12 +479,12 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
     <p>Work the gas to keep the marker in the white zone. Every ramp gives you a boost and throws you high. Mix tricks, swerves and ramps to raise the combo, then set both wheels down to get paid.</p>
   </section>
 </div>
-<section class="page" id="photo" hidden><button class="back" data-go="back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><p id="snapped" role="status"></p><button class="wide" id="shoot">Save photo</button></section>
-<section class="page" id="replay" hidden><button class="back" data-go="back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><button class="wide" id="save">Save video</button></section>
+<section class="page" id="photo" hidden><button class="back" data-go="back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><p id="snapped" role="status"></p><div class="lab"><button data-film="1">Filter <b></b></button><button id="shade">Light <b></b></button></div><button class="wide" id="shoot">Save photo</button></section>
+<section class="page" id="replay" hidden><button class="back" data-go="back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><div class="lab"><button data-film="1">Filter <b></b></button></div><button class="wide" id="save">Save video</button></section>
 <section class="page" id="bye" hidden><h1><img src="assets/logo.svg" width="854" height="150" alt="Rearbound"></h1><p>Your progress is saved. You can close the game now.</p><button class="b lit" id="again2"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Ride again</span><svg aria-hidden="true"><use href="#i-next"/></svg></button></section>
 </div>
 
-<div class="hud" id="wallet"><div id="cash"></div><div id="dash"><span id="speed"></span>mph</div><div id="flow"></div><div id="fender"></div></div>
+<div class="hud" id="wallet"><div id="cash"></div><div id="dash"><span id="speed"></span><span id="per">mph</span></div><div id="flow"></div><div id="fender"></div></div>
 <button class="hud" id="mate" aria-label="Catch up with your friend"><b></b><span></span></button>
 <button class="hud" id="eyes" aria-label="First person view"><svg aria-hidden="true"><use href="#i-eye"/></svg></button>
 <button class="hud" id="tape" aria-label="Stop the clip"></button>
@@ -491,7 +511,7 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
 // The loading screen. Counts real kilobytes as files arrive, then the work of building the scene.
 {const $=id=>document.getElementById(id),root=$('load'),touch=matchMedia('(pointer: coarse)').matches;
 document.body.classList.toggle('touch',touch);
-const size={'three.module':692,'BufferGeometryUtils':32,'audio.js':23,'beacons.js':8,'bike.js':25,'bodies.js':13,'city.js':39,'coast.js':25,'config.js':12,'crew.js':18,'figure.js':24,'folk.js':22,'foot.js':20,'friends.js':9,'garage.js':15,'hair.js':11,'kit.js':5,'land.js':13,'limbs.js':5,'livery.js':8,'locals.js':8,'main.js':170,'mates.js':22,'missions.js':22,'moped.js':24,'nature.js':16,'night.js':17,'parts.js':10,'js/people.js':29,'physics.js':35,'police.js':5,'post.js':26,'powers.js':22,'js/rider.js':16,'roadside.js':14,'rooms.js':52,'signs.js':17,'story.js':7,'streets.js':10,'studio.js':9,'surron.js':19,'tape.js':8,'town.js':12,'traffic.js':13,'vehicles.js':47,'wardrobe.js':19,'when.js':7,'world.js':44,'asphalt-n.jpg':240,'asphalt.jpg':346,'facades.jpg':788,'foliage.webp':450,'frond.webp':67,'grass-n.jpg':100,'grass.jpg':377,'green.jpg':82,'hoodie.jpg':106,'jeans.jpg':162,'knit-n.jpg':28,'looks.jpg':60,'menu.jpg':135,'palmbark-n.jpg':20,'palmbark.jpg':80,'panes.png':7,'pavers.jpg':30,'assets/people.js':179,'planks.jpg':34,'print.png':19,'assets/rider.js':2253,'riders.jpg':79,'rock.jpg':44,'sand-n.jpg':15,'sand.jpg':9,'shoes.jpg':77,'skin.jpg':68,'sky.jpg':237,'slabs.jpg':24,'sunset.jpg':140,'twill-n.jpg':24,build:900,warm:700},
+const size={'three.module':692,'BufferGeometryUtils':32,'audio.js':30,'beacons.js':8,'bike.js':25,'bodies.js':13,'city.js':39,'coast.js':25,'config.js':13,'crew.js':18,'extras.js':5,'figure.js':24,'folk.js':22,'foot.js':20,'friends.js':9,'garage.js':19,'hair.js':11,'kit.js':5,'land.js':13,'limbs.js':5,'livery.js':8,'locals.js':8,'main.js':179,'mates.js':22,'missions.js':22,'moped.js':24,'nature.js':18,'night.js':17,'parts.js':10,'js/people.js':29,'physics.js':35,'police.js':5,'post.js':27,'powers.js':22,'js/rider.js':16,'roadside.js':14,'rooms.js':52,'signs.js':17,'story.js':7,'streets.js':10,'studio.js':9,'surron.js':19,'tape.js':8,'town.js':12,'traffic.js':13,'vehicles.js':47,'verge.js':13,'wardrobe.js':19,'when.js':7,'world.js':46,'asphalt-n.jpg':240,'asphalt.jpg':346,'facades.jpg':788,'foliage.webp':450,'frond.webp':67,'grass-n.jpg':100,'grass.jpg':377,'green.jpg':82,'hoodie.jpg':106,'jeans.jpg':162,'knit-n.jpg':28,'looks.jpg':60,'menu.jpg':135,'palmbark-n.jpg':20,'palmbark.jpg':80,'panes.png':7,'pavers.jpg':30,'assets/people.js':179,'planks.jpg':34,'print.png':19,'assets/rider.js':2253,'riders.jpg':79,'rock.jpg':44,'sand-n.jpg':15,'sand.jpg':9,'shoes.jpg':77,'skin.jpg':68,'sky.jpg':237,'slabs.jpg':24,'sunset.jpg':140,'twill-n.jpg':24,build:900,warm:700},
 got={},total=Object.values(size).reduce((a,b)=>a+b),born=performance.now();
 let shown=0,ended=false,over=false,waiting=false;
 const tips=[touch?'Pull the stick back to lift the front, then work the gas to stay in the white zone':'Hold Space to lift the front, then work the gas to stay in the white zone','Hit the ramps. Every one gives you a boost and throws you high',`In a wheelie, hold ${touch?'Hand drag':'H'} to hang off the side and touch the road`,'Different tricks in a row raise the multiplier. Repeats pay less','Land a flip on the back wheel and it pays double','Set both wheels down to bank the cash. Crash and you lose it','Pass cars close for extra cash, and watch for their turn signals','Swerve one way, then the other, without dropping the front'];

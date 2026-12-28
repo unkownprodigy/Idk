@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 
 export const rain = { value: 0 }; // 1 when it has just stopped raining
+export const snow = { value: 0 }, veil = { value: 0 }; // falling snow; and how far cloud and mist hide the sky
 export const storm = { value: 0 }, flash = { value: 0 }; // while it is pouring; and a lightning bolt, as it fades
 export const gust = { value: 0 }; // the wind's clock, seconds
 // Where water stands on the road, 0..1. The road and its reflections both ask here, so that they agree.
@@ -152,6 +153,31 @@ export class Shower {
   }
 }
 
+// Falling snow, in a box that goes along with the camera: flakes that drift and turn, and streak past when he is quick.
+export class Snowfall {
+  constructor(scene, phone) {
+    const n = phone ? 1400 : 3400, seed = new Float32Array(n * 3);
+    for (let i = 0; i < seed.length; i++) seed[i] = Math.random();
+    this.uniforms = { t: { value: 0 }, eye: { value: new THREE.Vector3() }, much: { value: 0 }, high: { value: 800 }, night: { value: 0 } };
+    this.points = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(seed, 3)), new THREE.ShaderMaterial({ uniforms: this.uniforms, transparent: true, depthWrite: false,
+      vertexShader: `uniform float t, much, high; uniform vec3 eye; varying float a; const vec3 BOX=vec3(76.,44.,76.);
+        void main(){ vec3 s=position; float own=fract(s.x*91.7+s.z*37.3); vec3 way=vec3(2.6,-6.-own*4.,1.4)*t; way.x+=sin(t*(.7+own)+s.y*40.)*1.3; way.z+=cos(t*(.6+own)+s.x*40.)*1.3;
+          vec3 p=mod(s*BOX+way-eye,BOX)-BOX*.5+eye; vec4 m=viewMatrix*vec4(p,1.); float far=-m.z; gl_Position=projectionMatrix*m; gl_PointSize=clamp((.1+.13*own)*high*projectionMatrix[1][1]*.5/max(far,.1),1.4,16.);
+          a=(.5+.45*own)*smoothstep(1.2,4.,far)*smoothstep(38.,24.,far)*much; if(p.y<0.||a<.01) gl_Position=vec4(9.); }`,
+      fragmentShader: `uniform float night; varying float a; void main(){ float r=length(gl_PointCoord*2.-1.); gl_FragColor=vec4(vec3(.93,.95,.98),a*smoothstep(1.,.35,r)); }` }));
+    this.points.frustumCulled = false; this.points.visible = false; this.points.renderOrder = 5;
+    scene.add(this.points);
+  }
+  update(dt, camera, dry, high) {
+    const u = this.uniforms;
+    this.points.visible = snow.value > 0;
+    if (!snow.value) return;
+    u.high.value = high; u.t.value = (u.t.value + dt) % 900;
+    u.much.value += ((dry ? 0 : 1) - u.much.value) * Math.min(1, dt * 6);
+    u.eye.value.setFromMatrixPosition(camera.matrixWorld);
+  }
+}
+
 // Use shows. Road dirt and mud settle on the bike, most of all low down and at the back; rain soaks his clothes, and stands in beads on paint and metal.
 export const grime = { value: 0 }, soak = { value: 0 };
 export const worn = (m, cloth = false) => after(m, cloth ? 'soaked' : 'worn', s => {
@@ -161,7 +187,8 @@ export const worn = (m, cloth = false) => after(m, cloth ? 'soaked' : 'worn', s 
     { // cloth is hairy: seen along its surface it catches the light whatever colour it is, which is what shows its folds
       float hairs=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.4); vec3 own=max(material.diffuseColor,vec3(.004));
       reflectedLight.indirectDiffuse+=reflectedLight.indirectDiffuse/own*(.012+.09*hairs)*(1.-.5*soak); reflectedLight.directDiffuse+=reflectedLight.directDiffuse/own*(.008+.05*hairs)*(1.-.5*soak); }`);
-  s.fragmentShader = `varying vec3 vPart; uniform float grime, soak; float dirty, hair;
+  s.fragmentShader = `#define BARE
+    varying vec3 vPart; uniform float grime, soak; float dirty, hair;
     float speck(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); vec4 a=vec4(0.,1.,57.,58.)+dot(i,vec3(1.,57.,113.)), u=fract(sin(a)*43758.5453), v=fract(sin(a+113.)*43758.5453); vec4 w=mix(u,v,f.z); return mix(mix(w.x,w.y,f.x),mix(w.z,w.w,f.x),f.y); }
     ` + s.fragmentShader
     .replace('#include <color_fragment>', `#include <color_fragment>

@@ -41,7 +41,7 @@ export class Traffic {
     Object.assign(c, KINDS[c.kind], {
       on: false, d: 0, x: 0, v: 0, a: 0, lane: 1, to: null, path: 0, back: false, from: 0, xr: 0, xt: 0, rolled: this.random() * 6,
       signal: 0, waiting: 0, think: this.random() * 2, since: 9, held: 0, quiet: 0, tap: 0, hit: 0, hazard: 0, flash: 0, still: 0, brake: false, side: 0, passed: false,
-      siren: false, settle: 0, chase: 0, bust: 0, out: 0, slip: 0, flank: 0,
+      siren: false, gold: false, settle: 0, chase: 0, bust: 0, out: 0, slip: 0, flank: 0,
       headway: this.between(0.95, 1.7), room: this.between(5, 8), mood: this.random() * 100, eager: this.between(0.5, 1.4), dust: this.random(),
     });
   }

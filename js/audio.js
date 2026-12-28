@@ -99,14 +99,90 @@ function hold(name, level, rate = 1, to = fx, ease = 0.05) {
   set(l.gain.gain, level, ease);
   set(l.src.playbackRate, rate, ease);
 }
+// ---- Other motors. Each is a second of its own strokes, made here; how fast it plays is how fast it turns.
+// strokes: how many a second at rest, and at full revs. at: where in a turn each cylinder fires. ring, fade: the note of one bang, and how soon it is over.
+const MOTORS = {
+  two: { idle: 24, full: 178, at: [0], ring: 310, fade: 0.0042, noise: 0.55, dull: 3600, level: 0.33 },
+  twin: { idle: 7, full: 46, at: [0, 0.4375], ring: 78, fade: 0.021, noise: 0.4, dull: 1500, level: 0.26 },
+  four: { idle: 11, full: 112, at: [0, 0.25, 0.5, 0.75], ring: 190, fade: 0.0062, noise: 0.35, dull: 4200, level: 0.2 },
+  jet: { idle: 60, full: 150, at: [0], ring: 0, fade: 0, noise: 1, dull: 5200, level: 0.28, smooth: true },
+  hover: { idle: 30, full: 96, at: [0], ring: 0, fade: 0, noise: 0.06, dull: 2600, level: 0.18, smooth: true },
+};
+const GEARS = [19, 34, 53, 78, 118, 175], made = {};
+let kind = null, gear = 0, running = null;
+function strokes(name) {
+  if (made[name]) return made[name];
+  const m = MOTORS[name], turns = m.smooth ? 40 : 24, rate = ctx.sampleRate, n = Math.round(rate * turns / m.idle / 2), b = ctx.createBuffer(1, n, rate), d = b.getChannelData(0), per = n / turns;
+  if (m.smooth) {
+    const whole = k => Math.max(1, Math.round(k * turns)) / n * Math.PI * 2; // each voice fits the loop exactly
+    const voices = name === 'jet' ? [[7.3, 0.16], [7.55, 0.13], [14.7, 0.09], [22.1, 0.05], [3.1, 0.1]] : [[1, 0.42], [1.05, 0.36], [2.025, 0.2], [3.1, 0.14], [0.5, 0.36]];
+    let y = 0;
+    const hiss = Array.from({ length: n }, () => Math.random() * 2 - 1);
+    for (let i = 0; i < n; i++) { y += (hiss[i] - y) * 0.32; d[i] = voices.reduce((a, [k, v]) => a + v * Math.sin(i * whole(k)), 0) + y * m.noise * 0.7; }
+  } else for (let t = 0; t < turns; t++) for (const at of m.at) { // no two bangs are quite alike
+    const from = Math.round((t + at + (Math.random() - 0.5) * 0.012) * per), loud = 0.82 + Math.random() * 0.36, long = Math.round(m.fade * rate * 7);
+    let y = 0;
+    for (let i = 0; i < long; i++) { const s = i / rate; y += (Math.random() * 2 - 1 - y) * 0.5; d[(from + i + n) % n] += loud * Math.exp(-s / m.fade) * Math.min(1, i / 9) * (Math.sin(2 * Math.PI * m.ring * s) + 0.5 * Math.sin(2 * Math.PI * m.ring * 2.4 * s + 1) + y * m.noise); }
+  }
+  for (let i = 0; i < n; i++) d[i] = Math.tanh(d[i] * 1.5);
+  return made[name] = b; // at a rate of 1 it turns at twice its idle
+}
+// Which motor he hears: one of those above, or nothing for the bike's own.
+export function setMotor(name) { kind = MOTORS[name] ? name : null; }
+function rev(on, spin, throttle) {
+  if (running && (running.name !== kind || !on)) { const r = running; running = null; r.gain.gain.cancelScheduledValues(ctx.currentTime); r.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.06); r.src.stop(ctx.currentTime + 0.5); r.src.onended = () => r.gain.disconnect(); }
+  if (!kind || !on) return;
+  const m = MOTORS[kind];
+  if (!running) { const gain = vol(0, fx), tone = sieve('lowpass', 900, 0.7, gain), src = ctx.createBufferSource(); src.buffer = strokes(kind); src.loop = true; src.connect(tone); src.start(); running = { name: kind, gain, tone, src }; gear = 0; }
+  if (spin > GEARS[gear] * 0.97 && gear < GEARS.length - 1) gear++; else if (gear && spin < GEARS[gear - 1] * 0.7) gear--;
+  const up = m.smooth ? clamp(spin / 120) : clamp(spin / GEARS[gear], 0, 1.04), cut = !m.smooth && up > 1 && Math.random() < 0.5 ? 0.35 : 1; // it stutters at the most it can do
+  set(running.src.playbackRate, (m.idle + (m.full - m.idle) * Math.max(up, throttle * 0.12)) / m.idle / 2, 0.055);
+  set(running.tone.frequency, m.dull * (0.22 + 0.4 * up + 0.38 * throttle));
+  set(running.gain.gain, m.level * (0.34 + 0.36 * throttle + 0.3 * up) * cut, 0.03);
+}
+// The other horns. Each is a few notes: [waveform, pitch, loudness, from, length, bend].
+const HORNS = {
+  truck: () => { for (const f of [147, 185, 220, 294]) beep('sawtooth', f, 0.1, 0, 0.95, 0.985); },
+  train: () => { for (const [from, long] of [[0, 0.35], [0.45, 1.3]]) for (const f of [311, 370, 415, 494, 622]) beep('sawtooth', f, 0.055, from, long, 0.99); },
+  ahooga: () => { beep('sawtooth', 190, 0.2, 0, 0.3, 2.5); beep('square', 188, 0.07, 0, 0.3, 2.5); beep('sawtooth', 470, 0.2, 0.3, 0.55, 0.42); beep('square', 466, 0.07, 0.3, 0.55, 0.42); },
+  tune: () => { [[392, 0], [392, 0.13], [392, 0.26], [523, 0.39], [659, 0.65], [392, 0.91], [392, 1.04], [392, 1.17], [523, 1.3], [659, 1.56]].forEach(([f, from], i) => { const long = f > 500 ? 0.22 : 0.1; beep('sawtooth', f, 0.12, from, long, 0.99); beep('square', f * 1.5, 0.05, from, long, 0.99); }); }, // La Cucaracha: nobody owns it
+  duck: () => { for (const from of [0, 0.2]) { beep('sawtooth', 620, 0.17, from, 0.14, 0.62); beep('square', 930, 0.07, from, 0.13, 0.6); } },
+  laser: () => { for (const from of [0, 0.13, 0.26]) beep('square', 1900, 0.12, from, 0.12, 0.09); },
+};
+export function sound(name) { if (!ctx || !HORNS[name]) return false; HORNS[name](); return true; }
+// In the garage: a few seconds of a horn or a motor, with everything else held quiet.
+let side = null, listening = 0;
+export function sample_(what, name) {
+  const was = hushed;
+  startAudio();
+  if (!ctx || muted) { if (was) pauseAudio(true); return; }
+  const t = ctx.currentTime, mine = ++listening;
+  hushed = false; wake();
+  master.gain.cancelScheduledValues(t); master.gain.setTargetAtTime(0, t, 0.01);
+  side?.disconnect(); const to = side = vol(LEVEL, out);
+  if (what === 'horn') { if (!sound(name) && !shot('horn', 0.5, { last: 1, length: 0.4 })) beep('sawtooth', 420, 0.08, 0, 0.4); }
+  else {
+    const m = MOTORS[name], g = vol(0, to), f = sieve('lowpass', m ? m.dull : 3000, 0.7, g), src = m ? ctx.createBufferSource() : clips['motor-low'] && looped(clips['motor-low'], LOOPS['motor-low'], f);
+    if (src) {
+      if (m) { src.buffer = strokes(name); src.loop = true; src.connect(f); }
+      const low = m ? 0.5 : 0.5, high = m ? m.full / m.idle / 2 : 2.4;
+      src.playbackRate.setValueAtTime(low, t);
+      for (const [at, v] of [[0.35, low], [0.75, low + (high - low) * 0.6], [1.05, low + (high - low) * 0.25], [1.8, low + (high - low) * 0.95], [2.5, low]]) src.playbackRate.linearRampToValueAtTime(v, t + at);
+      g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(m ? m.level * 1.5 : 0.8, t + 0.1); g.gain.setValueAtTime(m ? m.level * 1.5 : 0.8, t + 2.2); g.gain.linearRampToValueAtTime(0.001, t + 2.7);
+      src.start(t, 0.1); src.stop(t + 2.8);
+    }
+  }
+  setTimeout(() => { if (mine !== listening) return; side?.disconnect(); side = null; if (!ctx) return; master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(muted ? 0 : LEVEL, ctx.currentTime, 0.05); if (was && document.body.classList.contains('stopped')) pauseAudio(true); }, 2900);
+}
 export function updateAudio(speed, throttle, scraping, riding, sliding = 0, turning = speed, palm = 0, whine = 1) { // turning: how fast the motor spins the back wheel. palm: a hand on the road. whine: how high this motor sings
   if (!ctx) return;
   const on = riding ? 1 : 0, spin = Math.abs(turning), dirt = ground === 'dirt', skid = riding && (speed > 3 || spin > 12) ? Math.min(0.9, sliding) : 0;
   // Two recordings of the motor, exactly an octave apart in pitch, change places on the way up. Throttle opens it up.
   const rate = (6 + spin * whine ** 0.6) / 26, mix = clamp((spin - 22) / 26) * Math.PI / 2, load = on * (0.3 + 0.54 * throttle) * Math.min(1, 0.25 + spin / 10 + throttle);
   set(motor.frequency, 400 + spin * 8 + throttle * (1300 + spin * 9));
-  hold('motor-low', load * Math.cos(mix), rate, motor);
-  hold('motor-high', load * Math.sin(mix), rate / 2, motor);
+  rev(on, spin, throttle);
+  hold('motor-low', kind ? 0 : load * Math.cos(mix), rate, motor);
+  hold('motor-high', kind ? 0 : load * Math.sin(mix), rate / 2, motor);
   hold('road', ground === 'road' ? on * 0.3 * clamp(speed / 75) : 0, 0.75 + speed / 170);
   hold('dirt', dirt ? on * (0.45 * clamp(speed / 45) + skid * 0.45) : 0, 0.7 + speed / 130);
   hold('wind', on * 0.62 * clamp((speed / 105) ** 2), 0.8 + speed / 350);
@@ -189,7 +265,7 @@ function shot(name, volume, { rate = 1, loose = 0.04, first = 0, last = SHOTS[na
   if (voices > 22 || volume < 0.01) return true;
   let i; do i = first + Math.floor(Math.random() * (last - first + 1)); while (i === b.take && last > first);
   b.take = i;
-  const s = ctx.createBufferSource(), g = vol(volume, fx), t = ctx.currentTime + wait;
+  const s = ctx.createBufferSource(), g = vol(volume, side || fx), t = ctx.currentTime + wait;
   rate *= 1 + (Math.random() * 2 - 1) * loose;
   length = Math.min(length, (slot - 0.05) / rate);
   s.buffer = b;
@@ -332,7 +408,7 @@ function synth() {
     [1, 2, 5.02].forEach((k, i) => set(notes[i].frequency, (70 + spin * 6.5 * whine) * k));
     set(low.frequency, 38 + spin * 0.9);
     set(tone.frequency, 500 + throttle * 1800 + spin * 14);
-    set(hum.gain, riding && !real ? 0.07 + throttle * 0.2 : 0);
+    set(hum.gain, riding && !real && !kind ? 0.07 + throttle * 0.2 : 0);
     set(wind.gain, riding && !clips.wind ? Math.min(0.3, (speed / 110) ** 2 * 0.35) : 0);
     set(scrape.gain, scraping && !clips.scrape ? 0.32 : 0);
     set(hand.gain, clips.palm ? 0 : palm * (0.1 + Math.min(0.2, speed / 400)) * (0.75 + Math.random() * 0.5));
@@ -358,7 +434,7 @@ const rush = (volume, from, top, end, q = 1.4, rise = 0.1, length = 0.36) => {
 };
 const howl = () => { rush(0.7, 260, 2600, 2600, 2.2, 0.6, 1.1); beep('triangle', 105, 0.34, 0, 0.9, 4.2); beep('sawtooth', 52, 0.1, 0, 0.9, 4.2); };
 const beep = (type, f, volume, from, length, bend = 1) => {
-  const o = ctx.createOscillator(), g = vol(0.001, fx), t = ctx.currentTime + from;
+  const o = ctx.createOscillator(), g = vol(0.001, side || fx), t = ctx.currentTime + from;
   o.type = type;
   o.frequency.setValueAtTime(f, t);
   o.frequency.exponentialRampToValueAtTime(f * bend, t + length);
