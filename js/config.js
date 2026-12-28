@@ -66,6 +66,11 @@ export const STEER = {
   weave: 9.5, // how fast the bike shakes after a bad landing, radians/second
   turn: 1.35, // how much harder it turns than its lean alone would do
   settle: 0.28, // how firmly he straightens up on a road
+  donut: 3.3, // how fast the back swings round in a burnout, radians/second
+  drift: 0.5, // how far round the back comes in a drift, radians
+  melted: 0.36, // the share of its grip a tyre has left while it spins on its own rubber
+  cook: 5.5, burst: 2, // seconds of burnout until the tyre is as hot as it gets, and then until it bursts
+  nose: 24, // how high the back comes in a stoppie, degrees; less when fast, where he needs the brake for stopping
   hands: 0.3, hung: 0.35, // how much of it he loses steering with his hips alone, and hanging off the side
 };
 export const WHEELIE = {
@@ -77,6 +82,7 @@ export const COMBO = {
   link: 1.3, cashPerSecond: 8, stepEvery: 6, most: 20, scrapeBonus: 1.5,
   fresh: 4, stale: 0.4, // a move among the last few again pays this share and doesn't raise the multiplier
   close: 15, inches: 35, swerve: 8, jumpCar: 40, crew: 12, knock: 4, trickPerSecond: 14,
+  showPerSecond: 14, burnout: 25, donut: 35, pop: 150, stoppie: 30, drift: 25, launch: 30, // both wheels down, or the wrong one up
   // Airtime per second, then each flip and full turn. Landing in a wheelie pays double.
   airtime: 12, backflip: 60, frontflip: 85, spin: 55,
 };

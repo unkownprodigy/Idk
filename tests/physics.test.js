@@ -308,6 +308,28 @@ console.log('Sliders');
   });
   tune();
 }
+console.log('Burnouts, stoppies and drifts');
+for (const map of MAPS) {
+  const s = at(0), r = ride(s, { throttle: 1, burn: 1 }, 4, { map });
+  assert(!r.end && r.max < 6 && r.min > -8, `${map.name}: both wheels stay down in a burnout`);
+  assert(s.dist < 1.5 && s.speed < 2 && s.rearSpin > 15 && s.slip > 0.8, 'the tyre spins and the bike stays');
+  assert(s.heat > 0.6 && s.heat < 0.9 && !s.flat, 'and gets hot');
+  let round = 0;
+  ride(s, { throttle: 1, burn: 1, steer: 1 }, 1.5, { map, each: z => { round += z.yaw * DT; } });
+  assert(round > 3 && round < 6, 'steering swings him round');
+  const off = ride(s, { throttle: 1 }, 3, { map });
+  assert(!off.end && mph(s.speed) > 28, 'let go, it pulls away');
+  let pops = 0;
+  const p = ride(at(0), { throttle: 1, burn: 1 }, 9, { map, each: z => { pops += z.pop; } });
+  assert(!p.end && pops === 1, 'too long, and the tyre bursts once');
+  for (const speed of [20, 40, mph(map.top)]) {
+    let up = 0;
+    const n = ride(at(speed), s => s.speed > 1 ? { brake: 1, weight: -1 } : {}, 9, { map, each: z => { up += z.rel < rad(-10) ? DT : 0; } });
+    assert(!n.end && up > 0.5 && n.min > -40 && n.s.speed < 1.5, `a stoppie from ${speed} mph comes back down: ${n.end}`);
+    const d = ride(at(speed), { throttle: 1, drift: 1, steer: 1 }, 2, { map });
+    assert(!d.end && d.max < 14 && d.s.slide > 0.2 && d.s.slide < 0.6, `a drift at ${speed} mph holds: ${d.end}`);
+  }
+}
 console.log('Score');
 // Combos: different moves raise the multiplier, repeats don't, and a short touch down doesn't end it.
 {

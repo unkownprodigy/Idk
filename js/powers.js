@@ -1,4 +1,4 @@
-// The powers: glowing copies that repeat what he does, a tornado, a rain of meteors, and which of them are on.
+// The powers: glowing copies that repeat what he does, a tornado, a rain of meteors, fire, fireworks, and which of them are on.
 // Rewind itself is in main.js, as it puts everything back; the neon world is in post.js.
 import * as THREE from 'three';
 import { Figure } from './figure.js';
@@ -10,6 +10,8 @@ export const POWERS = [
   { id: 'neon', name: 'Neon world', about: 'The whole city turns into light' },
   { id: 'twister', name: 'Tornado', about: 'Ride into it and it throws you into the sky' },
   { id: 'meteors', name: 'Meteor shower', about: 'Ride the blast, but not right under one' },
+  { id: 'flames', name: 'Fire tires', about: 'Your back wheel leaves the road burning' },
+  { id: 'fireworks', name: 'Fireworks', about: 'Big tricks and paid combos light up the sky' },
 ];
 const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), TAU = Math.PI * 2;
 const glowing = o => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...o });
@@ -212,4 +214,87 @@ export class Meteors {
     }
     return landed;
   }
+}
+
+// ---------------------------------------------------------------- fire on the road
+const FLAMES = 150, BURNS = 1.9; // how many tongues at once, and how long each lasts, seconds
+export class Flames {
+  constructor(scene) {
+    this.next = 0; this.last = null; this.any = 0;
+    const plane = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), g = new THREE.InstancedBufferGeometry();
+    g.index = plane.index; g.setAttribute('position', plane.attributes.position); g.setAttribute('uv', plane.attributes.uv);
+    this.spot = new THREE.InstancedBufferAttribute(new Float32Array(FLAMES * 4).fill(-1e3), 4); g.setAttribute('spot', this.spot); // where, and when it was lit
+    this.clock = { value: 0 };
+    this.mesh = new THREE.Mesh(g, glowing({ side: THREE.DoubleSide, uniforms: { clock: this.clock },
+      vertexShader: `attribute vec4 spot; uniform float clock; varying vec2 at; varying float t, r;
+        void main(){ at=uv; t=(clock-spot.w)/${BURNS.toFixed(1)}; r=fract(sin(spot.x*12.9+spot.z*78.2)*43758.5); vec4 m=viewMatrix*vec4(spot.xyz,1.);
+          float on=step(0.,t)*step(t,1.), tall=(1.1+1.5*r)*min(1.,t*9.)*(1.-t*t); m.xy+=vec2(position.x*(1.1+.7*r),position.y*tall*1.35)*on; gl_Position=projectionMatrix*m; if(on<.5)gl_Position=vec4(2.,2.,2.,1.); }`,
+      fragmentShader: `uniform float clock; varying vec2 at; varying float t, r;
+        float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5); }
+        float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y); }
+        void main(){ vec2 p=vec2(at.x*3.+r*40.,at.y*2.4-clock*(3.2+r)); float w=n(p)*.65+n(p*2.3)*.35, x=abs(at.x-.5)*2.;
+          float s=x*(.95+at.y*.9)+max(0.,.34-at.y)*2.6, a=smoothstep(.1,.85,(1.-s*s)*(1.1-at.y)*(.3+w*1.1)-at.y*.2)*(1.-t); gl_FragColor=vec4(mix(vec3(.95,.12,.01),vec3(1.,.55,.13),smoothstep(.3,.95,a)),a*.62);
+          #include <colorspace_fragment>
+        }` }), FLAMES);
+    this.mesh.frustumCulled = false; this.mesh.visible = false;
+    scene.add(this.mesh);
+  }
+  // at: under the back wheel. on: whether it is lighting the road. wild: a burnout sets fire to the same spot over and over
+  step(dt, clock, at, on, wild) {
+    this.clock.value = clock;
+    if (on && (!this.last || this.last.distanceTo(at) > 0.95 || wild)) {
+      const many = this.last && this.last.distanceTo(at) < 8 ? Math.min(4, Math.ceil(this.last.distanceTo(at) / 0.95)) : 1;
+      if (!wild || (this.owed = (this.owed || 0) + dt * 26) >= 1) {
+        this.owed = 0;
+        for (let i = 1; i <= Math.max(1, many); i++) {
+          const p = this.last ? this.last.clone().lerp(at, i / Math.max(1, many)) : at, j = wild ? 1.5 : 0.25;
+          this.spot.setXYZW(this.next = (this.next + 1) % FLAMES, p.x + (Math.random() - 0.5) * j, p.y + 0.02, p.z + (Math.random() - 0.5) * j, clock);
+        }
+        this.spot.needsUpdate = true; this.any = clock + BURNS; this.last = at.clone();
+      }
+    }
+    if (!on) this.last = null;
+    this.mesh.visible = clock < this.any && clock > this.any - 60;
+  }
+  hide() { this.mesh.visible = false; this.last = null; }
+}
+
+// ---------------------------------------------------------------- fireworks
+const SHELLS = 7, SPARKS = 110, SKY = ['#ff4d4d', '#ffc53d', '#5dff8a', '#4fdcff', '#a97bff', '#ff5fc0', '#ffffff'];
+export class Fireworks {
+  constructor(scene) {
+    const g = new THREE.BufferGeometry(), n = SHELLS * SPARKS, way = new Float32Array(n * 3), shell = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const y = Math.random() * 2 - 1, a = Math.random() * TAU, r = Math.sqrt(1 - y * y), k = 0.72 + Math.random() * 0.28;
+      way.set([Math.cos(a) * r * k, y * k, Math.sin(a) * r * k], i * 3); shell[i] = Math.floor(i / SPARKS);
+    }
+    g.setAttribute('position', new THREE.BufferAttribute(way, 3)); g.setAttribute('shell', new THREE.BufferAttribute(shell, 1));
+    this.at = Array.from({ length: SHELLS }, () => new THREE.Vector4(0, 0, 0, 99)); this.tint = Array.from({ length: SHELLS }, () => new THREE.Color('#fff'));
+    this.next = 0; this.due = [];
+    this.high = { value: 800 };
+    this.points = new THREE.Points(g, glowing({ fog: false, uniforms: { at: { value: this.at }, tint: { value: this.tint }, high: this.high },
+      vertexShader: `attribute float shell; uniform vec4 at[${SHELLS}]; uniform vec3 tint[${SHELLS}]; uniform float high; varying vec3 c; varying float a;
+        void main(){ int i=int(shell+.5); vec4 o=at[i]; float t=o.w, r=fract(sin(dot(position,vec3(12.9,78.2,37.7)))*43758.5); vec3 p=o.xyz; float s;
+          if(t<0.){ p.y+=t*62.-t*t*8.; p+=position*.5; p.y-=r*7.; a=.55*(1.-r); s=.5; c=vec3(1.,.8,.5); }
+          else { p+=position*46.*(1.-exp(-t*2.1)); p.y-=t*t*5.5; a=max(0.,1.-t/(1.7+r))*(t>1.1?.45+.55*step(.5,fract(t*9.+r*7.)):1.); s=1.15; c=mix(vec3(1.),tint[i],min(1.,t*4.)); }
+          vec4 m=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*m; gl_PointSize=min(40.,s*high*projectionMatrix[1][1]*.5/-m.z); if(t>3.)gl_Position=vec4(2.,2.,2.,1.); }`,
+      fragmentShader: `varying vec3 c; varying float a; void main(){ float r=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(c*1.8,a*pow(max(0.,1.-r),1.5));
+        #include <colorspace_fragment>
+      }` }));
+    this.points.frustumCulled = false; this.points.visible = false;
+    scene.add(this.points);
+  }
+  // Sends up so many, one after another, round a place on the ground.
+  send(count, near, wide = 60) { for (let i = 0; i < count && this.due.length < 14; i++) this.due.push({ t: i * 0.24 + Math.random() * 0.12, x: near.x + (Math.random() - 0.5) * wide * 2, y: near.y + 52 + Math.random() * 34, z: near.z + (Math.random() - 0.5) * wide }); }
+  // Gives back those that have just burst.
+  step(dt) {
+    const burst = [];
+    for (const o of this.due) if ((o.t -= dt) <= 0) { const i = this.next = (this.next + 1) % SHELLS; this.at[i].set(o.x, o.y, o.z, -0.75); this.tint[i].set(SKY[Math.floor(Math.random() * SKY.length)]); }
+    this.due = this.due.filter(o => o.t > 0);
+    let on = false;
+    for (const o of this.at) { const was = o.w; if (was > 3) continue; o.w += dt; on = true; if (was < 0 && o.w >= 0) burst.push(o); }
+    this.points.visible = on;
+    return burst;
+  }
+  hide() { this.due = []; this.at.forEach(o => { o.w = 99; }); this.points.visible = false; }
 }

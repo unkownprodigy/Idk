@@ -10,6 +10,8 @@ are black and silver, the ride is in full colour, and Settings picks the hour: s
 **Story** is four chapters of missions with the crew and a rival. **Missions** has twenty-two more, three challenges that change every day,
 thirty tokens hidden in the open world, and modes just for fun that stars open. They are written in `js/missions.js` and `js/tokens.js`.
 
+**Burnouts, donuts, stoppies and drifts**: stopped or slow, hold W and S (or X) and the front brake holds while the back tyre spins, smokes and heats up. Steer to swing round in donuts. Let go of S while the tyre is hot for a harder start, or hold on until it pops. At speed, W, S and a direction is a drift, and S with Shift is a stoppie. On a phone the Nitro button turns into Burnout when you stop. All of it is worked out by `js/physics.js` from tyre forces. Smoke colours are in the garage, drag races are under Missions, and `js/trophies.js` has 26 trophies
+
 **Nitro and levels**: riding on one wheel and doing tricks fills the blue bar that nitro (E) and slow motion (Q) run on. Combos, flips and escapes earn points
 towards levels, and each level pays cash.
 **Garage > Rider** picks a ready-made rider or makes one: skin, hair, beard, glasses, build.

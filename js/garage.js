@@ -39,12 +39,13 @@ export const SHOP = {
     ['Kane', null, { skin: 'Cocoa', hair: 'Bald', beard: 'Full beard', build: 'Big', face: 'Shades', top: 'Purple', shoes: 'Black', gloves: 'Black' }],
   ].map(([name, cost, wears]) => ({ name, cost, wears })),
   trail: shades('Off', 1500, [['White', '#ffffff'], ['Red', '#ff2a1a'], ['Orange', '#ff8a14'], ['Green', '#2aff4a'], ['Ice', '#19d8ff'], ['Purple', '#9a2aff'], ['Pink', '#ff2a9c'], ['Rainbow', 'rainbow', 6000]]),
+  smoke: shades('Natural', 900, [['Red', '#ff3a2a'], ['Orange', '#ff9330'], ['Yellow', '#ffe14a'], ['Green', '#4dff6a'], ['Ice', '#4fdcff'], ['Blue', '#3d6bff'], ['Purple', '#a54dff'], ['Pink', '#ff5fb8'], ['Black', '#1b1c1f'], ['Rainbow', 'rainbow', 5000]]),
 };
 const PARTS = ['skin', 'hair', 'dye', 'beard', 'face', 'build', 'head', 'shell', 'top', 'legs', 'shoes', 'gloves']; // what a whole rider changes
 const placeOf = (kind, name) => Math.max(0, SHOP[kind].findIndex(o => o.name === name));
 const TABS = [
   ['Bike', [['bike', 'Bike'], ['map', 'Power']]],
-  ['Style', [['color', 'Paint'], ['wrap', 'Wrap'], ['rim', 'Rims'], ['glow', 'Wheel lights'], ['trail', 'Light trail']]],
+  ['Style', [['color', 'Paint'], ['wrap', 'Wrap'], ['rim', 'Rims'], ['glow', 'Wheel lights'], ['trail', 'Light trail'], ['smoke', 'Tire smoke']]],
   ['Rider', [['who', 'Riders'], ['skin', 'Skin'], ['hair', 'Hair'], ['dye', 'Hair color'], ['beard', 'Beard'], ['face', 'Face'], ['build', 'Build']]],
   ['Clothes', [['head', 'Headwear'], ['shell', 'Its color'], ['top', 'Hoodie'], ['legs', 'Pants'], ['shoes', 'Shoes'], ['gloves', 'Gloves']]],
 ];
@@ -65,7 +66,7 @@ export const putOn = (save, kind, i) => {
 // What he and his bike look like now. trying: { kind, i } he has not paid for.
 export function outfit(save, trying) {
   const whole = trying?.kind === 'who' && PARTS, at = k => trying?.kind === k ? trying.i : whole && whole.includes(k) ? placeOf(k, SHOP.who[trying.i].wears[k]) : fitted(save, k), pick = k => SHOP[k][at(k)] || SHOP[k][0], { hex: paint } = pick('color');
-  return { paint, wrap: at('wrap'), rim: pick('rim').hex, glow: pick('glow').hex, look: { head: pick('head').kind, paint: pick('shell').hex, top: pick('top').hex, legs: pick('legs').hex, shoes: pick('shoes').hex, gloves: pick('gloves').hex, skin: pick('skin').hex, hair: pick('hair').kind, dye: pick('dye').hex, beard: pick('beard').kind, face: pick('face').kind, build: pick('build').kind }, trail: pick('trail').hex };
+  return { paint, wrap: at('wrap'), rim: pick('rim').hex, glow: pick('glow').hex, look: { head: pick('head').kind, paint: pick('shell').hex, top: pick('top').hex, legs: pick('legs').hex, shoes: pick('shoes').hex, gloves: pick('gloves').hex, skin: pick('skin').hex, hair: pick('hair').kind, dye: pick('dye').hex, beard: pick('beard').kind, face: pick('face').kind, build: pick('build').kind }, trail: pick('trail').hex, smoke: pick('smoke').hex };
 }
 
 const dollars = n => `$${n.toLocaleString('en-US')}`;
@@ -75,7 +76,7 @@ const WRAP = ['#e9e7e2', 'linear-gradient(115deg,#e2e0da 26%,#111 27% 50%,#e2e0d
   'linear-gradient(80deg,#ffd23f 12%,#ff7a14 38%,#c21807 60%,#111 66%)', 'radial-gradient(circle at 28% 30%,#f0186b 0 24%,#0000 26%),radial-gradient(circle at 74% 38%,#12b5ea 0 20%,#0000 22%),radial-gradient(circle at 52% 76%,#c3ea2c 0 24%,#0000 26%),#f0efec',
   'radial-gradient(circle at 70% 26%,#fff 0 4%,#0000 6%),radial-gradient(circle at 30% 34%,#8a35e0,#0000 58%),radial-gradient(circle at 74% 72%,#1f88d2,#0000 55%),#070a1c'];
 const metal = hex => ({ '#dfe3e8': 'linear-gradient(160deg,#fff,#8d949c 45%,#f4f6f8 55%,#a3aab2)', '#d9a62e': 'linear-gradient(160deg,#ffe9a6,#a8741a 45%,#ffdf86 55%,#c08a24)', '#c9962a': 'linear-gradient(160deg,#ffe9a6,#a8741a 45%,#ffdf86 55%,#c08a24)' })[hex] || hex;
-const RAINBOW = 'conic-gradient(#f33,#fb3,#3f4,#3cf,#53f,#f3a,#f33)', OWN = { skin: '#6b4027', dye: '#141517', rim: '#26282b', top: '#17181a', legs: '#17181a', shoes: '#dcdbd7' };
+const RAINBOW = 'conic-gradient(#f33,#fb3,#3f4,#3cf,#53f,#f3a,#f33)', OWN = { skin: '#6b4027', dye: '#141517', rim: '#26282b', top: '#17181a', legs: '#17181a', shoes: '#dcdbd7', smoke: '#d9d9d6' };
 // assets/looks.jpg: the pictures of these, six to a row
 const LOOKS = ['hair', 'beard', 'face', 'build'].flatMap(k => SHOP[k].map((_, i) => k + i));
 // The little picture on a tile
@@ -88,6 +89,7 @@ function sample(kind, i, { hex, kind: gear }) {
   if (!hex && !own) return '<i class="none"></i>';
   if (kind === 'rim') return `<i class="ring" style="background:${c}"></i>`;
   if (kind === 'trail') return `<i style="border-radius:12px 40px 40px 12px;height:16px;margin:9px 0;width:52px;background:linear-gradient(90deg,#0000,${hex === 'rainbow' ? '#f33,#fb3,#3f4,#3cf,#a3f' : hex})"></i>`;
+  if (kind === 'smoke') { const c = hex === 'rainbow' ? ['#ff5a5a', '#59ff8a', '#5aa8ff'] : Array(3).fill(hex || own); return `<i style="background:radial-gradient(circle at 30% 62%,${c[0]},#0000 38%),radial-gradient(circle at 56% 38%,${c[1]},#0000 42%),radial-gradient(circle at 76% 66%,${c[2]},#0000 34%),#0b0c0e"></i>`; }
   if (kind === 'glow') return `<i class="ring lamp" style="background:${hex === 'rainbow' ? RAINBOW : hex};--c:${hex === 'rainbow' ? '#fff8' : hex}"></i>`;
   return `<i style="background:${c}"></i>`;
 }

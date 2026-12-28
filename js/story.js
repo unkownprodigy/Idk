@@ -30,11 +30,18 @@ export function drawJobs($, save) {
   $('hidden').innerHTML = `<b>Hidden tokens<small>${save.coins.length === COINS ? 'You found them all' : 'In the open world. Some need a jump'}</small></b><span>${save.coins.length} / ${COINS}</span>`;
   $('fun').innerHTML = FUN.map(f => { const open = have >= f.stars; return `<button class="row switch" role="switch" data-fun="${f.id}" aria-checked="${!!(open && save.fun[f.id])}" ${open ? '' : 'disabled'}><b>${f.name}<small>${open ? f.about : `Opens at ${f.stars} stars`}</small></b>${open ? '<em></em>' : `<span>${use('lock')}</span>`}</button>`; }).join('');
 }
+// How to do the newer things, with keys and with thumbs.
+const HOW = {
+  burnout: ['Stop, then hold W and S together. Steer to spin round', 'Stop, then hold the Burnout button. Steer to spin round'],
+  stoppie: ['At speed, hold S and Shift together', 'At speed, let go of Gas and push the stick all the way forward'],
+  drift: ['At speed, hold W and S and steer', 'At speed, hold Gas and push the stick into a top corner'],
+  drag: ['While it counts down, hold W and S to warm the tire. Let go of S on Go', 'While it counts down, hold the Burnout button to warm the tire. Slide to Gas on Go'],
+};
 export function drawBrief($, save, id) {
   const j = find(id), n = save.stars[id] || 0, gift = j.gift && !n && `${j.gift[1]} joins your riders`;
   $('briefed').textContent = j.title;
   $('talk').innerHTML = (j.say || []).map(([who, what], i, all) => `<li class="${i && all[i - 1][0] === who ? 'more' : ''}">${i && all[i - 1][0] === who ? '' : portrait(who)}<div>${i && all[i - 1][0] === who ? '' : `<b>${who}</b>`}<p>${what}</p></div></li>`).join('');
-  $('asked').innerHTML = `<b>${j.text}</b><small>${[LIGHT[j.hour], j.open ? 'Open world' : 'Highway', j.time && j.goal[0] !== 'duel' && `${j.time} seconds`, j.whole && 'No crashing'].filter(Boolean).join(', ')}</small>`;
+  $('asked').innerHTML = `<b>${j.text}</b><small>${[LIGHT[j.hour], j.open ? 'Open world' : 'Highway', j.time && j.goal[0] !== 'duel' && `${j.time} seconds`, j.whole && 'No crashing'].filter(Boolean).join(', ')}</small>${j.tip || j.drag ? `<small>${HOW[j.tip || 'drag'][document.body.classList.contains('touch') ? 1 : 0]}</small>` : ''}`;
   $('worth').innerHTML = [['Finish it', true], ['Without a crash'], [THIRD(j)]].map(([t]) => `<li>${use('star')}${t}</li>`).join('') + `<li class="pay">${n ? `Best so far: ${n} of 3 stars` : `Pays ${dollars(j.cash)}${gift ? `. ${gift}` : ''}`}</li>`;
 }
 // how: { id, won, why, stars: [three], cash, gifts: [text], ended: how long it took }

@@ -16,11 +16,11 @@ const KNOWN = { hair: ['bald', 'buzz', 'flat', 'afro', 'rows', 'locs', 'mohawk',
 export const plain = s => typeof s === 'string' ? s.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 12) : '';
 const colour = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : undefined;
 function checked(card) {
-  const { name, bike, paint, look, wrap, rim, glow } = card || {}, l = look || {}, out = {};
+  const { name, bike, paint, look, wrap, rim, glow, smoke } = card || {}, l = look || {}, out = {};
   if (HEADS.includes(l.head)) out.head = l.head;
   for (const k of ['paint', 'top', 'legs', 'shoes', 'gloves', 'skin', 'dye']) if (colour(l[k])) out[k] = l[k];
   for (const k in KNOWN) if (KNOWN[k].includes(l[k])) out[k] = l[k];
-  return { name: plain(name) || 'Rider', bike: BIKES[bike] ? +bike : 0, paint: colour(paint) || '#e9e7e2', look: out, wrap: Number.isInteger(wrap) && wrap > 0 && wrap < 10 ? wrap : 0, rim: colour(rim), glow: glow === 'rainbow' ? glow : colour(glow) };
+  return { name: plain(name) || 'Rider', bike: BIKES[bike] ? +bike : 0, paint: colour(paint) || '#e9e7e2', look: out, wrap: Number.isInteger(wrap) && wrap > 0 && wrap < 10 ? wrap : 0, rim: colour(rim), glow: glow === 'rainbow' ? glow : colour(glow), smoke: smoke === 'rainbow' ? smoke : colour(smoke) };
 }
 const bit = (i, row) => i > 7 ? 27 + (i - 8) * 3 + row : (i < 4 ? i : i + 11) + row * 4; // three rows of four bits, the crash, the other three rows, and the ninth trick
 const short = n => Math.round(n * 1000) / 1000;

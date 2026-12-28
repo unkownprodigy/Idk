@@ -46,6 +46,12 @@ export function stepScore(s, ride, dt, trick = 0) {
     s.cash += (C.cashPerSecond + C.trickPerSecond * trick) * multiplier(s) * clamp(ride.speed / 50, 0.4, 2) * (ride.scraping ? C.scrapeBonus : 1) * dt;
     return null;
   }
+  if (ride.show && !ride.air) { // a burnout, a stoppie or a drift keeps it going, and pays by the second too
+    s.active = true;
+    s.down = s.time = 0;
+    s.cash += C.showPerSecond * multiplier(s) * dt;
+    return null;
+  }
   if (!s.active || ride.air) return null;
   if ((s.down += dt) > W.grace) s.time = 0;
   if (s.down < C.link) return null;

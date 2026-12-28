@@ -130,6 +130,7 @@ h3{margin:5px 0 -5px;font-size:15px;font-weight:600;letter-spacing:.16em;text-tr
 .how b{font-weight:700;padding-right:18px}.how span{font-weight:500;color:#d5d8db}
 .how.pay{grid-template-columns:minmax(0,1fr) auto}.how.pay b{font-weight:600}.how.pay span{text-align:right;font-weight:700;color:#fff}
 .tally{display:grid;grid-template-columns:1fr 1fr;gap:7px}.tally li{border:1.5px solid var(--line);border-radius:14px;background:var(--glass);padding:10px 14px;font-size:15px;font-weight:500;color:var(--soft);line-height:1.15}
+.cups h3{display:flex;justify-content:space-between}.cups h3 small{font-size:15px;color:var(--soft);font-weight:500}.cups{list-style:none;margin:0;padding:0}.cups li{display:grid;grid-template-columns:30px 1fr auto;gap:12px;align-items:center;border:1.5px solid var(--line);border-radius:14px;background:var(--glass);padding:10px 14px;margin-bottom:7px;color:var(--soft)}.cups svg{width:26px;height:26px;opacity:.35}.cups b{display:block;color:#fff;font-size:19px;line-height:1.15}.cups small{font-size:14px;font-weight:500}.cups i{display:block;height:3px;border-radius:2px;margin-top:6px;background:linear-gradient(90deg,#fff calc(var(--done)*100%),#ffffff30 0)}.cups span{font-weight:700;font-variant-numeric:tabular-nums}.cups .won{border-color:#ffffff8c}.cups .won svg{opacity:1;color:#fff}.cups .won i{display:none}.cups .won span{color:#fff}
 .tally b{display:block;font-size:27px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums}
 #panel p{font-weight:500;max-width:34em;color:#d5d8db}
 pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Roboto Condensed',sans-serif;user-select:text;-webkit-user-select:text;color:var(--soft)}
@@ -141,7 +142,7 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
 .hud{visibility:hidden}.riding .hud{visibility:visible}.stopped .hud,.stopped #pads,.stopped #toast,body:not(.riding) #toast{visibility:hidden!important}
 #wallet{position:fixed;left:calc(18px + var(--l));top:calc(14px + var(--t));line-height:1;font-variant-numeric:tabular-nums;pointer-events:none}
 #cash{display:inline-block;border:1.5px solid #ffffffa6;border-radius:99px;background:#050606b8;font-size:22px;font-weight:700;letter-spacing:.03em;padding:6px 16px}
-#dash{display:flex;align-items:baseline;gap:6px;margin-top:9px;text-shadow:0 1px 8px #000c;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+#dash{pointer-events:auto;touch-action:none;display:flex;align-items:baseline;gap:6px;margin-top:9px;text-shadow:0 1px 8px #000c;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
 #speed{font-size:46px;font-weight:800;font-style:italic;line-height:.85;letter-spacing:-.01em}
 #fender{font-size:17px;margin-top:6px;text-shadow:0 1px 6px #000c}
 #shop,#eyes{position:fixed;z-index:1;right:calc(14px + var(--r));top:calc(14px + var(--t));width:50px;height:50px;border-radius:50%;border:1.5px solid #ffffffa6;background:#050606b8;place-items:center;display:grid}
@@ -230,12 +231,12 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .menu .two .b{grid-template-columns:52px 1fr;column-gap:4px}.menu .two .b span{white-space:nowrap}.menu .two{display:grid;grid-template-columns:1fr 1fr;gap:inherit}.two>[hidden]+*{grid-column:1/-1}#flip{position:absolute;right:calc(22px + var(--r));bottom:calc(232px + var(--b));width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:#050606b3;border:1.5px solid #ffffffa6}#gas #flip{pointer-events:auto}#flip svg{width:24px;height:24px}#flip[aria-pressed=true]{background:#fff;color:#000}
 #flip::after{content:"";position:absolute;inset:-7px}
-#gas #nitro{position:absolute;right:calc(96px + var(--r));bottom:calc(222px + var(--b));width:58px;height:58px;border-radius:50%;display:grid;place-items:center;pointer-events:auto;font-size:14px;font-weight:700;border:0;background:radial-gradient(#0a0c0f 63%,#0000 65%),conic-gradient(#5fb8ff calc(var(--flow,.6)*1turn),#ffffff40 0)}#gas #nitro.on{transform:scale(1.1);box-shadow:0 0 22px #5fb8ff}
+#gas #nitro{position:absolute;right:calc(96px + var(--r));bottom:calc(222px + var(--b));width:58px;height:58px;border-radius:50%;display:grid;place-items:center;pointer-events:auto;font-size:14px;font-weight:700;border:0;background:radial-gradient(#0a0c0f 63%,#0000 65%),conic-gradient(#5fb8ff calc(var(--flow,.6)*1turn),#ffffff40 0)}#gas #nitro.burn{font-size:12.5px;background:radial-gradient(#0a0c0f 63%,#0000 65%),#fff}#gas #nitro.burn.on{box-shadow:0 0 22px #fff}#gas #nitro.on{transform:scale(1.1);box-shadow:0 0 22px #5fb8ff}
 @media(max-width:700px) and (max-height:420px){.menu .two .b{grid-template-columns:42px 1fr}.menu .two .b span{letter-spacing:.09em}}
 #flow{width:104px;height:5px;border-radius:3px;margin-top:6px;background:linear-gradient(90deg,#5fb8ff calc(var(--flow,.6)*100%),#ffffff40 0)}body:not(.learned) :is(#flow,#gas #nitro){display:none}
 #rank{border:1.5px solid var(--line);border-radius:14px;background:var(--glass);padding:12px 14px;margin-bottom:7px;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;align-items:baseline}#rank b{font-size:27px}#rank span{text-align:right;font-size:18px;font-weight:600}#rank i{grid-column:1/-1;height:7px;border-radius:4px;background:linear-gradient(90deg,#fff calc(var(--done)*100%),#ffffff33 0)}#rank small{grid-column:1/-1;color:var(--soft);font-size:15px}
 @media(max-width:374px){#flip{bottom:calc(290px + var(--b))}#gas #nitro{right:calc(84px + var(--r));bottom:calc(284px + var(--b))}}
-@media(min-width:700px) and (min-height:600px){#flip{right:calc(26px + var(--r));bottom:calc(284px + var(--b));width:58px;height:58px}#gas #nitro{right:calc(118px + var(--r));bottom:calc(270px + var(--b));width:76px;height:76px;font-size:18px}}
+@media(min-width:700px) and (min-height:600px){#flip{right:calc(26px + var(--r));bottom:calc(284px + var(--b));width:58px;height:58px}#gas #nitro{right:calc(118px + var(--r));bottom:calc(270px + var(--b));width:76px;height:76px;font-size:18px}#gas #nitro.burn{font-size:16px}}
 #tape{position:fixed;z-index:1;right:calc(14px + var(--r));top:calc(114px + var(--t));height:36px;padding:0 14px 0 32px;border-radius:18px;border:1.5px solid #ffffffa6;background:#050606b8;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}#tape::before{content:"";position:absolute;left:13px;top:50%;width:11px;height:11px;margin-top:-5.5px;border-radius:50%;background:#ff2d2d}body:not(.filming) #tape{display:none}
 #footage{width:100%;max-height:30vh;border-radius:14px;background:#000}
 #photo{position:fixed;inset:0;z-index:3;background:none;touch-action:none;overflow:hidden}#photo[hidden]{display:none}#photo .back{position:absolute;left:calc(16px + var(--l));top:calc(16px + var(--t))}#photo .wide{position:absolute;left:50%;translate:-50% 0;bottom:calc(26px + var(--b));width:min(280px,70vw)}#photo p{position:absolute;left:0;right:0;bottom:calc(96px + var(--b));text-align:center;font-weight:700;text-shadow:0 1px 8px #000}.snapping #panel{display:none}
@@ -394,7 +395,7 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
   </section>
   <section class="page" id="achievements" hidden>
     <header><button class="back" data-go="back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2>Achievements</h2></header>
-    <div id="rank"></div><ul class="tally" id="numbers"></ul>
+    <div id="rank"></div><ul class="tally" id="numbers"></ul><ul class="cups" id="cups"></ul>
   </section>
   <section class="page" id="pays" hidden>
     <header><button class="back" data-go="back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2>Get cash</h2><span class="cash" id="money2"></span></header>
@@ -417,6 +418,10 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
       <li><b>Stick sideways</b><span>Swerve. In the air, a spin</span></li>
       <li><b>Tricks</b><span>Slide your thumb from Gas on to a trick and hold</span></li>
       <li><b>Nitro</b><span>A burst of speed. Wheelies and tricks fill it up again</span></li>
+      <li><b>Burnout</b><span>Stop, and the Nitro button turns into Burnout. Hold it, steer to spin donuts, then slide to Gas while the tire is hot for a flying start. Hold it too long and the tire pops</span></li>
+      <li><b>Drift</b><span>At speed, hold Gas and push the stick into a top corner</span></li>
+      <li><b>Stoppie</b><span>At speed, let go of Gas and push the stick all the way forward</span></li>
+      <li><b>Horn</b><span>Tap your speed in the top corner</span></li>
       <li><b>Double arrow</b><span>Hold it to turn back time, even after a crash</span></li>
       <li><b>Walking man</b><span>Get off the bike. Stick to walk, push it all the way to run, drag to look round. Walk up to people to talk, and into any shop</span></li>
       <li><b>Arrows</b><span>Tap the small arrows button for more tricks: there are nine</span></li>
@@ -429,6 +434,10 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
       <li><b>J, K, L, H</b><span>Hold for a trick: knees, one leg, no hands, hand drag</span></li>
       <li><b>U, I, O, Y</b><span>Four more: seat stand, high chair, side saddle, lay back</span></li>
       <li><b>N</b><span>Knee ride: one knee on the seat, standing on the other leg</span></li>
+      <li><b>W + S, or X</b><span>Burnout when stopped or slow. Steer to spin donuts. Let go of S while the tire is hot for a flying start. Hold it too long and the tire pops</span></li>
+      <li><b>W + S + A / D</b><span>Drift, at speed</span></li>
+      <li><b>S + Shift</b><span>Stoppie, at speed: up on the front wheel</span></li>
+      <li><b>B</b><span>Horn</span></li>
       <li><b>E, Q</b><span>Nitro / slow motion. Wheelies and tricks fill the blue bar they run on</span></li>
       <li><b>R</b><span>Hold it to turn back time, even after a crash</span></li>
       <li><b>F</b><span>Get off the bike, or back on. On foot: W A S D to walk, Shift to run, Space to jump, drag to look, E to talk or buy, 1 to 4 to answer</span></li>
@@ -440,6 +449,7 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
       <li><b>RT / LT</b><span>Gas / brake</span></li>
       <li><b>Left stick</b><span>Back lifts the front, forward sets it down, sideways swerves. In the air: flips and spins</span></li>
       <li><b>X, Y, B, A</b><span>Hold for a trick. Hold LB too for four more, or up on the cross for the last</span></li>
+      <li><b>RT + LT</b><span>Burnout when slow, drift when you steer at speed. LT with the stick forward is a stoppie</span></li>
       <li><b>RB, L3</b><span>Nitro / slow motion</span></li>
       <li><b>Left on the cross</b><span>Hold it to turn back time, even after a crash</span></li>
       <li><b>Down on the cross</b><span>Get off the bike. On foot: RB runs, A jumps, X talks or buys, Y gets back on</span></li>
@@ -481,7 +491,7 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
 // The loading screen. Counts real kilobytes as files arrive, then the work of building the scene.
 {const $=id=>document.getElementById(id),root=$('load'),touch=matchMedia('(pointer: coarse)').matches;
 document.body.classList.toggle('touch',touch);
-const size={'three.module':692,'BufferGeometryUtils':32,'audio.js':23,'beacons.js':8,'bike.js':25,'bodies.js':13,'city.js':39,'coast.js':25,'config.js':12,'crew.js':18,'figure.js':24,'folk.js':22,'foot.js':20,'friends.js':9,'garage.js':14,'hair.js':11,'kit.js':5,'land.js':13,'limbs.js':5,'livery.js':8,'locals.js':8,'main.js':157,'mates.js':22,'missions.js':20,'moped.js':24,'nature.js':16,'night.js':17,'parts.js':10,'js/people.js':29,'physics.js':32,'police.js':5,'post.js':26,'powers.js':16,'js/rider.js':16,'roadside.js':14,'rooms.js':52,'signs.js':17,'story.js':6,'streets.js':10,'studio.js':9,'surron.js':19,'tape.js':8,'town.js':12,'traffic.js':13,'vehicles.js':47,'wardrobe.js':19,'when.js':7,'world.js':44,'asphalt-n.jpg':240,'asphalt.jpg':346,'facades.jpg':788,'foliage.webp':450,'frond.webp':67,'grass-n.jpg':100,'grass.jpg':377,'green.jpg':82,'hoodie.jpg':106,'jeans.jpg':162,'knit-n.jpg':28,'looks.jpg':60,'menu.jpg':135,'palmbark-n.jpg':20,'palmbark.jpg':80,'panes.png':7,'pavers.jpg':30,'assets/people.js':179,'planks.jpg':34,'print.png':19,'assets/rider.js':2253,'riders.jpg':79,'rock.jpg':44,'sand-n.jpg':15,'sand.jpg':9,'shoes.jpg':77,'skin.jpg':68,'sky.jpg':237,'slabs.jpg':24,'sunset.jpg':140,'twill-n.jpg':24,build:900,warm:700},
+const size={'three.module':692,'BufferGeometryUtils':32,'audio.js':23,'beacons.js':8,'bike.js':25,'bodies.js':13,'city.js':39,'coast.js':25,'config.js':12,'crew.js':18,'figure.js':24,'folk.js':22,'foot.js':20,'friends.js':9,'garage.js':15,'hair.js':11,'kit.js':5,'land.js':13,'limbs.js':5,'livery.js':8,'locals.js':8,'main.js':170,'mates.js':22,'missions.js':22,'moped.js':24,'nature.js':16,'night.js':17,'parts.js':10,'js/people.js':29,'physics.js':35,'police.js':5,'post.js':26,'powers.js':22,'js/rider.js':16,'roadside.js':14,'rooms.js':52,'signs.js':17,'story.js':7,'streets.js':10,'studio.js':9,'surron.js':19,'tape.js':8,'town.js':12,'traffic.js':13,'vehicles.js':47,'wardrobe.js':19,'when.js':7,'world.js':44,'asphalt-n.jpg':240,'asphalt.jpg':346,'facades.jpg':788,'foliage.webp':450,'frond.webp':67,'grass-n.jpg':100,'grass.jpg':377,'green.jpg':82,'hoodie.jpg':106,'jeans.jpg':162,'knit-n.jpg':28,'looks.jpg':60,'menu.jpg':135,'palmbark-n.jpg':20,'palmbark.jpg':80,'panes.png':7,'pavers.jpg':30,'assets/people.js':179,'planks.jpg':34,'print.png':19,'assets/rider.js':2253,'riders.jpg':79,'rock.jpg':44,'sand-n.jpg':15,'sand.jpg':9,'shoes.jpg':77,'skin.jpg':68,'sky.jpg':237,'slabs.jpg':24,'sunset.jpg':140,'twill-n.jpg':24,build:900,warm:700},
 got={},total=Object.values(size).reduce((a,b)=>a+b),born=performance.now();
 let shown=0,ended=false,over=false,waiting=false;
 const tips=[touch?'Pull the stick back to lift the front, then work the gas to stay in the white zone':'Hold Space to lift the front, then work the gas to stay in the white zone','Hit the ramps. Every one gives you a boost and throws you high',`In a wheelie, hold ${touch?'Hand drag':'H'} to hang off the side and touch the road`,'Different tricks in a row raise the multiplier. Repeats pay less','Land a flip on the back wheel and it pays double','Set both wheels down to bank the cash. Crash and you lose it','Pass cars close for extra cash, and watch for their turn signals','Swerve one way, then the other, without dropping the front'];

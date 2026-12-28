@@ -62,6 +62,8 @@ export const newRide = () => ({
   air: 0, left: 0, flip: 0, turn: 0, turnVel: 0, turned: 0, fell: 0, wheelie: false, slope: 0, rel: 0,
   stick: 0, caught: 0, // and once down again: how long he has to hold it, and how near he landed to the balance point
   trick: null, crashed: '', hill: false,
+  burn: 0, heat: 0, worn: 0, flat: 0, swing: 0, pop: false, // a burnout: how far into one, how hot the back tyre is, seconds at its hottest, seconds left of a burst one, how fast it swings him round, and the bang
+  drift: 0, planted: 0, nose: 0, // how far the back is let out on purpose, seconds with the front wheel down, and how far he is into a stoppie
   boost: false, lift: 0, owed: 0, extra: 0, // from a ramp: being pushed now, the throw still to come, the speed he is to land with, and the share he keeps above his top speed for a while
 });
 export const wrapAngle = a => a - TAU * Math.round(a / TAU);
@@ -194,7 +196,7 @@ function substep(s, input, map, fender, help, dt, land, moved) {
 
   // Leaning into a turn presses the bike down, and what holds it in the turn is not there for driving or braking.
   const lean = Math.min(0.9, Math.abs(s.lean)), heavy = s.air ? LIGHT.air : 1 / Math.cos(lean), base = P.grip * TUNE.grip;
-  const share = s.air ? 1 : Math.sqrt(1 - Math.min(S.slide, Math.tan(lean) / (base * back.grip)) ** 2) / heavy, rearGrip = base * back.grip * share, frontGrip = base * fore.grip * share;
+  const share = s.air ? 1 : Math.sqrt(1 - Math.min(S.slide, Math.tan(lean) / (base * back.grip)) ** 2) / heavy, rearGrip = base * back.grip * share * (1 - (1 - S.melted) * s.burn + 0.18 * s.heat * (1 - s.burn)) * (s.flat ? 0.75 : 1) * (1 - 0.35 * s.drift), frontGrip = base * fore.grip * share;
 
   // The motor: all its force at first, then all its power, and nothing past its top speed. It turns the wheel, not the road.
   const motor = clamp((top - s.rearSpin) * 0.8, 0, 1) * Math.min(map.force, map.power / Math.max(s.rearSpin, 3)) * TUNE.power;
@@ -237,8 +239,22 @@ function substep(s, input, map, fender, help, dt, land, moved) {
     }
     stop = Math.min(stop, fore.load * frontGrip * 0.9) * clamp(1 + back.deep * 9 + Math.min(0, w) * (0.2 - Math.min(0, back.deep) * 3), 0, 1);
   }
+  if (s.burn > 0.01) {
+    // A burnout: front brake on hard, back brake off, his weight over the bars and all the gas. The back tyre lets go and spins on its own melted rubber.
+    want = mix(want, 0, Math.min(1, s.burn * 2.5)) + input.throttle * motor * clamp((s.burn - 0.7) * 4, 0, 1); // the brake first, and then the gas
+    drag *= 1 - s.burn;
+    stop = Math.max(stop, P.brakeFront * s.burn);
+    s.used = mix(s.used, -0.9, s.burn);
+  }
+  if (s.drift) want = mix(want, input.throttle * motor * 0.9, s.drift); // in a drift he keeps the wheel spinning
+  if (s.nose > 0.01) {
+    // A stoppie: he squeezes the front brake until the back comes up, and balances it there with two fingers.
+    const hold = clamp(0.55 + 5 * (rel + rad(mix(S.nose, 9, clamp((v - 5) / 9, 0, 1)))) + 1.3 * w, 0, 1);
+    stop = mix(stop, Math.min(P.brakeFront * 1.9, fore.load * frontGrip * 1.2) * hold, s.nose);
+    s.used = mix(s.used, -0.8 * clamp(rel * 5 + 1, 0, 1), s.nose);
+  }
   s.rearSpin = roll(back, s.rearSpin, want, drag * moving, rearGrip, P.rear.spin, dt);
-  s.frontSpin = roll(fore, s.frontSpin, fore.load ? 0 : -1.5 * Math.sign(s.frontSpin), stop * moving, frontGrip, P.front.spin, dt);
+  s.frontSpin = roll(fore, s.frontSpin, fore.load ? 0 : -1.5 * Math.sign(s.frontSpin), stop * Math.max(moving, s.burn), frontGrip * (1 + 0.25 * s.nose), P.front.spin, dt);
   const soon = Math.min(1, dt * 14);
   s.slip += ((down ? clamp((back.slip - 0.1) * 1.6, 0, 1) : 0) - s.slip) * soon;
   s.skid += ((down && drag > 200 ? clamp((-back.slip - 0.2) * 1.8, 0, 1) * moving : 0) - s.skid) * soon;
@@ -318,7 +334,7 @@ function substep(s, input, map, fender, help, dt, land, moved) {
     }
   }
 
-  v = Math.max((ramp || back.soft) && down ? input.throttle * 2 : 0, v + along / m * dt); // never stalls halfway up
+  v = Math.max((ramp || back.soft) && down ? input.throttle * 2 * (1 - s.burn) : 0, v + along / m * dt); // never stalls halfway up
   s.speed = v * UNITS;
   s.rise += upward / m * dt;
   s.pitchVel = w + torque / K.inertia * dt;
@@ -389,11 +405,26 @@ function jolt(s, hit, askew, rel) {
 export function stepRide(s, input, map, fender, dt, help = true, land = FLAT) {
   s.landing = 0;
   s.trick = null;
-  s.looped = s.endo = false;
+  s.looped = s.endo = s.pop = false;
   s.crashed = '';
   s.rearSpin ??= s.speed / UNITS;
   s.frontSpin ??= s.speed / UNITS;
   s.balance = balance(s.speed / UNITS, s.air || Math.abs(s.slope) > 0.02 && !s.hill ? 0 : s.slope);
+  // Is he doing a burnout, or a stoppie? Both start from two wheels on level ground.
+  const level = !s.air && s.airborne < 0.1 && Math.abs(s.slope) < 0.12;
+  s.planted = level ? s.planted + dt : 0;
+  s.flat = Math.max(0, s.flat - dt);
+  s.burn += ((input.burn && level && !s.flat && s.speed < (s.burn > 0.5 ? 30 : 22) ? 1 : 0) - s.burn) * Math.min(1, dt * 11);
+  const pressing = input.brake > 0.6 && input.weight < -0.5 && !input.burn && !s.crashed;
+  s.nose += ((pressing && level && s.planted > 0.35 && (s.speed > 24 || s.nose > 0.3 && s.speed > 4) && Math.abs(s.lean) < 0.5 ? 1 : 0) - s.nose) * Math.min(1, dt * 12);
+  s.drift += ((input.drift && level && s.planted > 0.3 && s.speed > 20 && !s.burn ? 1 : 0) - s.drift) * Math.min(1, dt * 7);
+  if (s.burn < 0.01) s.burn = 0;
+  if (s.drift < 0.01) s.drift = 0;
+  if (s.nose < 0.01) s.nose = 0;
+  if (s.burn > 0.5 && s.rearSpin - s.speed / UNITS > 5) {
+    s.heat = Math.min(1, s.heat + dt / S.cook);
+    if (s.heat === 1 && (s.worn += dt) > S.burst) { s.pop = true; s.heat = s.worn = 0; s.flat = 2.5; s.burn = 0; }
+  } else { s.heat = s.heat > 0.01 ? s.heat * Math.exp(-dt / 6) : 0; s.worn = Math.max(0, s.worn - dt); }
   const steps = Math.max(1, Math.ceil(dt * 480 - 0.01)), from = s.dist;
   for (let i = 0; i < steps; i++) substep(s, input, map, fender, help, dt / steps, land, s.dist - from);
   const flying = s.air > 0, v = Math.max(3, s.speed / UNITS), wheelie = s.airborne > 0.1 && !flying;
@@ -421,7 +452,7 @@ export function stepRide(s, input, map, fender, dt, help = true, land = FLAT) {
       if (input.room) cross = clamp(cross, -input.room[0], input.room[1]);
       turn = (cross / v - Math.sin(input.heading)) * quick * S.settle;
     }
-    target = clamp(Math.atan(turn * v / (G * S.turn)), -most, most);
+    target = mix(clamp(Math.atan(turn * v / (G * S.turn)), -most, most), input.steer * 0.3, s.burn);
   }
   for (let i = 0; i < 2; i++) {
     s.leanVel += (quick * quick * (target - s.lean) - 2 * S.damping * quick * s.leanVel) * dt / 2;
@@ -434,7 +465,11 @@ export function stepRide(s, input, map, fender, dt, help = true, land = FLAT) {
     const lost = Math.max(0, Math.abs(pull) - holds * Math.sqrt(1 - busy * busy * 0.8) * (1 - 0.5 * Math.max(s.slip, s.skid)));
     s.yaw = clamp(pull, -holds, holds) * (1 - 0.3 * s.slide) / v;
     s.slide = clamp(s.slide + (lost * S.loose - s.slide * S.catch * (help ? 1 : 0.6)) * dt, 0, 1);
-    if (s.speed > 3) s.speed -= (Math.abs(pull) * 0.035 + s.slide * grip * G * 0.6) * UNITS * dt; // turning and sliding cost speed
+    // The front holds still and the spinning tyre has nothing left to hold the back with, so the bars send it round: a donut.
+    s.swing += (input.steer * S.donut * clamp((s.rearSpin - s.speed / UNITS) / 12, 0, 1) * s.burn - s.swing) * Math.min(1, dt * 4);
+    s.yaw = s.yaw * (1 - s.burn) + s.swing;
+    if (s.drift) s.slide += (S.drift * clamp(Math.abs(s.lean) * 4 - 0.2, 0, 1) - s.slide) * s.drift * Math.min(1, dt * 5); // he lets the back out, and catches it there on the gas
+    if (s.speed > 3) s.speed -= (Math.abs(pull) * 0.035 + s.slide * grip * G * 0.6 * (1 - 0.6 * s.drift)) * UNITS * dt; // turning and sliding cost speed
     if (s.slide > 0.62 && s.speed > 20) s.crashed = 'Slid out';
   }
 

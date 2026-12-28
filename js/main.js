@@ -15,7 +15,7 @@ import { loadRider, Figure, pose, FUN } from './figure.js';
 import { Gang, away } from './mates.js';
 import { Friends, plain } from './friends.js';
 import { canPlay, enter, newCode } from './online.js';
-import { drawGarage, outfit, owned, has, give, putOn, list, dressed } from './garage.js';
+import { SHOP, drawGarage, outfit, owned, has, give, putOn, list, dressed } from './garage.js';
 import { dressUp, lightUp } from './livery.js';
 import { materials } from './parts.js';
 import { buildSurron } from './surron.js';
@@ -43,7 +43,8 @@ import { record, recording, stop as cut, keep, canRecord } from './clip.js';
 import { Run, FUN as MODES, COINS, find, opened, total, fill, dayOf, levelOf, rank, rankAt } from './missions.js';
 import { drawStory, drawJobs, drawBrief, drawResult } from './story.js';
 import { Beacons } from './beacons.js';
-import { POWERS, Echoes, Twister, Meteors, BLAST, UNDER } from './powers.js';
+import { TROPHIES, earned } from './trophies.js';
+import { POWERS, Echoes, Twister, Meteors, Flames, Fireworks, BLAST, UNDER } from './powers.js';
 import { SOUTH, NORTH, SIDE as EDGE_OF_TOWN } from './town.js';
 import { TUNNEL } from './ramps.js';
 
@@ -118,7 +119,7 @@ underBike.matrixAutoUpdate = underWheel.matrixAutoUpdate = false;
 scene.add(underBike, underWheel);
 
 const gang = new Gang(scene, clothes, wheelOut, PHONE); // his crew
-const echoes = new Echoes(scene, clothes), twister = new Twister(scene), meteors = new Meteors(scene);
+const echoes = new Echoes(scene, clothes), twister = new Twister(scene), meteors = new Meteors(scene), flames = new Flames(scene), fireworks = new Fireworks(scene);
 fit(save.bike, mine());
 
 const HOURS = [['dusk', 'Sunset'], ['day', 'Day'], ['night', 'Night'], ['rain', 'After rain'], ['storm', 'Storm']];
@@ -253,6 +254,14 @@ function rideAlong(dt) {
   const me = him(), last = been[been.length - 1];
   if (free && (!last || Math.hypot(here.x - last[0], here.z - last[1]) > 6)) { been.push([here.x, here.z, here.yaw]); if (been.length > 45) been.shift(); }
   gang.update(dt, me, cars, camera, clock, riding(), about);
+  for (const m of gang.friends) { // a friend's burnout smokes too, in the colour he has bought
+    if (!m.on || m.down || !m.ride || m.ride.air || m.free !== free || (m.ride.rearSpin || 0) - m.ride.speed / UNITS < 9) continue;
+    const p = free ? { x: m.px, z: m.pz } : spotAt(m.d, m.x), at = Array.isArray(p) ? { x: p[0], z: p[1] } : p, mine_ = smokeHex;
+    if (!Number.isFinite(at.x) || Math.hypot(at.x - camera.position.x, at.z - camera.position.z) > 150) continue;
+    smokeHex = /^(#[0-9a-f]{6}|rainbow)$/i.test(m.card?.smoke) ? m.card.smoke : '';
+    puff(V(at.x, (free ? land.height(at.x, at.z) : 0) + 0.3, at.z), V(0, 2, 0), 30 * dt, 1.4, true);
+    smokeHex = mine_;
+  }
   fit(save.bike, mine());
   if (mode !== 'ride') return;
   const side = gang.touch(me, ride.height * UNITS);
@@ -307,27 +316,45 @@ function moveSparks(dt) {
 }
 
 // Tyre smoke and dust: soft puffs that grow, drift and fade.
-const PUFFS = 70, puffs = Array.from({ length: PUFFS }, () => ({ p: V(0, -99, 0), v: V(0, 0, 0), age: 9, life: 1, size: 1 }));
+const PUFFS = PHONE ? 120 : 190, puffs = Array.from({ length: PUFFS }, () => ({ p: V(0, -99, 0), v: V(0, 0, 0), age: 9, life: 1, size: 1, thick: 0.3 }));
 const puffGeo = new THREE.BufferGeometry();
-for (const [k, n] of [['position', 3], ['look', 2]]) puffGeo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(PUFFS * n), n));
+for (const [k, n] of [['position', 3], ['look', 2], ['dye', 4]]) puffGeo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(PUFFS * n), n));
+puffGeo.setAttribute('seed', new THREE.BufferAttribute(Float32Array.from({ length: PUFFS }, Math.random), 1));
 const smoke = new THREE.Points(puffGeo, new THREE.ShaderMaterial({
   uniforms: { high, night }, transparent: true, depthWrite: false,
-  vertexShader: 'attribute vec2 look;uniform float high;varying float a;void main(){a=look.y;vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=min(look.x*high*projectionMatrix[1][1]*.5/-m.z,400.);}',
-  fragmentShader: 'varying float a;uniform float night;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(mix(vec3(.62,.58,.52),vec3(.11,.115,.125),night),a*pow(max(0.,1.-r),1.6));\n#include <colorspace_fragment>\n}',
+  vertexShader: `attribute vec2 look; attribute vec4 dye; attribute float seed; uniform float high; varying float a, r; varying vec4 c;
+    void main(){ a=look.y; c=dye; r=seed; vec4 m=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*m; gl_PointSize=min(look.x*high*projectionMatrix[1][1]*.5/-m.z,460.); }`,
+  fragmentShader: `varying float a, r; varying vec4 c; uniform float night;
+    float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5); }
+    float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y); }
+    void main(){ vec2 p=gl_PointCoord-.5; float d=length(p)*2.; if(d>1.||a<.004)discard;
+      float t=r*6.28+(1.-a)*.7, w=0.; mat2 m=mat2(cos(t),sin(t),-sin(t),cos(t)); vec2 q=m*p*4.2+r*37.;
+      if(c.a>.5){ w=n(q)*.62+n(q*2.3+9.)*.38; } // tyre smoke curls; dust doesn't
+      float body=c.a>.5?smoothstep(0.,.62,1.05-d-w*.55):pow(max(0.,1.-d),1.6);
+      vec3 day=mix(vec3(.62,.58,.52),vec3(.11,.115,.125),night), dyed=c.rgb*mix(1.,.27,night)*(1.08-.42*gl_PointCoord.y)*(.74+.42*w);
+      gl_FragColor=vec4(mix(day,dyed,c.a),a*body);
+      #include <colorspace_fragment>
+    }`,
 }));
 smoke.frustumCulled = false;
 scene.add(smoke);
 const shower = new Shower(scene, PHONE);
-let nextPuff = 0, puffDebt = 0;
-function puff(at, velocity, amount, size = 1) {
-  if (!tape.on) { const a = at.clone(), v = velocity.clone(); tape.note(() => puff(a, v, amount, size)); }
+let nextPuff = 0, puffDebt = 0, smokeHex = '';
+const puffDye = new THREE.Color();
+// tyre: thick white smoke off a spinning tyre, or the colour he has bought for it.
+function puff(at, velocity, amount, size = 1, tyre = false) {
+  if (!tape.on) { const a = at.clone(), v = velocity.clone(); tape.note(() => puff(a, v, amount, size, tyre)); }
   for (puffDebt += amount; puffDebt >= 1; puffDebt--) {
     const o = puffs[nextPuff = (nextPuff + 1) % PUFFS];
     o.size = size;
     o.p.copy(at).add(V((Math.random() - 0.5) * 0.6, 0.2, (Math.random() - 0.5) * 0.6).multiplyScalar(size));
     o.v.copy(velocity).add(V((Math.random() - 0.5) * 5, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 5).multiplyScalar(size));
     o.age = 0;
-    o.life = 0.7 + Math.random() * 0.7;
+    o.life = tyre ? 1.1 + Math.random() * 1.1 : 0.7 + Math.random() * 0.7;
+    o.thick = tyre ? 0.42 : 0.3;
+    if (tyre) puffDye.set(smokeHex === 'rainbow' ? `hsl(${Math.floor(clock * 150 % 360)},90%,62%)` : smokeHex || '#dcdad6');
+    puffGeo.attributes.dye.setXYZW(nextPuff, puffDye.r, puffDye.g, puffDye.b, tyre ? 1 : 0);
+    puffGeo.attributes.dye.needsUpdate = true;
   }
 }
 function movePuffs(dt) {
@@ -336,8 +363,9 @@ function movePuffs(dt) {
     o.v.multiplyScalar(Math.exp(-2.4 * dt));
     o.p.addScaledVector(o.v, dt);
     const t = o.age / o.life;
+    if (o.thick > 0.4 && t < 1) o.v.y += 2.4 * dt; // hot, so it climbs
     puffGeo.attributes.position.setXYZ(i, o.p.x, t < 1 ? o.p.y : -99, o.p.z);
-    puffGeo.attributes.look.setXY(i, (0.9 + t * 4.5) * o.size, t < 1 ? 0.3 * (1 - t) : 0);
+    puffGeo.attributes.look.setXY(i, (0.9 + (o.thick > 0.4 ? 5.6 * Math.sqrt(t) : t * 4.5)) * o.size, t < 1 ? o.thick * (1 - t) : 0);
   });
   puffGeo.attributes.position.needsUpdate = puffGeo.attributes.look.needsUpdate = true;
 }
@@ -384,7 +412,7 @@ function trace(dt) {
   streak.geometry.attributes.position.needsUpdate = streak.geometry.attributes.color.needsUpdate = true;
 }
 // Black marks left by a sliding rear tyre.
-const MARKS = 260;
+const MARKS = 420;
 const marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.34, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0c0b0b', transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), MARKS);
 marks.frustumCulled = false;
 for (let i = 0; i < MARKS; i++) marks.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, -99, 0));
@@ -498,7 +526,7 @@ function recover(lane = 7) {
 }
 
 // ---------------------------------------------------------------- input
-const keys = {}, touch = { throttle: 0, brake: 0, steer: 0, weight: 0, nitro: 0, tricks: TRICKS.map(() => 0) };
+const keys = {}, touch = { throttle: 0, brake: 0, steer: 0, weight: 0, nitro: 0, burn: 0, drift: 0, tricks: TRICKS.map(() => 0) };
 const TRICK_KEYS = ['KeyJ', 'KeyK', 'KeyL', 'KeyH', 'KeyU', 'KeyI', 'KeyO', 'KeyY', 'KeyN'];
 const PAGES = [[0, 1, 2, 3], [4, 5, 6, 7], [8]]; // which tricks the round buttons have
 let deck = 0;
@@ -512,6 +540,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyV') look();
   if (e.code === 'KeyF' && !paused) getOff();
   if (mode === 'foot' && !paused) { if (talk.on) { const n = /^(?:Digit|Numpad)([1-4])$/.exec(e.code); if (n) talk.pick(n[1] - 1); } else if (e.code === 'KeyE') near?.go(); }
+  if (e.code === 'KeyB' && !paused && mode === 'ride') honk();
   if (e.code === 'KeyM') mute();
   if (e.code === 'KeyG' || e.code === 'Escape') {
     if (page && page !== 'title' && page !== 'pause') back();
@@ -560,6 +589,7 @@ function joystick() {
     touch.steer = s * (0.45 + 0.55 * Math.abs(s)); // gentle near the middle
     touch.weight = curve(sy, 0.16 + Math.abs(sx) * 0.12);
     touch.brake = sy < -0.88 ? 1 : 0;
+    touch.drift = sy < -0.5 && Math.abs(sx) > 0.55 ? 1 : 0; // into a top corner
   };
   zone.addEventListener('pointerdown', e => {
     if (id !== null) return;
@@ -578,7 +608,7 @@ function joystick() {
     base.removeAttribute('style');
     knob.removeAttribute('style');
     base.classList.remove('on');
-    touch.steer = touch.weight = touch.brake = 0;
+    touch.steer = touch.weight = touch.brake = touch.drift = 0;
   };
   zone.addEventListener('pointerup', stop);
   zone.addEventListener('pointercancel', stop);
@@ -589,6 +619,7 @@ function buttons() {
   const zone = $('gas'), thumbs = new Map(), circles = [...zone.querySelectorAll('.trick')];
   const turn = () => { deck = (deck + 1) % PAGES.length; shownAir = null; buzz(8); click(0.4); $('flip').setAttribute('aria-pressed', !!deck); circles.forEach((c, i) => { c.hidden = PAGES[deck][i] === undefined; }); };
   $('flip').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); turn(); });
+  let wasBlue = false;
   const read = () => {
     touch.throttle = thumbs.size ? 1 : 0;
     const on = circles.map(() => 0), blue = $('nitro');
@@ -602,6 +633,8 @@ function buttons() {
     circles.forEach((c, i) => { if (on[i] && !touch.tricks[PAGES[deck][i]]) buzz(10); c.classList.toggle('on', !!on[i]); });
     touch.tricks = TRICKS.map((_, i) => on[PAGES[deck].indexOf(i)] || 0);
     $('go').classList.toggle('on', thumbs.size > 0);
+    if (!touch.nitro) touch.burn = 0; else if (!wasBlue) touch.burn = slowly() ? 1 : 0; // when he is hardly moving, the same button is for burnouts
+    wasBlue = !!touch.nitro;
     blue.classList.toggle('on', !!touch.nitro);
   };
   zone.addEventListener('pointerdown', e => {
@@ -722,6 +755,10 @@ function empower(dt) {
       if (far < wide) { launch(9 + 9 * (1 - far / wide)); move('Meteor blast', 90); }
     }
   } else if (meteors.all.some(m => m.on)) meteors.hide();
+  if (power('flames') && riding_) flames.step(dt, clock, rearSpot(0.02), !ride.air && (ride.speed > 14 || ride.burn > 0.5), ride.burn > 0.5); else if (flames.mesh.visible) flames.step(0, clock, p, false);
+  smokeHex = SHOP.smoke[save.fit.smoke || 0]?.hex || '';
+  fireworks.high.value = high.value;
+  for (const b of fireworks.step(dt)) { const far = Math.hypot(b.x - p.x, b.z - p.z); setTimeout(() => thud(clamp(0.75 - far / 700, 0.12, 0.6), 130, 0.9), far * 1.2); }
 }
 
 // Nitro and slow motion run on flow: riding on one wheel and doing tricks fills it.
@@ -753,7 +790,8 @@ function earn(points) {
 }
 function readInput(dt) {
   want.nitro = want.slow = false;
-  if (job?.wait > 0) { for (const k of ['throttle', 'steer', 'weight']) input[k] = 0; input.brake = 1; return; }
+  const held_ = job?.wait > 0 && !job.job.drag, line = job?.wait > 0 && job.job.drag; // line: at the start of a drag race he may warm his tyre
+  if (held_) { for (const k of ['throttle', 'steer', 'weight', 'burn', 'drift']) input[k] = 0; input.brake = 1; return; }
   const on = (...c) => c.some(k => keys[k]) ? 1 : 0;
   let gas = Math.max(on('KeyW', 'ArrowUp'), touch.throttle), stop = Math.max(on('KeyS', 'ArrowDown'), touch.brake);
   let steer = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + touch.steer;
@@ -773,6 +811,13 @@ function readInput(dt) {
     [2, 3, 1, 0].forEach((b, i) => { held[i + (p.buttons[4].pressed ? 4 : 0)] ||= p.buttons[b].pressed; });
   }
   const ease = k => 1 - Math.exp(-k * dt);
+  // Gas and brake together, or the one key or button for it: a burnout when he is slow, a drift if he steers at speed, and otherwise it slows him down.
+  const both = on('KeyX') || touch.burn || Math.min(gas, stop) > 0.4 ? 1 : 0, slow = ride.speed < (ride.burn > 0.4 ? 30 : 22), pushy = clamp(steer, -1, 1);
+  input.burn = both && slow && !ride.air ? 1 : 0;
+  input.drift = !input.burn && ride.speed > 22 && !ride.air && ride.airborne < 0.1 && (both && Math.abs(pushy) > 0.3 || touch.drift && gas > 0.5) ? 1 : 0;
+  if (input.burn) { gas = 1; stop = 0; weight = 0; } else if (input.drift) { gas = 1; stop = 0; weight = Math.min(0, weight) * 0.3; steer = Math.sign(pushy) * Math.max(0.75, Math.abs(pushy)); } else if (on('KeyX')) { gas = 0; stop = 1; }
+  if (touch.burn || input.burn) want.nitro = false;
+  if (line) { steer = weight = 0; if (!input.burn) { gas = 0; stop = 1; } }
   input.throttle += (gas * (1 - stop) - input.throttle) * ease(12);
   input.brake += (stop - input.brake) * ease(12);
   input.steer += (clamp(steer, -1, 1) - input.steer) * ease(14);
@@ -929,12 +974,86 @@ function followLand() {
     Object.assign(safe, { x: here.x, z: here.z, yaw: here.yaw });
   }
 }
+// Slow enough for a burnout, and on both wheels.
+const slowly = () => mode === 'ride' && !ride.air && ride.rel < 0.2 && ride.speed < (ride.burn ? 30 : 17) && !(nitro > 0.1);
+// In a burnout the front tyre is what holds still, so the back goes round it.
+function swingRound(wasH, wasYaw) {
+  const long = span();
+  if (free) {
+    const nx = here.x + long * (Math.sin(here.yaw) - Math.sin(wasYaw)), nz = here.z + long * (Math.cos(here.yaw) - Math.cos(wasYaw));
+    if (land.roomy(nx, nz)) { here.x = nx; here.z = nz; } else { here.yaw = wasYaw; ride.swing = 0; }
+    return;
+  }
+  const nx = x - long * (Math.sin(heading) - Math.sin(wasH)), nd = wrap(d - long * (Math.cos(heading) - Math.cos(wasH)));
+  if (Math.abs(nx) > EDGE - 0.5 || ground(nd, nx, under).h > floor() / UNITS + 0.15) { heading = wasH; ride.swing = 0; return; }
+  x = nx; d = nd; heading = wrapAngle(heading);
+}
+// Burnouts, donuts, stoppies and drifts: what they pay, and what he hears of them.
+const act = { burn: 0, round: 0, donuts: 0, nose: 0, drift: 0, over: 0, warm: 0, paid: false };
+let kickoff = 0; // what is left of the push off a hot tyre
+function stunts() {
+  const dt = STEP, burning = ride.burn > 0.5 && ride.slip > 0.3;
+  if (burning) {
+    if (!act.burn) { act.round = act.donuts = 0; act.paid = false; buzz(30); }
+    act.burn += dt; act.over = 0; act.warm = ride.heat;
+    count('burnt', dt);
+    if (!act.paid && act.burn > 1) { act.paid = true; count('burnouts'); move('Burnout', COMBO.burnout); }
+    act.round += ride.yaw * dt;
+    if (Math.abs(act.round) >= Math.PI * 2) {
+      act.round -= Math.sign(act.round) * Math.PI * 2; act.donuts++;
+      count('donuts'); daily('donuts', 1); move('Donut', COMBO.donut + 10 * Math.min(act.donuts - 1, 5), act.donuts > 1 ? ` x${act.donuts}` : ''); buzz(25); celebrate(1);
+    }
+    if (!calm) shake = Math.max(shake, 0.1 + 0.12 * ride.heat);
+    if ((act.beat = (act.beat || 0) + dt) > 0.16) { act.beat = 0; buzz(Math.round(8 + ride.heat * 14)); }
+    if ((act.told = (act.told || 0) + dt) > 1) { act.told = 0; daily('burnt', 1); }
+  } else if (act.burn && !ride.pop) {
+    if (!act.over) act.lasted = act.burn;
+    // Off the brake and on the gas while the tyre is still hot: it hooks up and throws him forward.
+    if ((act.over += dt) < 0.8 && act.lasted > 0.9 && input.throttle > 0.7 && !input.burn && ride.speed > 9 && job?.wait > 0 !== true) { kickoff = 0.35 + act.warm; count('launches'); surge(); buzz([30, 20, 70]); move('Hot launch', COMBO.launch * (1 + act.warm)); act.burn = 0; }
+    else if (act.over >= 0.8) { act.burn = 0; store(); }
+  }
+  if (ride.pop) { // the tyre has had enough
+    act.burn = act.over = 0;
+    count('pops'); shake = 1; kick = calm ? 0 : 1;
+    thud(1, 420, 0.5); thud(0.9, 90, 0.7); buzz([80, 30, 120]);
+    const at = rearSpot(0.4); emit(at, V(0, 9, 0), 46, 40); puff(at, V(0, 6, 0), 26, 2, true);
+    move('Tire pop', COMBO.pop); cheer(0.8); celebrate(3); store();
+    toast('Tire popped! A new one is on its way', 'good', 2200);
+  }
+  if (act.flat && !ride.flat) { toast('New tire on', 'good', 1300); knock(3); }
+  act.flat = ride.flat > 0;
+  const nosing = ride.nose > 0.5 && ride.rel < -0.14 && ride.speed > 5;
+  if (nosing) { if (act.nose < 0.45 && act.nose + dt >= 0.45) { count('stoppies'); daily('stoppies', 1); move('Stoppie', COMBO.stoppie); } act.nose += dt; act.held = act.nose; }
+  else if (act.nose) { act.nose = 0; act.held = 0; }
+  const sideways = ride.drift > 0.5 && ride.slide > 0.17;
+  if (sideways) { act.gap = 0; if (act.drift < 0.45 && act.drift + dt >= 0.45) { count('drifts'); daily('drifts', 1); move('Drift', COMBO.drift); } act.drift += dt; }
+  else if (act.drift && (act.gap += dt) > 0.35) act.drift = 0;
+  ride.show = burning && act.burn > 0.4 || nosing || sideways;
+  if (kickoff) { kickoff = Math.max(0, kickoff - dt * 0.9); if (!ride.air && input.throttle > 0.5 && ride.speed < motor().top * TUNE.top) { ride.speed += 15 * Math.min(1, kickoff * 1.6) * dt; rush = Math.max(rush, 0.5 * Math.min(1, kickoff * 1.5)); } else if (input.throttle < 0.3) kickoff = 0; }
+}
+// Fireworks, if he has them on.
+function celebrate(n, always = false) { if ((always || power('fireworks')) && mode !== 'menu') fireworks.send(n, V(way_(150, 0).x, Math.max(0, floor()), way_(150, 0).z)); }
+// The horn. People nearby like it.
+let honked = 0;
+$('dash').addEventListener('pointerdown', e => { e.preventDefault(); if (!paused && mode === 'ride') honk(); });
+function honk() {
+  if (clock - honked < 0.25) return;
+  honked = clock;
+  horn(false, 0.9, false, 0.22); setTimeout(() => horn(false, 0.9, false, 0.4), 170); buzz(20);
+  if (people.nearest < 60) { cheer(0.45); if (Math.random() < 0.6) whistle(0.4); }
+  const v = traffic; // and now and then somebody answers
+  if (busy_() && Math.random() < 0.5 && v.cars?.some(c => c.on && Math.abs(gap(onRoad().d, c.d)) < 130)) setTimeout(() => horn(true, 0.5, Math.random() < 0.3, 0.3), 700 + Math.random() * 500);
+}
 function step() {
   const near = free || rampNear(d, x, ride.air ? 900 : 420);
   guide();
   stepRide(ride, input, motor(), save.fender, STEP, save.help, near ? (u, o) => ground(d + u * UNITS, x, o) : undefined);
   if (nitro && !ride.air) { const most = motor().top * TUNE.top * 1.28; if (ride.speed < most) ride.speed = Math.min(most, ride.speed + 17 * nitro * STEP); }
+  const wasH = heading, wasYaw = here.yaw;
   if (free ? followLand() : followRoad()) return;
+  if (ride.burn) swingRound(wasH, wasYaw);
+  else if (!free && Math.abs(heading) > 0.5 && !ride.air && ride.speed < 75) heading -= Math.sign(heading) * Math.min(Math.abs(heading) - 0.45, STEP * (3 + ride.speed * 0.12)); // out of a donut and back to facing the way the road goes
+  stunts();
 
   // A ramp's booster cuts in, and then throws him off the lip.
   if (ride.boost && !boosted) { boosted = true; surge(); buzz([10, 45, 12, 40, 16, 35, 20, 30, 30]); }
@@ -973,6 +1092,7 @@ function step() {
       if (clean) ride.speed = Math.max(ride.speed, Math.min(motor().top * TUNE.top * 0.85, ride.speed + WHEELIE.boost * (1 + Math.abs(flips))));
       if (name) move(name, cash, clean ? ' to wheelie' : ''); else if (score.active) { score.cash += cash; score.down = 0; }
       if (clean && name && !calm) kick = 1;
+      if (flips) celebrate(1 + Math.min(4, Math.abs(flips)));
     }
   }
   if (!ride.air && wasAir) { top('air', wasAir); job?.tell('air', wasAir); }
@@ -1003,6 +1123,7 @@ function step() {
     toast(`${record ? `New best ${done.longest.toFixed(1)}s` : done.count > 1 ? `x${done.mult} combo` : 'Landed'}  +$${done.cash.toLocaleString('en-US')}`, 'good');
     chime(record ? [523, 659, 784, 1047] : [523, 784]);
     if (done.cash > 60) kaching(0.5);
+    if (done.cash > 150) celebrate(Math.min(6, 1 + Math.floor(done.cash / 250)));
     store();
   }
 }
@@ -1213,8 +1334,14 @@ function drawBike(dt) {
   if (ride.scraping && mode === 'ride' && ride.speed > 3) {
     emit(bike.fender.localToWorld(bike.fenderTip.clone()).setY(0.1), velocity().multiplyScalar(0.55), 3, 10);
   }
-  const sliding = mode === 'ride' && ride.speed > 3 ? Math.max(ride.slip, ride.skid * 0.8, ride.slide * 1.5) : 0;
-  if (sliding > 0.12) puff(rearSpot(), velocity().multiplyScalar(0.25), sliding * 60 * dt);
+  const burning = mode === 'ride' && ride.burn > 0.4 ? ride.slip * ride.burn : 0;
+  if (burning) { // it pours off the back of the tyre
+    const yaw = going(), back = V(Math.sin(yaw), 0, Math.cos(yaw)), much = burning * (0.45 + 0.55 * Math.min(1, ride.heat * 3));
+    puff(rearSpot(0.2).addScaledVector(back, 0.5), back.multiplyScalar(5 + 6 * much).add(V(0, 1.6 + 2.6 * ride.heat, 0)), much * (PHONE ? 34 : 58) * dt, 1.25 + 0.5 * ride.heat, true);
+    if (ride.heat > 0.75 && Math.random() < dt * 22) emit(rearSpot(0.2), V(Math.sin(yaw) * 14, 5, Math.cos(yaw) * 14), 2, 7);
+  }
+  const sliding = burning ? 1 : mode === 'ride' && ride.speed > 3 ? Math.max(ride.slip, ride.skid * 0.8, ride.slide * 1.5) : 0;
+  if (sliding > 0.12 && !burning) puff(rearSpot(), velocity().multiplyScalar(0.25), sliding * 60 * dt, ride.drift > 0.3 || kickoff ? 1.25 : 1, dry_());
   if (free && mode === 'ride' && !ride.air && ride.speed > 14 && locate(here.x, here.z).x < -34) puff(rearSpot(), velocity().multiplyScalar(0.12), ride.speed * 0.11 * dt);
   mark(sliding > (lastMark ? 0.05 : 0.2) && !ride.air);
   // Soft shadows: under the frame, fading as the front climbs, and under the rear tyre.
@@ -1227,6 +1354,9 @@ function drawBike(dt) {
     underWheel.material.opacity = 0.9 * (1 - Math.min(1, high * 5));
   }
 }
+
+// On dirt it is dust that comes up, not smoke.
+const dry_ = () => !(free && Math.abs(onRoad().x) > EDGE && land.height(here.x, here.z) < -0.05);
 
 // ---------------------------------------------------------------- off the bike
 // mode 'foot': he walks (foot.js), the bike stands where he left it, `here` is where he is. rooms.js builds the shop he is near, locals.js does the talking.
@@ -1529,6 +1659,7 @@ const VIEWS = [
 const SHOW = { from: [4.1, 3.1, 7.4], to: [-0.6, 3.6, -4.5] }; // drops in closer while he is doing a trick
 const LOW = { from: [2.9, 1.45, 5.7], to: [0.55, 2.35, -1.6] }; // down beside the hand he is dragging, on that side
 const SIDE = { from: [10.5, 1.2, 9.5], to: [0, 4.6, -2.2] }; // swings round to show off a big jump
+const BURN = { from: [4.4, 2.7, 8.6], to: [-0.2, 2.5, -2.2] }; // off to the side of a burnout, where the smoke shows
 const EYES = VIEWS.length, NAMES = ['Behind', 'Low', 'Side', 'First person'];
 let view = clamp(save.view | 0, 0, EYES), outside = view < EYES ? view : 0; // the last view from outside, to go back to
 function look(to = view === EYES ? outside : EYES) {
@@ -1550,7 +1681,7 @@ function placeEyes(dt, narrow) {
   const flying = ride.air > 0.1;
   if (!flying) level += (Math.min(ride.rel * (ride.rel < 0 ? 0.45 : 0.96), 0.95) - level) * Math.min(1, dt * 9); // his neck makes up for the bike's angle
   else if (calm) level = ride.pitch;
-  glance += (heading * 0.75 - glance) * Math.min(1, dt * 7);
+  glance += wrapAngle((Math.abs(heading) > 0.6 ? heading : heading * 0.75) - glance) * Math.min(1, dt * 7);
   bank += (ride.lean * (calm ? 0 : 0.42) - bank) * Math.min(1, dt * 7);
   const pitch = ride.pitch - level - 0.16 - 0.27 * clamp(1 - level / 0.6, 0, 1) - (flying ? 0 : ride.slope * 0.35);
   frame(d, x, 0, -glance - (calm ? 0 : ride.turn), tmp);
@@ -1563,6 +1694,7 @@ function placeEyes(dt, narrow) {
   camera.fov = 74 + narrow * 16 + (calm ? 0 : ride.speed * 0.1 + kick * 6 + rush * 9);
   camera.updateProjectionMatrix();
 }
+let smoky = 0, camLoose = 3.4;
 let camYaw = 0, camHeading = 0, camX = x, camUp = 0, crashRise = 5, camLift = 0, cine = 0, close = 0, beside = 0, roll = 0, push = 0, clear = 1;
 const eye = V(0, 0, 0), aim = V(0, 0, 0);
 // For a photo: round him, wherever the finger has taken it, never under the ground.
@@ -1594,8 +1726,10 @@ function placeCamera(dt) {
   seated = false;
   camera.near = 0.3;
   {
-    if (free) { camYaw += wrapAngle(here.yaw - camYaw) * Math.min(1, dt * 3.4); camHeading = wrapAngle(here.yaw - camYaw); }
-    else camHeading += (heading * 0.4 - camHeading) * Math.min(1, dt * 4);
+    smoky += ((mode === 'ride' && ride.burn > 0.4 && view < 2 ? 1 : 0) - smoky) * Math.min(1, dt * 2.4);
+    camLoose += ((ride.burn > 0.3 ? 0.12 : 3.4) - camLoose) * Math.min(1, dt * (ride.burn > 0.3 ? 8 : 1.6)); // in a donut the bike goes round, not the world
+    if (free) { camYaw += wrapAngle(here.yaw - camYaw) * Math.min(1, dt * camLoose);  camHeading = wrapAngle(here.yaw - camYaw); }
+    else camHeading += ((ride.burn > 0.3 || Math.abs(heading) > 0.6 ? 0 : heading * 0.4) - camHeading) * Math.min(1, dt * 4);
     camX += (x - camX) * Math.min(1, dt * (9 + narrow * 26)); // a tall screen has no room to lag
     roll += ((mode === 'ride' && !calm ? -ride.lean * 0.1 : 0) - roll) * Math.min(1, dt * 5);
     push += (input.throttle * (ride.air ? 0 : 1) - push) * Math.min(1, dt * 3);
@@ -1609,7 +1743,7 @@ function placeCamera(dt) {
       cine += ((ride.air > 0.1 && ride.air + ride.left > 1.3 && ride.left > 0.8 && !calm && view < 2 ? 1 : 0) - cine) * Math.min(1, dt * 3.2);
     } else cine *= Math.exp(-3 * dt);
     const base = VIEWS[view] || VIEWS[0], mix = (a, b, w) => a.map((n, i) => n + (b[i] - n) * w), drag = Math.abs(beside), over = ([x, ...rest]) => [x * Math.sign(beside), ...rest];
-    const v = { from: mix(mix(mix(base.from, SHOW.from, close * (1 - drag)), over(LOW.from), drag), SIDE.from, cine), to: mix(mix(mix(base.to, SHOW.to, close * (1 - drag)), over(LOW.to), drag), SIDE.to, cine) };
+    const v = { from: mix(mix(mix(mix(base.from, SHOW.from, close * (1 - drag)), over(LOW.from), drag), BURN.from, smoky), SIDE.from, cine), to: mix(mix(mix(mix(base.to, SHOW.to, close * (1 - drag)), over(LOW.to), drag), BURN.to, smoky), SIDE.to, cine) };
     // Tucks in behind him when a ramp he is passing would block the view.
     const at = camX + v.from[0], blocked = !free && ramps.some(r => Math.abs(at - r.x) < 5.5 && Math.abs(x - r.x) > 4 && gap(d - 14, r.d) < 26 && gap(d - 14, r.d) > -r.kind.whole * 3 - 4);
     clear += ((blocked ? 0 : 1) - clear) * Math.min(1, dt * (blocked ? 7 : 2));
@@ -1742,8 +1876,9 @@ function draw() {
     $('run').style.setProperty('--left', 1 - clamp(score.down / COMBO.link, 0, 1));
   } else if (texts.move !== '') { $('move').textContent = ''; }
   const flips = Math.floor(Math.abs(ride.flip) / (Math.PI * 2) + 0.35), spins = Math.floor(Math.abs(ride.turned) / (Math.PI * 2) + 0.15);
-  write('trick', flying ? [flips && `${flips > 1 ? flips + 'x ' : ''}${ride.flip < 0 ? 'Frontflip' : 'Backflip'}`, spins && spins * 360].filter(Boolean).join('  ') || `${ride.air.toFixed(1)}s  ${feet()} ft` : mode === 'ride' && rush > 0.55 ? nitro > 0.4 ? 'Nitro' : 'Boost' : '');
+  write('trick', flying ? [flips && `${flips > 1 ? flips + 'x ' : ''}${ride.flip < 0 ? 'Frontflip' : 'Backflip'}`, spins && spins * 360].filter(Boolean).join('  ') || `${ride.air.toFixed(1)}s  ${feet()} ft` : mode === 'ride' && ride.burn > 0.4 && act.burn > 0.2 ? ride.heat >= 1 ? 'Tire about to pop!' : `Tire heat ${Math.round(ride.heat * 100)}%` : act.nose > 0.45 ? `Stoppie ${act.nose.toFixed(1)}s` : act.drift > 0.45 ? `Drift ${act.drift.toFixed(1)}s` : kickoff > 0.3 ? 'Hot launch' : mode === 'ride' && rush > 0.55 ? nitro > 0.4 ? 'Nitro' : 'Boost' : '');
   { const n = Math.round(flow * 50) / 50; if (texts.flow !== n) $('wallet').style.setProperty('--flow', texts.flow = n), $('nitro').style.setProperty('--flow', n); }
+  { const b = slowly() || !!touch.burn || ride.burn > 0.3; if (texts.blue !== b) { texts.blue = b; $('nitro').textContent = b ? 'Burnout' : 'Nitro'; $('nitro').classList.toggle('burn', b); } }
   if (shownAir !== flying) { shownAir = flying; PAGES[deck].forEach((n, i) => { $(`t${i}`).textContent = TRICKS[n][flying ? 'air' : 'ground'].short; }); }
 }
 
@@ -1795,8 +1930,9 @@ function drawPage() {
   $('menucash').textContent = $('money').textContent = $('money2').textContent = dollars(save.cash);
   { const n = levelOf(save.points), from = n && rankAt(n), to = rankAt(n + 1); $('rank').innerHTML = `<b>Level ${n}</b><span>${rank(n)}</span><i style="--done:${n < 30 ? ((save.points - from) / (to - from)).toFixed(3) : 1}"></i><small>${n < 30 ? `${Math.ceil(to - save.points).toLocaleString('en-US')} points to level ${n + 1}: ${dollars(100 * (n + 1))}` : 'As high as it goes'}</small>`; }
   $('numbers').innerHTML = [['Best wheelie', `${save.best.toFixed(1)}s`], ['Best payout', dollars(n.paid || 0)], ['Best combo', `x${n.mult || 1}`], ['Cash', dollars(save.cash)],
-    ['Ridden', `${((n.far || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['On one wheel', `${((n.up || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['Top speed', `${mph(n.fast || 0)} mph`], ['Longest air', `${(n.air || 0).toFixed(1)}s`], ['Highest jump', `${n.high || 0} ft`], ['Flips landed', n.flips || 0], ['360s landed', n.spins || 0], ['Police escaped', n.escapes || 0], ['Crashes', n.crashes || 0]].map(([k, v]) => `<li><b>${v}</b>${k}</li>`).join('');
-  $('prices').innerHTML = [['Wheelie', `$${COMBO.cashPerSecond} a second`], ['Holding a trick', `+$${COMBO.trickPerSecond} a second`], ['Swerve', `from $${COMBO.swerve + 2}`], ['Close pass', `$${COMBO.close}`], ['Inches away', `$${COMBO.inches}`], ['Over a car', `$${COMBO.jumpCar}`], ['360 spin', `$${COMBO.spin}`], ['Backflip', `$${COMBO.backflip}`], ['Frontflip', `$${COMBO.frontflip}`], ['Landing on one wheel', 'pays double']].map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('');
+    ['Ridden', `${((n.far || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['On one wheel', `${((n.up || 0) / UNITS / 1609.34).toFixed(1)} mi`], ['Top speed', `${mph(n.fast || 0)} mph`], ['Longest air', `${(n.air || 0).toFixed(1)}s`], ['Highest jump', `${n.high || 0} ft`], ['Flips landed', n.flips || 0], ['360s landed', n.spins || 0], ['Police escaped', n.escapes || 0], ['Crashes', n.crashes || 0], ['Donuts', n.donuts || 0], ['Tires popped', n.pops || 0], ['Stoppies', n.stoppies || 0], ['Drifts', n.drifts || 0]].map(([k, v]) => `<li><b>${v}</b>${k}</li>`).join('');
+  { const won = save.won || []; $('cups').innerHTML = `<h3>Trophies <small>${won.length} of ${TROPHIES.length}</small></h3>` + TROPHIES.map(t => { const has = won.includes(t.id), part = clamp(t.has(save) / t.need, 0, 1); return `<li class="${has ? 'won' : ''}" style="--done:${has ? 1 : part.toFixed(3)}"><svg aria-hidden="true"><use href="#i-cup"/></svg><div><b>${t.name}</b><small>${t.about}</small><i></i></div><span>${has ? 'Won' : dollars(t.cash)}</span></li>`; }).join(''); }
+  $('prices').innerHTML = [['Wheelie', `$${COMBO.cashPerSecond} a second`], ['Holding a trick', `+$${COMBO.trickPerSecond} a second`], ['Swerve', `from $${COMBO.swerve + 2}`], ['Close pass', `$${COMBO.close}`], ['Inches away', `$${COMBO.inches}`], ['Over a car', `$${COMBO.jumpCar}`], ['360 spin', `$${COMBO.spin}`], ['Backflip', `$${COMBO.backflip}`], ['Frontflip', `$${COMBO.frontflip}`], ['Landing on one wheel', 'pays double'], ['Burnout', `$${COMBO.burnout}, then $${COMBO.showPerSecond} a second`], ['Donut', `from $${COMBO.donut}`], ['Popping the tire', `$${COMBO.pop}`], ['Hot launch', `from $${COMBO.launch}`], ['Stoppie', `$${COMBO.stoppie}, then $${COMBO.showPerSecond} a second`], ['Drift', `$${COMBO.drift}, then $${COMBO.showPerSecond} a second`]].map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('');
   $('stake').textContent = score.cash >= 1 ? `Loses ${dollars(Math.floor(score.cash))}` : '';
   if (page === 'garage') drawGarage($, save, tab, trying); else if (page === 'story') drawStory($, save); else if (page === 'missions') drawJobs($, save); else if (page === 'brief') drawBrief($, save, asked); else if (page === 'result') drawResult($, save, outcome);
   if (page === 'powers') $('switches').innerHTML = POWERS.map(p => `<button class="row switch" role="switch" data-power="${p.id}" aria-checked="${!DEMO && !!save.powers[p.id]}"><b>${p.name}<small>${p.about}</small></b>${DEMO ? '<svg aria-hidden="true"><use href="#i-lock"/></svg>' : '<em></em>'}</button>`).join('');
@@ -2134,7 +2270,7 @@ function catchUp(f) {
 // ---------------------------------------------------------------- missions
 const beacons = new Beacons(scene);
 let asked = 's1', outcome = null, second = { up: 0, far: 0, t: 0 };
-const busy_ = () => save.learned && (save.traffic || !!job), stamp = () => dayOf(new Date());
+const busy_ = () => save.learned && (job ? !job.job.drag : save.traffic) /* a drag strip is closed to traffic */, stamp = () => dayOf(new Date());
 // Something that counts towards today's three.
 function daily(kind, n) {
   for (const t of fill(save.daily, stamp(), kind, n)) { save.cash += t.cash; store(); setTimeout(() => { toast(`Today: ${t.text}  +$${t.cash}`, 'good', 2600); kaching(0.5); }, 1500); }
@@ -2167,7 +2303,7 @@ function take_(id) {
   if (free) { Object.assign(here, { x: j.from[0], z: j.from[1], yaw: j.from[2], bend: 0 }); Object.assign(safe, here); } else d = j.from ?? START;
   settle();
   job = new Run(j);
-  Object.assign(job, { wait: j.rival || j.time ? 3 : 0, was: d, gone: 0, run: 0, over: 0, said: '' });
+  Object.assign(job, { wait: j.drag ? 6.4 : j.rival || j.time ? 3 : 0, was: d, gone: 0, run: 0, over: 0, said: '' });
   modes();
   mode = 'ride';
   camX = x; camYaw = here.yaw; doll = null; toastUp = false; $('toast').className = '';
@@ -2204,7 +2340,20 @@ function pointOut() {
   job.spots = at;
   beacons.mark(at, !open && at.length);
 }
+// A trophy he has just won: one at a time, and not in the middle of something.
+let cupAt = 0; const cups = [];
+function trophies() {
+  if (clock < cupAt && cupAt - clock < 3) return;
+  cupAt = clock + 1;
+  const now = earned(save);
+  if (now.length) { for (const t of now) { save.cash += t.cash; cups.push(t); } store(); }
+  if (!cups.length || toastUp || mode !== 'ride' || ride.air || job?.over) return;
+  const t = cups.shift();
+  toast(`Trophy: ${t.name}  +$${t.cash.toLocaleString('en-US')}`, 'good', 2800); chime([523, 659, 784, 1047, 1319]); kaching(0.5); buzz([20, 30, 40]);
+  celebrate(2, !DEMO);
+}
 function watch(dt) {
+  trophies();
   const spot = rearSpot(0.9);
   if (mode === 'ride' && !ride.air) spot.y = floor() + 0.95; else spot.copy(bike.rear.getWorldPosition(V(0, 0, 0)));
   beacons.group.visible = true;
@@ -2220,7 +2369,7 @@ function watch(dt) {
   if (job.over) { if ((job.over -= dt) <= 0) { job.over = Infinity; settled(); } return; }
   if (job.wait > 0) {
     const n = Math.ceil(job.wait); job.wait -= dt;
-    if (n !== job.beep) { job.beep = n; toast(`${n}`, 'good', 900); chime([392]); }
+    if (n !== job.beep) { job.beep = n; toast(job.job.drag && n > 3 ? 'Burn it: warm the tire' : `${n}`, 'good', job.job.drag && n > 3 ? 1100 : 900); if (n <= 3) chime([392]); }
     if (job.wait > 0) return;
     toast('Go!', 'good', 900); chime([784, 1047]);
   }
@@ -2318,7 +2467,7 @@ function surroundings() {
   hum = clock + 0.15;
   const p = axle(), at = onRoad(), riding = mode === 'ride', deep = Math.abs(at.x) < EDGE && at.d > TUNNEL.from && at.d < TUNNEL.to;
   surface(ride.air || !riding ? null : free && land.height(p.x, p.z) < -0.05 && Math.abs(at.x) > EDGE ? 'dirt' : 'road');
-  const sea = clamp((p.x - 200) / 160, 0, 1), city = clamp(1 - Math.max(p.z - SOUTH, NORTH - p.z, Math.abs(p.x) - EDGE_OF_TOWN - 60) / 120, 0, 1), fans = clamp(1 - people.nearest / 90, 0, 1), seen = riding && (ride.air > 0.3 || up(ride, score));
+  const sea = clamp((p.x - 200) / 160, 0, 1), city = clamp(1 - Math.max(p.z - SOUTH, NORTH - p.z, Math.abs(p.x) - EDGE_OF_TOWN - 60) / 120, 0, 1), fans = clamp(1 - people.nearest / 90, 0, 1), seen = riding && (ride.air > 0.3 || ride.show || up(ride, score));
   const in_ = mode === 'foot' && rooms.inside ? 0.25 : 1;
   around({ sea: deep ? 0 : sea * in_, city: deep ? 0 : city * in_, country: deep ? 0 : clamp(1 - sea - city, 0, 1), crowd: fans * (seen ? 1 : 0.35), tunnel: deep ? 1 : 0 });
   if (seen && fans > 0.45 && !cheered) { cheered = true; cheer(0.35 + fans * 0.4); if (Math.random() < 0.5) whistle(0.35); } else if (!seen || fans < 0.1) cheered = false;
@@ -2365,7 +2514,7 @@ function tick(dt, undoing = false) {
   rideAlong(dt);
   watch(dt);
   if (mode === 'foot') people.update(dt, clock, rooms.inside || walker.y > 8 ? { x: walker.x, y: -99, z: walker.z, up: false } : { x: walker.x, y: walker.y, z: walker.z, up: false }); else
-  people.update(dt, clock, { x: bike.root.matrixWorld.elements[12], y: bike.root.matrixWorld.elements[13], z: bike.root.matrixWorld.elements[14], up: mode === 'ride' && (ride.air > 0.3 || up(ride, score)) });
+  people.update(dt, clock, { x: bike.root.matrixWorld.elements[12], y: bike.root.matrixWorld.elements[13], z: bike.root.matrixWorld.elements[14], up: mode === 'ride' && (ride.air > 0.3 || ride.show || up(ride, score) || clock - honked < 2) });
   if (rain.value && mode === 'ride' && !ride.air && ride.speed > 22 && !(free && Math.abs(onRoad().x) > EDGE)) puff(axle(0.3), velocity().multiplyScalar(0.55).add(V(0, 3 + ride.speed * 0.05, 0)), dt * ride.speed * (storm.value ? 0.5 : 0.28), 0.5);
   moveSparks(dt);
   movePuffs(dt);
@@ -2374,7 +2523,7 @@ function tick(dt, undoing = false) {
   weather(dt);
   trace(dt);
   surroundings();
-  updateAudio(ride.speed, input.throttle, ride.scraping && mode === 'ride', mode === 'ride', Math.max(ride.slip, ride.skid, ride.slide * 1.6), (ride.rearSpin || 0) * UNITS, input.palm, BIKES[save.bike].whine);
+  updateAudio(ride.speed, input.throttle, ride.scraping && mode === 'ride', mode === 'ride', ride.burn > 0.4 ? 0.7 + 0.3 * ride.heat : Math.max(ride.slip, ride.skid, ride.slide * 1.6), (ride.rearSpin || 0) * UNITS, input.palm, BIKES[save.bike].whine);
   draw();
   teach();
 }
@@ -2387,7 +2536,7 @@ function again(real) {
   clock += o.dt;
   seenFrom = o.focus;
   if (o.cut) lens.was.set(1e9, 0, 0);
-  rider.showHead(true); beacons.group.visible = false; echoes.hide(); twister.hide(); meteors.hide();
+  rider.showHead(true); beacons.group.visible = false; echoes.hide(); twister.hide(); meteors.hide(); flames.hide(); fireworks.points.visible = false;
   world.tick(o.dt, camera);
   world.follow(o.middle, Math.atan2(-o.way.x, -o.way.z), free ? o.dt : undefined);
   fleet.eye.copy(camera.position);
@@ -2476,7 +2625,7 @@ setTimeout(function next() {
 }, 1500);
 
 // Used by tests/browser.js
-window.game = { rewind, remembered, launch, echoes, twister, meteors, get powers() { return { neon, past, charge }; }, paint, walker, rooms, walls, talk, people, furnish, getOff, getOn, dismount, saddle, lift, greet, knocked, FRONTS, get near() { return near; }, get hop() { return hop; }, get fallen() { return fallen; }, get park() { return park; }, fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt, back) { world.tick(dt, camera); tick(dt, back); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
+window.game = { begin, act, honk, flames, fireworks, puffs, trophies, get heading() { return heading; }, set heading(v) { heading = v; }, get kickoff() { return kickoff; }, rewind, remembered, launch, echoes, twister, meteors, get powers() { return { neon, past, charge }; }, paint, walker, rooms, walls, talk, people, furnish, getOff, getOn, dismount, saddle, lift, greet, knocked, FRONTS, get near() { return near; }, get hop() { return hop; }, get fallen() { return fallen; }, get park() { return park; }, fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt, back) { world.tick(dt, camera); tick(dt, back); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === window.top && 'serviceWorker' in navigator && location.protocol === 'https:') {

@@ -87,6 +87,14 @@ export const JOBS = [
   { id: 'j20', title: 'Rush hour', hour: 3, goal: ['moves', 15, ['Close pass', 'Inches away']], text: '15 close passes in the wet', par: 110, cash: 1200 },
   { id: 'j21', title: 'Clean getaway', hour: 4, cops: true, goal: ['escape', 1], whole: true, text: 'Lose the police in the storm without crashing', par: 50, cash: 1400 },
   { id: 'j22', title: 'Three clean ones', hour: 0, goal: ['clean', 3], text: 'Land three flips on the back wheel', par: 150, cash: 2500 },
+  { id: 'j23', title: 'Smoke show', hour: 1, goal: ['moves', 3, ['Donut']], text: 'Three donuts in a burnout', par: 25, cash: 500, tip: 'burnout' },
+  { id: 'j24', title: 'Burn it down', hour: 2, goal: ['moves', 1, ['Tire pop']], text: 'Burn the back tire until it pops', par: 14, cash: 600, tip: 'burnout' },
+  { id: 'j25', title: 'Other end up', hour: 0, goal: ['moves', 3, ['Stoppie']], text: 'Three stoppies', par: 45, cash: 600, tip: 'stoppie' },
+  { id: 'j26', title: 'Sideways', hour: 3, goal: ['moves', 5, ['Drift']], text: 'Five drifts in the wet', par: 50, cash: 800, tip: 'drift' },
+  { id: 'j27', title: 'Whole menu', hour: 1, goal: ['each', 4, ['Burnout', 'Donut', 'Stoppie', 'Drift']], text: 'Burnout, Donut, Stoppie and Drift', par: 50, cash: 1200, tip: 'burnout' },
+  { id: 'j28', title: 'Drag night: Rico', hour: 2, drag: true, goal: ['race', 1], text: 'Quarter mile. Burn the tire warm before the green light', gates: [[1207, 0]], rival: 'Rico', pace: 0.9, cash: 900 },
+  { id: 'j29', title: 'Drag night: Roxy', hour: 0, drag: true, goal: ['race', 1], text: 'Quarter mile. A hot tire pulls away harder', gates: [[1207, 0]], rival: 'Roxy', pace: 0.96, cash: 1400 },
+  { id: 'j30', title: 'Drag night: Kane', hour: 4, drag: true, goal: ['race', 1], text: 'Quarter mile in the storm. Make the start count', gates: [[1207, 0]], rival: 'Kane', pace: 1.01, cash: 2500 },
 ];
 const TALE = STORY.flatMap(c => c.jobs);
 export const find = id => TALE.find(j => j.id === id) || JOBS.find(j => j.id === id);
@@ -138,7 +146,7 @@ export class Run {
   // One for doing it, one for doing it without a crash, one for doing it well.
   get stars() {
     if (this.state !== 'won') return [false, false, false];
-    const kind = this.job.goal[0], well = kind === 'race' ? this.gapped >= 60 : kind === 'duel' ? this.mine - this.theirs >= 8 : this.time <= this.job.par;
+    const kind = this.job.goal[0], well = kind === 'race' ? this.gapped >= (this.job.drag ? 25 : 60) : kind === 'duel' ? this.mine - this.theirs >= 8 : this.time <= this.job.par;
     return [true, !this.crashes, well];
   }
   // What to put on the screen while riding: a few words, and no more.
@@ -161,6 +169,7 @@ export const levelOf = points => { let n = 0; while (n < 30 && points >= rankAt(
 const POOL = [
   ['paid', 'Bank $# from combos', [600, 1000, 1500], 1], ['flips', 'Land # flips', [3, 5, 8], 1], ['near', 'Pass # cars close', [12, 20, 30], 1], ['up', 'Ride # seconds on one wheel', [60, 100, 150], 1],
   ['tricks', 'Do # tricks', [10, 15, 25], 1], ['long', 'Hold one wheelie for # seconds', [12, 20, 30], 0], ['miles', 'Ride # miles', [2, 3, 4], 1], ['swerves', 'Swerve # times on one wheel', [10, 15, 25], 1], ['spins', 'Land # 360s', [2, 3, 5], 1], ['top', 'Build a combo to x#', [8, 11, 15], 0], ['jobs', 'Finish # missions', [1, 2, 3], 1],
+  ['burnt', 'Do burnouts for # seconds', [10, 20, 30], 1], ['donuts', 'Spin # donuts', [3, 5, 8], 1], ['stoppies', 'Do # stoppies', [3, 5, 8], 1], ['drifts', 'Drift # times', [4, 7, 10], 1],
 ];
 export const dayOf = date => date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
 export function today(day) {

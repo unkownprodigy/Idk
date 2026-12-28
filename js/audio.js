@@ -101,7 +101,7 @@ function hold(name, level, rate = 1, to = fx, ease = 0.05) {
 }
 export function updateAudio(speed, throttle, scraping, riding, sliding = 0, turning = speed, palm = 0, whine = 1) { // turning: how fast the motor spins the back wheel. palm: a hand on the road. whine: how high this motor sings
   if (!ctx) return;
-  const on = riding ? 1 : 0, spin = Math.abs(turning), dirt = ground === 'dirt', skid = riding && speed > 3 ? Math.min(0.9, sliding) : 0;
+  const on = riding ? 1 : 0, spin = Math.abs(turning), dirt = ground === 'dirt', skid = riding && (speed > 3 || spin > 12) ? Math.min(0.9, sliding) : 0;
   // Two recordings of the motor, exactly an octave apart in pitch, change places on the way up. Throttle opens it up.
   const rate = (6 + spin * whine ** 0.6) / 26, mix = clamp((spin - 22) / 26) * Math.PI / 2, load = on * (0.3 + 0.54 * throttle) * Math.min(1, 0.25 + spin / 10 + throttle);
   set(motor.frequency, 400 + spin * 8 + throttle * (1300 + spin * 9));

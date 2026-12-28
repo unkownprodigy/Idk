@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { TROPHIES, earned } from '../js/trophies.js';
 import { STORY, JOBS, Run, find, opened, after, today, fill, dayOf, total, MOST, levelOf, rank, rankAt } from '../js/missions.js';
 import * as land from '../js/land.js';
 import { coins } from '../js/tokens.js';
@@ -89,4 +90,12 @@ test('a race has a clear start', () => { for (const r of RAMPS) assert.ok(Math.a
 test('levels only go up, and each has a name', () => {
   assert.equal(levelOf(0), 0); assert.equal(levelOf(rankAt(1) - 1), 0); assert.equal(levelOf(rankAt(1)), 1); assert.equal(levelOf(1e9), 30);
   for (let n = 1; n <= 30; n++) { assert.ok(rankAt(n) > rankAt(n - 1)); assert.equal(levelOf(rankAt(n)), n); assert.ok(rank(n)); }
+});
+test('trophies are won once each', () => {
+  const save = { stats: {}, best: 0, coins: [], stars: {}, points: 0 };
+  assert.equal(new Set(TROPHIES.map(t => t.id)).size, TROPHIES.length);
+  assert.deepEqual(earned(save), []);
+  save.stats.pops = 1; save.stats.donuts = 12;
+  assert.deepEqual(earned(save).map(t => t.id), ['pop', 'donut', 'dozen']);
+  assert.deepEqual(earned(save), []);
 });
