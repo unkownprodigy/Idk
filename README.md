@@ -8,7 +8,7 @@ more ramps, and nowhere you have to be. Every second on one wheel pays. The menu
 are black and silver, the ride is in full colour, and Settings picks the hour: sunset, after rain, a thunderstorm, day or night.
 
 **Story** is four chapters of missions with the crew and a rival. **Missions** has twenty-two more, three challenges that change every day,
-thirty tokens hidden in the open world, and modes just for fun that stars open. They are written in `js/missions.js` and `js/tokens.js`.
+thirty coins hidden in the open world, and modes just for fun that stars open. They are written in `js/missions.js` and `js/tokens.js`.
 
 **Burnouts, donuts, stoppies and drifts**: stopped or slow, hold W and S (or X) and the front brake holds while the back tyre spins, smokes and heats up. Steer to swing round in donuts. Let go of S while the tyre is hot for a harder start, or hold on until it pops. At speed, W, S and a direction is a drift, and S with Shift is a stoppie. On a phone the Nitro button turns into Burnout when you stop. All of it is worked out by `js/physics.js` from tyre forces. Smoke colours are in the garage, drag races are under Missions, and `js/trophies.js` has 26 trophies
 

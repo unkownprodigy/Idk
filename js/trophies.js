@@ -29,7 +29,7 @@ export const TROPHIES = [
   ['rich', 'Payday', 'Bank $2,000 in one combo', stat('paid'), 2000, 2000],
   ['cops', 'Ghost', 'Get away from the police 5 times', stat('escapes'), 5, 1500],
   ['fall', 'Rubber bones', 'Crash 50 times', stat('crashes'), 50, 500],
-  ['token', 'Collector', 'Find every token', s => s.coins?.length || 0, COINS, 5000],
+  ['token', 'Collector', 'Find every hidden coin', s => s.coins?.length || 0, COINS, 5000],
   ['stars', 'Star rider', 'Earn 40 mission stars', s => total(s.stars || {}), 40, 4000],
   ['zones', 'Zoned out', 'Clear 10 wheelie zones', stat('zones'), 10, 1500],
   ['rings', 'Ringmaster', 'Fly through 30 rings', stat('rings'), 30, 1500],

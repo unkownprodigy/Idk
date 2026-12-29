@@ -6,6 +6,7 @@ import { ROAD, EDGE } from './ramps.js';
 import { LINE, ZONES, CAMERAS, RINGS } from './extras.js';
 import { Figure } from './figure.js';
 import { shapesOf } from './mates.js';
+import { MOVING, hue } from './livery.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), SEEN = 1000, ZONE = '#37d8ff';
 const picture = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
@@ -92,7 +93,7 @@ export function underLight() {
   m.renderOrder = 2;
   m.matrixAutoUpdate = false;
   m.visible = false;
-  return Object.assign(m, { tint(hex, clock, power) { m.visible = !!hex && power > 0.02; if (!m.visible) return; if (hex === 'rainbow') m.material.color.setHSL(clock * 0.16 % 1, 1, 0.55); else m.material.color.set(hex); m.material.opacity = power; } });
+  return Object.assign(m, { tint(hex, clock, power) { m.visible = !!hex && power > 0.02; if (!m.visible) return; if (hex === 'rainbow') m.material.color.setHSL(clock * 0.16 % 1, 1, 0.55); else if (MOVING.includes(hex)) hue(hex, clock, m.material.color); else m.material.color.set(hex); m.material.opacity = power; } });
 }
 
 // ---- The ghost: his best lap, ridden again beside him. A sample is seven numbers: where the bike was and how it lay.

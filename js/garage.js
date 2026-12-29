@@ -3,6 +3,7 @@
 import { BIKES, COLORS, FENDER, mph, per } from './config.js';
 import { UPGRADES, has as step, price } from './extras.js';
 import { DEMO } from './demo.js';
+import { OPEN, PRICES, dear, short as lacking } from './ryder.js';
 
 const shades = (own, cost, list) => [{ name: own, cost: 0 }, ...list.map(([name, hex, price = cost]) => ({ name, hex, cost: price }))];
 export const SHOP = {
@@ -45,6 +46,15 @@ export const SHOP = {
   engine: [['Electric', 0], ['Two-stroke', 1500, 'two'], ['V-twin', 2500, 'twin'], ['Superbike', 4000, 'four'], ['Jet', 6000, 'jet'], ['Hover', 7500, 'hover']].map(([name, cost, kind]) => ({ name, cost, kind })),
   horn: [['Stock', 0], ['Truck', 400, 'truck'], ['Duck', 500, 'duck'], ['Ahooga', 900, 'ahooga'], ['Laser', 1200, 'laser'], ['Tune', 1500, 'tune'], ['Train', 2500, 'train']].map(([name, cost, kind]) => ({ name, cost, kind })),
 };
+// Only for Ryder Tokens (ryder.js), never for cash. They stand at the end of their lists, and show only where the token shop is open.
+export const shop = { open: OPEN && !DEMO };
+export const EXCLUSIVE = [
+  ['wrap', 'Lava', 'It flows and glows'], ['wrap', 'Circuit', 'Light runs along it'], ['wrap', 'Chameleon', 'A new color from every side'],
+  ['head', 'Crown', 'Gold, worn over any hair', { kind: 'crown' }], ['engine', 'V8', 'Deep and lumpy', { kind: 'v8' }],
+  ['trail', 'Miami', 'Pink runs into blue', { hex: 'miami' }], ['smoke', 'Miami', 'Pink and blue burnouts', { hex: 'miami' }],
+  ['glow', 'Siren', 'Red to blue and back', { hex: 'siren' }], ['under', 'Fire', 'It flickers like a flame', { hex: 'fire' }], ['horn', 'Stadium', 'The one from the game', { kind: 'stadium' }],
+].map(([kind, name, about, more]) => { const item = { name, cost: null, ryd: PRICES[`${kind}:${name}`], about, ...more }; return { kind, item, i: SHOP[kind].push(item) - 1 }; });
+export const coin = '<svg class="ryd" aria-hidden="true"><use href="#i-ryd"/></svg>';
 const PARTS = ['skin', 'hair', 'dye', 'beard', 'face', 'build', 'head', 'shell', 'top', 'legs', 'shoes', 'gloves']; // what a whole rider changes
 const placeOf = (kind, name) => Math.max(0, SHOP[kind].findIndex(o => o.name === name));
 const TABS = [
@@ -80,25 +90,28 @@ const WRAP = ['#e9e7e2', 'linear-gradient(115deg,#e2e0da 26%,#111 27% 50%,#e2e0d
   'radial-gradient(circle at 28% 30%,#2b2f2c 0 25%,#0000 27%),radial-gradient(circle at 74% 58%,#14171a 0 26%,#0000 28%),radial-gradient(circle at 30% 82%,#59625c 0 22%,#0000 24%),#939c95',
   'repeating-linear-gradient(104deg,#ef8f2f 0 6px,#111 7px 10px)', 'linear-gradient(160deg,#e9e7e2 30%,#d8501a 31% 43%,#e88a1c 44% 56%,#efbe55 57% 69%,#e9e7e2 70%)', 'conic-gradient(#15171a 25%,#33373c 0 50%,#15171a 0 75%,#33373c 0) 0 0/8px 8px',
   'linear-gradient(80deg,#ffd23f 12%,#ff7a14 38%,#c21807 60%,#111 66%)', 'radial-gradient(circle at 28% 30%,#f0186b 0 24%,#0000 26%),radial-gradient(circle at 74% 38%,#12b5ea 0 20%,#0000 22%),radial-gradient(circle at 52% 76%,#c3ea2c 0 24%,#0000 26%),#f0efec',
-  'radial-gradient(circle at 70% 26%,#fff 0 4%,#0000 6%),radial-gradient(circle at 30% 34%,#8a35e0,#0000 58%),radial-gradient(circle at 74% 72%,#1f88d2,#0000 55%),#070a1c'];
+  'radial-gradient(circle at 70% 26%,#fff 0 4%,#0000 6%),radial-gradient(circle at 30% 34%,#8a35e0,#0000 58%),radial-gradient(circle at 74% 72%,#1f88d2,#0000 55%),#070a1c',
+  'radial-gradient(circle at 34% 40%,#0000 0 17%,#ffb020 19% 23%,#e02a00 27%,#0000 34%),radial-gradient(circle at 78% 72%,#0000 0 14%,#ff9a10 17% 22%,#c81e00 27%,#0000 35%),#140807', 'linear-gradient(90deg,#0000 47%,#28e0ff 48% 53%,#0000 54%),linear-gradient(#0000 30%,#1590a8 31% 36%,#0000 37% 66%,#28e0ff 67% 72%,#0000 73%),#03090c', 'linear-gradient(120deg,#0a9aa8,#5a22d0 38%,#e02a90 66%,#ffa030)'];
 const metal = hex => ({ '#dfe3e8': 'linear-gradient(160deg,#fff,#8d949c 45%,#f4f6f8 55%,#a3aab2)', '#d9a62e': 'linear-gradient(160deg,#ffe9a6,#a8741a 45%,#ffdf86 55%,#c08a24)', '#c9962a': 'linear-gradient(160deg,#ffe9a6,#a8741a 45%,#ffdf86 55%,#c08a24)' })[hex] || hex;
+const TWO = { siren: ['#ff1420', '#1f3cff'], fire: ['#ff3a08', '#ffa11e'], miami: ['#ff2a9c', '#19d8ff'] };
 const RAINBOW = 'conic-gradient(#f33,#fb3,#3f4,#3cf,#53f,#f3a,#f33)', OWN = { skin: '#6b4027', dye: '#141517', rim: '#26282b', top: '#17181a', legs: '#17181a', shoes: '#dcdbd7', smoke: '#d9d9d6' };
 // assets/looks.jpg: the pictures of these, six to a row
 const LOOKS = ['hair', 'beard', 'face', 'build'].flatMap(k => SHOP[k].map((_, i) => k + i));
 // The little picture on a tile
 function sample(kind, i, { hex, kind: gear }) {
+  const two = TWO[hex];
   if (kind === 'head') return `<svg class="hat" aria-hidden="true"><use href="#h-${gear || 'hair'}"/></svg>`;
   if (kind === 'who') return `<i class="who" style="--x:${i % 5};--y:${i / 5 | 0}"></i>`;
   if (['hair', 'beard', 'face', 'build'].includes(kind)) return `<i class="look" style="--x:${LOOKS.indexOf(kind + i) % 6};--y:${LOOKS.indexOf(kind + i) / 6 | 0}"></i>`;
   if (kind === 'engine' || kind === 'horn') return `<svg class="wave" viewBox="0 0 44 26" aria-hidden="true"><path d="${Array.from({ length: 11 }, (_, k) => { const h = 2 + 10 * Math.abs(Math.sin((k + 1) * (1.3 + i * 0.83) + i * 2 + (kind === 'horn' ? 1 : 0))); return `M${2 + k * 4} ${(13 - h).toFixed(1)}v${(2 * h).toFixed(1)}`; }).join('')}"/></svg>`;
-  if (kind === 'under') return hex ? `<i style="border-radius:50%;width:54px;height:20px;margin:7px 0;box-shadow:none;background:radial-gradient(closest-side,${hex === 'rainbow' ? '#fff,#f3a 30%,#53f 55%,#0ff8 75%' : `#fff,${hex} 45%`},#0000)"></i>` : '<i class="none"></i>';
+  if (kind === 'under') return hex ? `<i style="border-radius:50%;width:54px;height:20px;margin:7px 0;box-shadow:none;background:radial-gradient(closest-side,${two ? `#fff,${two[1]} 30%,${two[0]} 62%` : hex === 'rainbow' ? '#fff,#f3a 30%,#53f 55%,#0ff8 75%' : `#fff,${hex} 45%`},#0000)"></i>` : '<i class="none"></i>';
   if (kind === 'wrap') return `<i style="background:${WRAP[i]}"></i>`;
   const own = OWN[kind], c = metal(hex || own || '#0000');
   if (!hex && !own) return '<i class="none"></i>';
   if (kind === 'rim') return `<i class="ring" style="background:${c}"></i>`;
-  if (kind === 'trail') return `<i style="border-radius:12px 40px 40px 12px;height:16px;margin:9px 0;width:52px;background:linear-gradient(90deg,#0000,${hex === 'rainbow' ? '#f33,#fb3,#3f4,#3cf,#a3f' : hex})"></i>`;
-  if (kind === 'smoke') { const c = hex === 'rainbow' ? ['#ff5a5a', '#59ff8a', '#5aa8ff'] : Array(3).fill(hex || own); return `<i style="background:radial-gradient(circle at 30% 62%,${c[0]},#0000 38%),radial-gradient(circle at 56% 38%,${c[1]},#0000 42%),radial-gradient(circle at 76% 66%,${c[2]},#0000 34%),#0b0c0e"></i>`; }
-  if (kind === 'glow') return `<i class="ring lamp" style="background:${hex === 'rainbow' ? RAINBOW : hex};--c:${hex === 'rainbow' ? '#fff8' : hex}"></i>`;
+  if (kind === 'trail') return `<i style="border-radius:12px 40px 40px 12px;height:16px;margin:9px 0;width:52px;background:linear-gradient(90deg,#0000,${two ? `${two[0]},${two[1]},${two[0]}` : hex === 'rainbow' ? '#f33,#fb3,#3f4,#3cf,#a3f' : hex})"></i>`;
+  if (kind === 'smoke') { const c = two ? [two[0], two[1], two[0]] : hex === 'rainbow' ? ['#ff5a5a', '#59ff8a', '#5aa8ff'] : Array(3).fill(hex || own); return `<i style="background:radial-gradient(circle at 30% 62%,${c[0]},#0000 38%),radial-gradient(circle at 56% 38%,${c[1]},#0000 42%),radial-gradient(circle at 76% 66%,${c[2]},#0000 34%),#0b0c0e"></i>`; }
+  if (kind === 'glow') return `<i class="ring lamp" style="background:${two ? `linear-gradient(90deg,${two[0]} 35%,${two[1]} 65%)` : hex === 'rainbow' ? RAINBOW : hex};--c:${two ? two[1] : hex === 'rainbow' ? '#fff8' : hex}"></i>`;
   return `<i style="background:${c}"></i>`;
 }
 
@@ -107,8 +120,8 @@ export function drawGarage($, save, tab, trying) {
   const { cash } = save;
   $('tabs').innerHTML = TABS.map(([name], i) => `<button role="tab" id="tab-${i}" data-tab="${i}" aria-selected="${tab === i}">${name}</button>`).join('');
   const button = (kind, i, look, inside) => `<button class="${look}${trying?.kind === kind && trying.i === i ? ' try' : ''}" id="${kind}-${i}" data-kind="${kind}" data-i="${i}" aria-pressed="${fitted(save, kind) === i}">${inside}</button>`;
-  const tag = (kind, i, item, on = 'On', off = '') => fitted(save, kind) === i ? on : shut(kind, i) ? 'Full game' : has(save, kind, i) ? off : item.cost === null ? 'Story' : `<span class="${cash >= item.cost ? 'can' : ''}">${dollars(item.cost)}</span>`;
-  const all = kind => list(save, kind).map((item, i) => kind === 'bike' ? button(kind, i, 'row bike', `<div><b>${item.name}</b><small>${item.about}</small></div><span>${tag(kind, i, item, 'Riding', 'Ride')}</span>`)
+  const tag = (kind, i, item, on = 'On', off = '') => fitted(save, kind) === i ? on : shut(kind, i) ? 'Full game' : has(save, kind, i) ? off : item.ryd ? `<span class="ryds">${coin}${item.ryd}</span>` : item.cost === null ? 'Story' : `<span class="${cash >= item.cost ? 'can' : ''}">${dollars(item.cost)}</span>`;
+  const all = kind => list(save, kind).map((item, i) => item.ryd && !shop.open && !has(save, kind, i) ? '' : kind === 'bike' ? button(kind, i, 'row bike', `<div><b>${item.name}</b><small>${item.about}</small></div><span>${tag(kind, i, item, 'Riding', 'Ride')}</span>`)
     : kind === 'map' ? button(kind, i, 'row hp', `<b>${item.hp}<small>hp</small></b><div><b>${item.name}</b><small>${mph(item.top)} ${per()}</small><i style="--w:${item.hp / 0.8}%"></i></div><span>${tag(kind, i, item, 'Fitted', 'Fit')}</span>`)
       : button(kind, i, 'tile', `${sample(kind, i, item)}${item.name}<span>${tag(kind, i, item) || '&nbsp;'}</span>`)).join('');
   $('shelf').innerHTML = TABS[tab][1].map(([kind, title]) => kind === 'shell' && !['beanie', 'cap', 'helmet', 'cross'].includes(outfit(save, trying).look.head) ? '' : `<h3>${title}</h3><div class="${kind === 'bike' || kind === 'map' ? 'rows' : ['head', 'hair', 'beard', 'face', 'build', 'who'].includes(kind) ? 'tiles few' : 'tiles'}">${all(kind)}</div>`).join('')
@@ -117,9 +130,23 @@ export function drawGarage($, save, tab, trying) {
   $('offer').hidden = !trying;
   if (!trying) return;
   const item = list(save, trying.kind)[trying.i], short = item.cost === null ? 1 : item.cost - cash, title = TABS.flatMap(t => t[1]).find(([k]) => k === trying.kind)[1];
-  const sell = shut(trying.kind, trying.i) && '<button id="buy" data-go="full">Full game</button>';
-  $('offer').innerHTML = `<div><b>${item.name}</b><small>${trying.kind === 'bike' ? item.about : trying.kind === 'map' ? `${item.hp} hp, ${mph(item.top)} ${per()}` : title}</small></div>${sell || `<button id="buy" ${short > 0 ? 'disabled' : ''}>${item.cost === null ? 'From the story' : short > 0 ? `${dollars(short)} short` : `Buy ${dollars(item.cost)}`}</button>`}`;
+  const want = item.ryd && lacking(save, item.ryd);
+  const sell = item.ryd ? (want ? `<button id="buy" data-go="ryd">Get ${coin}${want} more</button>` : `<button id="buy">Buy ${coin}${item.ryd}</button>`) : shut(trying.kind, trying.i) && '<button id="buy" data-go="full">Full game</button>';
+  $('offer').innerHTML = `<div><b>${item.name}</b><small>${trying.kind === 'bike' ? item.about : trying.kind === 'map' ? `${item.hp} hp, ${mph(item.top)} ${per()}` : item.ryd ? `${title}. ${dear(item.ryd)} in tokens` : title}</small></div>${sell || `<button id="buy" ${short > 0 ? 'disabled' : ''}>${item.cost === null ? 'From the story' : short > 0 ? `${dollars(short)} short` : `Buy ${dollars(item.cost)}`}</button>`}`;
 }
+// The shop for Ryder Tokens: the ten things, and under them the packs.
+export const drawExclusive = save => EXCLUSIVE.map(({ kind, i, item }) => `<button class="only" data-show="${kind}-${i}">${sample(kind, i, item)}<b>${item.name}<small>${TABS.flatMap(t => t[1]).find(([k]) => k === kind)[1]}</small></b><span>${has(save, kind, i) ? (fitted(save, kind) === i ? 'On' : 'Yours') : `${coin}${item.ryd}<small>${dear(item.ryd)}</small>`}</span><em>${item.about}</em></button>`).join('');
+// What the server says he owns, in the garage: true when something he wore is no longer his.
+export function settleUp(save, items) {
+  let lost = false;
+  for (const { kind, i, item } of EXCLUSIVE) {
+    const mine = owned(save, kind), at = mine.indexOf(i), his = items.includes(`${kind}:${item.name}`);
+    if (his && at < 0) mine.push(i);
+    if (!his && at >= 0) { mine.splice(at, 1); if (fitted(save, kind) === i) { save.fit[kind] = 0; lost = true; } }
+  }
+  return lost;
+}
+export const tabOf = kind => TABS.findIndex(t => t[1].some(([k]) => k === kind));
 // Three places to keep a whole look, and one button for something nobody chose.
 const LOOK = Object.keys(SHOP).filter(k => !['bike', 'who', 'engine', 'horn'].includes(k)), SLOTS = 3;
 const drawLooks = save => `<button class="row" id="dice"><b>Surprise me<small>A new look out of everything you own</small></b><span>Mix</span></button><h3>Saved looks</h3><div class="rows">${Array.from({ length: SLOTS }, (_, i) => { const l = save.looks_?.[i]; return `<div class="row kept"><b>Look ${i + 1}<small>${l ? l.name : 'Empty'}</small></b><button data-wear="${i}" ${l ? '' : 'disabled'}>Wear</button><button data-keep="${i}">Save</button></div>`; }).join('')}</div>`;

@@ -105,6 +105,7 @@ const MOTORS = {
   two: { idle: 24, full: 178, at: [0], ring: 310, fade: 0.0042, noise: 0.55, dull: 3600, level: 0.33 },
   twin: { idle: 7, full: 46, at: [0, 0.4375], ring: 78, fade: 0.021, noise: 0.4, dull: 1500, level: 0.26 },
   four: { idle: 11, full: 112, at: [0, 0.25, 0.5, 0.75], ring: 190, fade: 0.0062, noise: 0.35, dull: 4200, level: 0.2 },
+  v8: { idle: 6, full: 41, at: [0, 0.21, 0.5, 0.69], ring: 58, fade: 0.026, noise: 0.42, dull: 1500, level: 0.2 },
   jet: { idle: 60, full: 150, at: [0], ring: 0, fade: 0, noise: 1, dull: 5200, level: 0.28, smooth: true },
   hover: { idle: 30, full: 96, at: [0], ring: 0, fade: 0, noise: 0.06, dull: 2600, level: 0.18, smooth: true },
 };
@@ -147,6 +148,7 @@ const HORNS = {
   ahooga: () => { beep('sawtooth', 190, 0.2, 0, 0.3, 2.5); beep('square', 188, 0.07, 0, 0.3, 2.5); beep('sawtooth', 470, 0.2, 0.3, 0.55, 0.42); beep('square', 466, 0.07, 0.3, 0.55, 0.42); },
   tune: () => { [[392, 0], [392, 0.13], [392, 0.26], [523, 0.39], [659, 0.65], [392, 0.91], [392, 1.04], [392, 1.17], [523, 1.3], [659, 1.56]].forEach(([f, from], i) => { const long = f > 500 ? 0.22 : 0.1; beep('sawtooth', f, 0.12, from, long, 0.99); beep('square', f * 1.5, 0.05, from, long, 0.99); }); }, // La Cucaracha: nobody owns it
   duck: () => { for (const from of [0, 0.2]) { beep('sawtooth', 620, 0.17, from, 0.14, 0.62); beep('square', 930, 0.07, from, 0.13, 0.6); } },
+  stadium: () => { for (const [from, long] of [[0, 0.12], [0.17, 0.12], [0.34, 0.12], [0.51, 0.85]]) for (const f of [466, 470, 587, 698]) beep('sawtooth', f, 0.075, from, long, 0.985); },
   laser: () => { for (const from of [0, 0.13, 0.26]) beep('square', 1900, 0.12, from, 0.12, 0.09); },
 };
 export function sound(name) { if (!ctx || !HORNS[name]) return false; HORNS[name](); return true; }

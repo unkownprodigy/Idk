@@ -27,7 +27,7 @@ export function drawJobs($, save) {
   $('today').innerHTML = today(day).map((t, i) => `<li class="${fresh.done[i] ? 'done' : ''}"><b>${t.text}</b><span>${fresh.done[i] ? 'Done' : dollars(t.cash)}</span><em style="--w:${Math.round((fresh.done[i] ? 1 : fresh.n[i] / t.n) * 100)}%"></em></li>`).join('');
   $('streak').textContent = fresh.row > 1 ? `${fresh.row} days in a row` : 'They fill up while you ride. New ones tomorrow';
   $('jobs').innerHTML = JOBS.map(j => row(save, j, `${j.text}`)).join('');
-  $('hidden').innerHTML = `<b>Hidden tokens<small>${save.coins.length === COINS ? 'You found them all' : 'In the open world. Some need a jump'}</small></b><span>${save.coins.length} / ${COINS}</span>`;
+  $('hidden').innerHTML = `<b>Hidden coins<small>${save.coins.length === COINS ? 'You found them all' : 'In the open world. Some need a jump'}</small></b><span>${save.coins.length} / ${COINS}</span>`;
   $('fun').innerHTML = FUN.map(f => { const open = have >= f.stars; return `<button class="row switch" role="switch" data-fun="${f.id}" aria-checked="${!!(open && save.fun[f.id])}" ${open ? '' : 'disabled'}><b>${f.name}<small>${open ? f.about : `Opens at ${f.stars} stars`}</small></b>${open ? '<em></em>' : `<span>${use('lock')}</span>`}</button>`; }).join('');
 }
 // How to do the newer things, with keys and with thumbs.

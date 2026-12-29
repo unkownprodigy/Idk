@@ -2,7 +2,7 @@
 // y up, x to his right, forward -z, and the origin at the top of his neck.
 import * as THREE from 'three';
 import { lit } from './night.js';
-import { WRAPS } from './livery.js';
+import { WRAPS, wClock } from './livery.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -12,14 +12,15 @@ export function finish(colour = '#ffffff') {
   const m = new THREE.MeshStandardMaterial({ name: 'finish', vertexColors: true, roughness: 1, metalness: 1, side: THREE.DoubleSide });
   const coat = { value: new THREE.Color(colour) }, rim = { value: new THREE.Vector4(0, 0, 0, 0) }, led = { value: new THREE.Vector4(0, 0, 0, 0) }, feel = { value: new THREE.Vector3(0, 0, 0) }, wrap = { value: 0 }, ink = { value: new THREE.Color('#fff') };
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { coat, rim, led, feel, wrap, ink });
+    Object.assign(s.uniforms, { coat, rim, led, feel, wrap, ink, wClock });
     s.vertexShader = 'attribute vec4 finish;varying vec4 vFinish;varying vec3 vSpot,vWay;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinish=finish;vSpot=position;vWay=normal;');
     s.fragmentShader = 'uniform vec3 coat,feel;uniform vec4 rim,led;varying vec4 vFinish;varying vec3 vSpot,vWay;\n' + s.fragmentShader.replace('#include <common>', '#include <common>' + WRAPS).replace('#include <color_fragment>', `#include <color_fragment>
       float isRim=step(.3,vFinish.w)*step(vFinish.w,.7), isLed=step(.7,vFinish.w);
+      wFace=abs(dot(normalize(vNormal),normalize(vViewPosition)));
       diffuseColor.rgb*=vFinish.z>.5?livery(coat,vSpot,normalize(vWay)):vec3(1.);
       diffuseColor.rgb=mix(mix(diffuseColor.rgb,rim.rgb,isRim*rim.a),vec3(.01),isLed);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(vFinish.x,feel.x,vFinish.z*feel.z);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=mix(vFinish.y,feel.y,vFinish.z*feel.z);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=led.rgb*isLed*led.a;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=led.rgb*isLed*led.a+wGlow*step(.5,vFinish.z);');
   };
   m.customProgramCacheKey = () => 'finish';
   Object.assign(m.userData, { coat, rim, led, feel, wrap, ink, same: 'finish' });
@@ -189,6 +190,18 @@ const GEAR = {
         return new THREE.Vector3(p.x * (1 + out / l), p.y, p.z * (1 + out / l));
       }), '#ffffff', 0.95, 0, 1],
     ];
+  },
+  // A crown: a band with eight points, a ball on each, stones round it. It sits on his hair.
+  crown: () => {
+    const GOLD = '#f0b429', at = (a, y, out = 0) => new THREE.Vector3(Math.sin(a) * (0.375 + out + y * 0.16), 0.3 + y, -Math.cos(a) * (0.415 + out + y * 0.16) + 0.03), point = a => 1 - Math.abs((a / TAU * 8 % 1 + 1) % 1 * 2 - 1);
+    const tall = a => 0.12 + 0.17 * point(a) ** 1.25, side = (out, turn) => skin(192, 6, (s, t) => { const a = (turn ? s - 0.5 : 0.5 - s) * TAU; return at(a, t * tall(a), out); });
+    const parts = [[side(0.012, false), GOLD, 0.2, 1, 0], [side(-0.012, true), GOLD, 0.26, 1, 0]];
+    for (const y of [0.012, 0.085]) parts.push([new THREE.TorusGeometry(1, 0.045, 8, 72).rotateX(Math.PI / 2).scale(0.387 + y * 0.16, 0.4, 0.427 + y * 0.16).translate(0, 0.3 + y, 0.03), GOLD, 0.18, 1, 0]);
+    for (let i = 0; i < 8; i++) {
+      const tip = at((i + 0.5) / 8 * TAU, 0.3), gem = at((i + 0.5) / 8 * TAU, 0.05, 0.02);
+      parts.push([new THREE.SphereGeometry(0.03, 12, 8).translate(tip.x, tip.y, tip.z), GOLD, 0.16, 1, 0], [new THREE.OctahedronGeometry(0.034, 1).translate(gem.x, gem.y, gem.z), ['#d0102a', '#1450e0'][i % 2], 0.08, 0.2, 0]);
+    }
+    return parts;
   },
   // A cap, worn backwards
   cap: () => {

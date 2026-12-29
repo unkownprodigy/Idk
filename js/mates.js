@@ -10,7 +10,7 @@ import { Legs } from './limbs.js';
 import { Glide } from './glide.js';
 import { finish, thin } from './wardrobe.js';
 import { materials } from './parts.js';
-import { dress, glint } from './livery.js';
+import { dress, glint, MOVING } from './livery.js';
 import { place, gap, RADIUS } from './track.js';
 import { DRAG, HANDS } from './score.js';
 import { Crew } from './crew.js';
@@ -144,7 +144,7 @@ export class Puppet {
     if (!m.on) { if (this.group.visible) { this.hide(); this.reset(); } return; }
     if (m.down) return this.tumble(m, dt, eye, near);
     if (this.wreck) this.reset();
-    if (this.who.glow === 'rainbow') glint(this.bike.paint, clock);
+    if (this.who.glow === 'rainbow' || MOVING.includes(this.who.glow)) glint(this.bike.paint, clock);
     const { ride, tricks } = m, { bike, body, shapes: { fit } } = this, p = m.free ? { x: m.px, z: m.pz, yaw: m.yaw } : place(m.d), across = m.free ? 0 : m.x, yaw = p.yaw - (m.free ? 0 : m.heading);
     at.set(p.x + across * Math.cos(p.yaw), 0, p.z - across * Math.sin(p.yaw));
     if (this.was && this.was.distanceTo(at) > 25) this.reset(); // put somewhere new

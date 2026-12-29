@@ -210,7 +210,7 @@ export class Figure {
     this.gear.scale.setScalar(size(head, hair));
     if (glasses) this.glasses.geometry = glasses;
     this.gear.geometry = kind || this.gear.geometry;
-    const worn = { hair: !head && !hair, studs: !covers(head) && head !== 'mask', head: !covers(head) };
+    const worn = { hair: (!head || head === 'crown') && !hair, studs: !covers(head) && head !== 'mask', head: !covers(head) };
     for (const m of this.above) m.userData.off = m === this.gear ? !kind : m === this.mask ? head !== 'mask' : m === this.bandana ? face !== 'bandana' || covers(head) || head === 'mask' : m === this.hair ? !locks : m === this.glasses ? !glasses : !worn[m.name];
     this.showHead(true);
   }
@@ -270,7 +270,7 @@ export class Figure {
       g.setAttribute('finish', new THREE.BufferAttribute(new Uint8Array(out.finish), 4, true)).setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(out.skinIndex), 4)).setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(out.skinWeight), 4, true));
       return g.setIndex(index);
     };
-    const bare = head ? [] : hair ? ['studs'] : ['hair', 'studs'], cloth = ['position', 'normal', 'color', 'uv', 'skinIndex', 'skinWeight'];
+    const bare = head && head !== 'crown' ? [] : hair ? ['studs'] : ['hair', 'studs'], cloth = ['position', 'normal', 'color', 'uv', 'skinIndex', 'skinWeight'];
     this.near = [
       this.piece(join([shapes.hoodie, shapes.sleeves], 1, cloth), stuff.fleece), this.piece(join([shapes.jeans], 1, cloth), stuff.denim), this.piece(join([shapes.uppers], 1, cloth), stuff.leather),
       ...covers(head) ? [] : [this.piece(join([shapes.head], 1, cloth), stuff.skin)],

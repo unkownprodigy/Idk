@@ -78,7 +78,7 @@ const made = {};
 // from: under a hat hair only shows below it.
 export function hairdo(kind, head) {
   if (!HAIR[kind]) return null;
-  const from = !head ? 9 : head === 'cap' || head === 'beanie' ? 0.06 : -0.3, key = kind + from;
+  const from = !head || head === 'crown' ? 9 : head === 'cap' || head === 'beanie' ? 0.06 : -0.3, key = kind + from;
   if (key in made) return made[key];
   seed = 77;
   const parts = HAIR[kind](from);

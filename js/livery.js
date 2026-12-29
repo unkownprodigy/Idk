@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 // The wraps, drawn in the shader from where a point lies on the bike. c: the paint. p, n: the point and the way it faces. ink: black on light paint, white on dark.
 export const WRAPS = /* glsl */`
-  uniform int wrap; uniform vec3 ink;
+  uniform int wrap; uniform vec3 ink; uniform float wClock; float wFace=1.; vec3 wGlow=vec3(0.); // wFace: 1 where it faces us, 0 at its edge
   float wHash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
   float wFuzz(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(wHash(i),wHash(i+vec2(1.,0.)),f.x),mix(wHash(i+vec2(0.,1.)),wHash(i+1.),f.x),f.y); }
   float wCut(float edge,float v){ float w=fwidth(v)*.75+1e-5; return smoothstep(edge-w,edge+w,v); }
@@ -47,21 +47,36 @@ export const WRAPS = /* glsl */`
       c=mix(c,vec3(.93,.03,.28),wCut(.66,wFuzz(r))); c=mix(c,vec3(.0,.62,.86),wCut(.68,wFuzz(r*1.1+11.))); c=mix(c,vec3(.72,.9,.03),wCut(.71,wFuzz(r*1.25+23.)));
       return mix(c,ink,wCut(.86,wFuzz(q*15.+3.)));
     }
+    if(wrap==10){ // lava: dark crust drifting over what glows under it
+      vec2 r=q*2.3+vec2(wClock*.07,-wClock*.03); r+=.55*vec2(wFuzz(r*1.4+wClock*.05),wFuzz(r*1.4+7.)); float a=abs(wFuzz(r*1.7)-.5)*2., b=abs(wFuzz(r*3.9+13.)-.5)*2., hot=1.-min(a*1.25,b*1.7+.1), beat=.82+.18*sin(wClock*1.3+q.x*2.);
+      vec3 crust=vec3(.012,.008,.008)+.03*wFuzz(q*22.); vec3 melt=mix(vec3(.9,.035,.0),vec3(1.9,.62,.05),smoothstep(.74,.98,hot)); float k=smoothstep(.52,.8,hot); wGlow=melt*beat*k*.75; return mix(crust,melt*.5,k);
+    }
+    if(wrap==11){ // circuit: tracks with light running along them
+      vec2 g=q*5.2, i=floor(g), f=fract(g)-.5; float h=wHash(i), w=.045+fwidth(g.x)*.6, line, run;
+      if(h<.4){ line=abs(f.y); run=g.x; } else if(h<.72){ line=abs(f.x); run=g.y; } else { vec2 o=h<.86?f+.5:f-.5; line=abs(length(o)-.5); run=g.x+g.y; }
+      float on=1.-smoothstep(w,w+.05,line), dot_=step(.9,h)*(1.-smoothstep(.13,.17,length(f))), go=pow(.5+.5*sin(run*1.1-wClock*3.2+h*3.),6.);
+      vec3 board=vec3(.006,.012,.016), track=vec3(.02,.2,.26); float k=max(on,dot_); wGlow=vec3(.05,.75,1.)*(go*.95+.06)*k; return mix(board,track,k);
+    }
+    if(wrap==12){ // chameleon: another colour from every side
+      float t=(1.-wFace)*1.15+dot(n,vec3(.22,.3,.18))+wFuzz(q*.8)*.12; vec3 a=vec3(.02,.36,.42), b=vec3(.2,.03,.52), d=vec3(.72,.03,.3), e=vec3(.95,.42,.05);
+      c=mix(a,b,smoothstep(.0,.35,t)); c=mix(c,d,smoothstep(.35,.7,t)); c=mix(c,e,smoothstep(.7,1.1,t)); return c*(.9+.35*wHash(floor(q*150.)));
+    }
     // a night sky
     float a=wFuzz(q*1.5)*.6+wFuzz(q*3.6+5.)*.4, b=wFuzz(q*2.2+31.); vec2 g=q*13., i=floor(g); float h=wHash(i);
     c=mix(vec3(.006,.008,.035),vec3(.2,.025,.34),smoothstep(.35,.75,a)); c=mix(c,vec3(.015,.2,.42),smoothstep(.55,.9,b)*.8);
     vec2 d=fract(g)-.5-(vec2(wHash(i+3.),wHash(i+7.))-.5)*.6;
     return c+vec3(.9,.94,1.)*step(.72,h)*smoothstep(.16*(h-.4),0.,length(d))*2.;
   }`;
+export const wClock = { value: 0 }; // seconds, for the wraps that move
 const V3 = '\nvSpot=position;vWay=normal;';
 // Lets a material wear a wrap.
 export function wrapped(m) {
   const wrap = { value: 0 }, ink = { value: new THREE.Color('#fff') }, before = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = (s, r) => {
     before.call(m, s, r);
-    Object.assign(s.uniforms, { wrap, ink });
+    Object.assign(s.uniforms, { wrap, ink, wClock });
     s.vertexShader = 'varying vec3 vSpot,vWay;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + V3);
-    s.fragmentShader = 'varying vec3 vSpot,vWay;\n' + s.fragmentShader.replace('#include <common>', '#include <common>' + WRAPS).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=livery(diffuseColor.rgb,vSpot,normalize(vWay));');
+    s.fragmentShader = 'varying vec3 vSpot,vWay;\n' + s.fragmentShader.replace('#include <common>', '#include <common>' + WRAPS).replace('#include <color_fragment>', '#include <color_fragment>\nwFace=abs(dot(normalize(vNormal),normalize(vViewPosition)));diffuseColor.rgb=livery(diffuseColor.rgb,vSpot,normalize(vWay));').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=wGlow;');
   };
   m.customProgramCacheKey = () => key + 'wrap';
   Object.assign(m.userData, { wrap, ink });
@@ -83,8 +98,15 @@ const seen = new THREE.Color();
 export const inkOn = hex => { seen.set(hex); return seen.r * 0.3 + seen.g * 0.59 + seen.b * 0.11 > 0.16 ? '#08090a' : '#f2f2ef'; };
 // Metal paint and rims shine; the rest are as glossy as they were.
 export const METALS = { '#dfe3e8': [0.09, 1], '#d9a62e': [0.17, 1] }; // [roughness, metalness]
+// Colours that never stay the same, besides 'rainbow'. They change slowly: nothing here may flash. along: further down a trail.
+export const MOVING = ['siren', 'fire', 'miami'];
+const other = new THREE.Color(), SIDES = { siren: ['#ff1420', '#1f3cff'], fire: ['#ff3a08', '#ffa11e'], miami: ['#ff2a9c', '#19d8ff'] };
+export function hue(name, clock, out, along = 0) {
+  const s = name === 'fire' ? 0.5 + 0.28 * Math.sin(clock * 5.1 + along * 9) + 0.22 * Math.sin(clock * 8.3 + 1 + along * 5) : 0.5 + 0.5 * Math.sin(clock * 5 - along * 6.3), k = Math.min(1, Math.max(0, name === 'siren' ? s * 2.4 - 0.7 : s));
+  return out.set(SIDES[name][0]).lerp(other.set(SIDES[name][1]), k);
+}
 // The colour of the lights now. 'rainbow' goes round.
-export const shine = (glow, clock, out = seen) => glow === 'rainbow' ? out.setHSL(clock * 0.22 % 1, 1, 0.5) : out.set(glow || '#000');
+export const shine = (glow, clock, out = seen) => MOVING.includes(glow) ? hue(glow, clock, out) : glow === 'rainbow' ? out.setHSL(clock * 0.22 % 1, 1, 0.5) : out.set(glow || '#000');
 
 // A soft ring of light round a wheel, to go with the bright one in it.
 let light;

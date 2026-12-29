@@ -15,8 +15,9 @@ import { loadRider, Figure, pose, FUN } from './figure.js';
 import { Gang, away } from './mates.js';
 import { Friends, plain } from './friends.js';
 import { canPlay, enter, newCode } from './online.js';
-import { SHOP, drawGarage, outfit, owned, has, give, putOn, list, dressed, keepLook, wearLook, surprise } from './garage.js';
-import { dressUp, lightUp } from './livery.js';
+import { SHOP, drawGarage, outfit, owned, has, give, putOn, list, dressed, keepLook, wearLook, surprise, drawExclusive, tabOf, coin, shop, settleUp } from './garage.js';
+import { PACKS, SHORT, TEST, ADULT, WHY, ask, blank, extra, known, spend, topUp, wallet, welcome } from './ryder.js';
+import { dressUp, lightUp, wClock, hue } from './livery.js';
 import { materials } from './parts.js';
 import { buildSurron } from './surron.js';
 import { padMenus } from './pad.js';
@@ -141,6 +142,7 @@ const raised = new THREE.Matrix4().makeTranslation(0, 0.03, 0);
 let film_ = 0; // the filter on photos and replays, from FILMS in post.js
 const paint = () => {
   flash.value = showroom ? 0 : night.value * (0.4 + 0.6 * Math.max(cine, rush)) + (1 - night.value) * 0.4;
+  wClock.value = clock % 3600;
   lightUp(materials(), glow, clock, showroom ? 1 : Math.max(night.value, dusk.value * 0.5));
   grime.value = showroom ? 0 : dirt; soak.value = showroom ? 0 : storm.value || rain.value * 0.35; // washed for the garage
   rider.group.visible = !showroom || tab >= 2;
@@ -257,6 +259,58 @@ async function together(how) {
   busy = false;
   if (page) drawPage();
 }
+// ---- Ryder Tokens. In a test they are only on this device; otherwise the server (server/tokens) keeps them, and this shows what it said last.
+const purse = { said: '', busy: false, sure: '', age: false };
+if (native) shop.open = false; // Apple sells such things itself or not at all
+function tell(text) { purse.said = text; if (page === 'ryd') $('rydsaid').textContent = text; else if (page === 'garage') { drawPage(); if (trying) $('offer').querySelector('small').textContent = text; } }
+function bought() { if (settleUp(save, wallet(save).items) && page !== 'garage') dressAll(); }
+// One request at a time. done: what to do when it worked, and what to say.
+async function deal(what, body, done) {
+  if (purse.busy) return;
+  purse.busy = true; purse.sure = '';
+  try {
+    if (!save.rydkey && what !== 'new') { const first = await ask('new'); save.rydkey = first.key; save.ryd = known(first); store(); }
+    const said = await ask(what, { key: save.rydkey, ...body });
+    save.ryd = known(said);
+    purse.said = done?.(said) || purse.said;
+    bought(); store();
+  } catch (e) { purse.said = WHY[e.message] || WHY.off; if (page === 'garage') { purse.busy = false; return tell(purse.said); } }
+  purse.busy = false;
+  if (page) { const at = $(page).scrollTop; drawPage(); $(page).scrollTop = at; }
+}
+function visit() { // he opens the shop
+  purse.said = ''; purse.sure = ''; purse.age = false;
+  if (!TEST) { if (!save.rydkey) purse.said = 'Opening the shop...'; return deal('me', {}, () => ' '); }
+  if (welcome(wallet(save))) { store(); purse.said = 'Welcome! 500 RYD are yours to try things out'; setTimeout(() => { kaching(0.6); chime([523, 659, 784]); }, 200); }
+}
+function pack(i) {
+  if (!TEST) {
+    if (save.rydage === undefined) { purse.age = true; purse.want = i; drawPage(); $('years').focus(); return; }
+    if (!save.rydage) return tell('Ask a parent or guardian to buy a code for you. Then type it in below');
+    if (!PACKS[i].link) return tell('That pack isn\'t for sale yet');
+    window.open(PACKS[i].link, '_blank', 'noopener');
+    return tell('Your code comes with the receipt. Type it in below');
+  }
+  const got = topUp(wallet(save), i), at = $('ryd').scrollTop;
+  store(); kaching(0.8); chime([523, 659, 784, 1047]); buzz([20, 30, 40]);
+  purse.said = `+${got.toLocaleString('en-US')} test tokens. No money was taken`;
+  drawPage(); $('ryd').scrollTop = at; $('packs').querySelector(`[data-pack="${i}"]`).focus({ preventScroll: true });
+}
+function aged() { // only whether he is old enough is kept, and only here
+  const n = Math.floor(+$('years').value);
+  if (!(n > 0 && n < 120)) return tell('Type your age first');
+  save.rydage = n >= ADULT; store(); purse.age = false; $('years').value = '';
+  drawPage(); pack(purse.want);
+}
+function typed() { // one box for both: a code from a receipt, or his own from another device
+  const text = $('rydcode').value.trim(), own = /^(RYD[- ]?)?([A-Z2-9]{5}[- ]?){4}$/i.test(text);
+  if (!text) return tell('Type your code first');
+  const clear = () => { $('rydcode').value = ''; };
+  if (!own) { purse.said = 'Checking...'; drawPage(); return deal('redeem', { code: text }, said => { clear(); kaching(0.8); chime([523, 659, 784, 1047]); buzz([20, 30, 40]); return `+${said.got.toLocaleString('en-US')} RYD. Thank you!`; }); }
+  const w = wallet(save);
+  if (save.rydkey && (w.items.length || w.have > 100) && purse.sure !== text) { purse.sure = text; return tell('This swaps your tokens for those of the other code. Save your own recovery code first, then tap again'); }
+  return deal('me', { key: text }, () => { save.rydkey = text.toUpperCase(); clear(); return 'Your tokens are back'; });
+}
 const card = () => ({ name: save.name, bike: save.bike, ...outfit(save) });
 const share = () => friends.send(mode === 'menu' || paused ? null : { ...him(), ...mode === 'foot' && { px: park.x, pz: park.z, yaw: park.yaw }, heading, ride, tricks, down: mode === 'crash', fell: why });
 let joined = 0, bumped = 0, why = '';
@@ -271,7 +325,7 @@ function rideAlong(dt) {
     if (!m.on || m.down || !m.ride || m.ride.air || m.free !== free || (m.ride.rearSpin || 0) - m.ride.speed / UNITS < 9) continue;
     const p = free ? { x: m.px, z: m.pz } : spotAt(m.d, m.x), at = Array.isArray(p) ? { x: p[0], z: p[1] } : p, mine_ = smokeHex;
     if (!Number.isFinite(at.x) || Math.hypot(at.x - camera.position.x, at.z - camera.position.z) > 150) continue;
-    smokeHex = /^(#[0-9a-f]{6}|rainbow)$/i.test(m.card?.smoke) ? m.card.smoke : '';
+    smokeHex = /^(#[0-9a-f]{6}|rainbow|miami)$/i.test(m.card?.smoke) ? m.card.smoke : '';
     puff(V(at.x, (free ? land.height(at.x, at.z) : 0) + 0.3, at.z), V(0, 2, 0), 30 * dt, 1.4, true);
     smokeHex = mine_;
   }
@@ -365,7 +419,7 @@ function puff(at, velocity, amount, size = 1, tyre = false) {
     o.age = 0;
     o.life = tyre ? 1.1 + Math.random() * 1.1 : 0.7 + Math.random() * 0.7;
     o.thick = tyre ? 0.42 : 0.3;
-    if (tyre) puffDye.set(smokeHex === 'rainbow' ? `hsl(${Math.floor(clock * 150 % 360)},90%,62%)` : smokeHex || '#dcdad6');
+    if (tyre && smokeHex === 'miami') hue('miami', clock * 0.7, puffDye, 0); else if (tyre) puffDye.set(smokeHex === 'rainbow' ? `hsl(${Math.floor(clock * 150 % 360)},90%,62%)` : smokeHex || '#dcdad6');
     puffGeo.attributes.dye.setXYZW(nextPuff, puffDye.r, puffDye.g, puffDye.b, tyre ? 1 : 0);
     puffGeo.attributes.dye.needsUpdate = true;
   }
@@ -1967,6 +2021,7 @@ function show(name) {
   else if (name !== 'replay' && tape.on) { tape.stop(); filming = false; if (paused) pauseAudio(true); follow(); }
   $('watch').hidden = tape.seconds < 2;
   orbit = name === 'photo' ? orbit || { turn: going() + 0.9, tilt: 0.12, far: 13 } : null;
+  if (name === 'ryd') visit();
   if (name !== 'clip') $('footage').pause();
   if (name !== 'photo' && shade !== null) { shade = null; hour(job ? job.job.hour : save.time); follow(); }
   if (name === 'photo') $('snapped').textContent = '';
@@ -1998,6 +2053,14 @@ function aside() {
 }
 function drawPage() {
   const n = save.stats;
+  $('rydpill').hidden = $('ryds').hidden = !shop.open;
+  { const n = wallet(save).have.toLocaleString('en-US'); for (const id of ['rydpill', 'ryds', 'ryds2']) $(id).querySelector('b').textContent = n; for (const id of ['rydpill', 'ryds']) $(id).setAttribute('aria-label', `${n} Ryder Tokens. Open the shop`); }
+  if (page === 'ryd') {
+    $('rydsaid').textContent = purse.said; $('rydtest').hidden = !TEST; $('rydreal').hidden = TEST; $('rydkey').textContent = save.rydkey || 'You get one when the shop answers'; $('parent').hidden = !purse.age;
+    $('only').innerHTML = drawExclusive(save);
+    $('packs').innerHTML = PACKS.map((p, i) => `<button class="pack" data-pack="${i}"><i class="stack s${i}">${coin}${coin}${coin}</i><b>${p.ryd.toLocaleString('en-US')}<small>${SHORT}</small></b><em>${extra(p) ? `${extra(p)}% extra` : '&nbsp;'}</em><span>$${p.usd}</span></button>`).join('');
+    $('rydlog').innerHTML = wallet(save).log.slice(0, 6).map(({ what, ryd }) => `<li><b>${what}</b><span>${ryd > 0 ? '+' : ''}${ryd.toLocaleString('en-US')} ${SHORT}</span></li>`).join('');
+  }
   $('menucash').textContent = $('money').textContent = $('money2').textContent = dollars(save.cash);
   { const n = levelOf(save.points), from = n && rankAt(n), to = rankAt(n + 1); $('rank').innerHTML = `<b>Level ${n}</b><span>${rank(n)}</span><i style="--done:${n < 30 ? ((save.points - from) / (to - from)).toFixed(3) : 1}"></i><small>${n < 30 ? `${Math.ceil(to - save.points).toLocaleString('en-US')} points to level ${n + 1}: ${dollars(100 * (n + 1))}` : 'As high as it goes'}</small>`; }
   $('numbers').innerHTML = [['Best wheelie', `${save.best.toFixed(1)}s`], ['Best payout', dollars(n.paid || 0)], ['Best combo', `x${n.mult || 1}`], ['Cash', dollars(save.cash)],
@@ -2092,12 +2155,25 @@ function drawSliders() {
 }
 $('sliders').addEventListener('input', e => { save.tune[e.target.name] = e.target.value / 100; drawSliders(); });
 $('sliders').addEventListener('change', store);
+let wanted = null;
+// One thing in the garage: on, if it is his, or tried on.
+function lookAt(kind, i) {
+  tab = tabOf(kind);
+  if (has(save, kind, i)) { take(kind, i); store(); friends.tell(card()); } else tryOn({ kind, i });
+  drawPage();
+  const tile = $(`${kind}-${i}`);
+  tile.scrollIntoView({ block: 'center' }); tile.focus({ preventScroll: true });
+}
 $('menus').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
   click(0.35);
-  if (b.dataset.go === 'back') return back();
-  if (b.dataset.go) { trail.push(page); return show(b.dataset.go); }
+  if (b.dataset.go === 'back') {
+    back();
+    if (page === 'garage' && wanted) { const { kind, i } = wanted; wanted = null; lookAt(kind, i); } // back from getting tokens, to what he got them for
+    return;
+  }
+  if (b.dataset.go) { wanted = page === 'garage' && b.dataset.go === 'ryd' ? trying : null; trail.push(page); return show(b.dataset.go); }
   if (b.id === 'host') return together('start');
   if (b.id === 'join') return together('join');
   if (b.id === 'part') { said = ''; return friends.leave(); }
@@ -2121,6 +2197,17 @@ $('menus').addEventListener('click', e => {
   if (b.id === 'film') { film(); return pause(false); }
   if (b.id === 'keep') return keep(filmed).then(t => { $('kept').textContent = t; });
   if (b.id === 'shoot') return shoot();
+  if (b.dataset.pack) return pack(+b.dataset.pack);
+  if (b.id === 'agreed') return aged();
+  if (b.id === 'usecode') return typed();
+  if (b.id === 'copykey') { if (save.rydkey) navigator.clipboard?.writeText(save.rydkey).then(() => tell('Copied. Keep it somewhere safe'), () => tell('Write it down: it is right here')); return; }
+  if (b.id === 'forget') { if (!save.rydkey) return tell('There is nothing to delete'); if (purse.sure !== 'forget') { purse.sure = 'forget'; return tell('This deletes your tokens and everything bought with them, for good. Tap again to do it'); } return deal('forget', {}, () => { delete save.rydkey; store(); return 'Deleted'; }); }
+  if (b.dataset.show) { // in the garage, on the bike
+    const [kind, n] = b.dataset.show.split('-'), i = +n;
+    wanted = null; trail.push(page); show('garage'); lookAt(kind, i);
+    if (kind === 'horn' || kind === 'engine') sample_(kind, SHOP[kind][i].kind);
+    return;
+  }
   if (b.dataset.film) { film_ = (film_ + 1) % FILMS.length; drawLab(); return paint(); }
   if (b.id === 'shade') { shade = ((shade ?? (job ? job.job.hour : save.time)) + 1) % HOURS.length; hour(shade); follow(); fleet.draw(0, onRoad().d, busy_()); weather(0.02); drawLab(); return paint(); }
   if (b.id === 'open_') { const cash = claim(save, stamp()); if (!cash) return; store(); kaching(0.8); chime([523, 659, 784, 1047]); buzz([20, 30, 40]); drawPage(); $('gifted').textContent = `${dollars(cash)} is yours. The next one is ready tomorrow`; $('gift').querySelector('.back').focus({ preventScroll: true }); return; }
@@ -2135,7 +2222,13 @@ $('menus').addEventListener('click', e => {
     if (kind === 'horn' || kind === 'engine') sample_(kind, SHOP[kind][i].kind);
     if (has(save, kind, i)) take(kind, i); else tryOn(trying?.kind === kind && trying.i === i ? null : { kind, i });
   } else if (b.id === 'buy') {
-    const { kind, i } = trying, { cost } = list(save, kind)[i];
+    const { kind, i } = trying, item = list(save, kind)[i], { cost } = item;
+    if (item.ryd) {
+      const id = `${kind}:${item.name}`, got = () => { chime([523, 659, 784, 1047]); kaching(0.7); buzz([20, 30, 40]); if (trying?.kind === kind && trying.i === i) take(kind, i); friends.tell(card()); };
+      if (!TEST) { b.disabled = true; b.textContent = 'Buying...'; return deal('buy', { item: id }, got); }
+      if (spend(wallet(save), id)) { bought(); got(); store(); drawPage(); }
+      return;
+    }
     if (cost === null || save.cash < cost) return;
     save.cash -= cost;
     owned(save, kind).push(i);
@@ -2513,7 +2606,7 @@ function found(i) {
   const n = save.coins.length, prize = { 10: ['rim', 'Chrome', 'Chrome rims'], 20: ['trail', 'Rainbow', 'a rainbow trail'], 30: ['glow', 'Rainbow', 'rainbow wheel lights'] }[n];
   save.cash += 100;
   if (prize) give(save, prize[0], prize[1]);
-  toast(prize ? `Token ${n} of ${COINS}: ${prize[2]}!` : `Token ${n} of ${COINS}  +$100`, 'good', prize ? 4000 : 2200);
+  toast(prize ? `Hidden coin ${n} of ${COINS}: ${prize[2]}!` : `Hidden coin ${n} of ${COINS}  +$100`, 'good', prize ? 4000 : 2200);
   chime(prize ? [523, 659, 784, 1047] : [988, 1319]); kaching(0.4); buzz([20, 30, 20]);
   store();
 }
@@ -2541,6 +2634,8 @@ function drawGoal() {
   $('left').classList.toggle('late', job.left !== null && job.left < 10);
 }
 modes(); reckon(); suit();
+$('rydnote').hidden = !shop.open;
+if (shop.open && !TEST && save.rydkey) deal('me', {});
 function begin(open = false, to = friends.riding.find(f => !!f.past.at(-1).world === open)) {
   if (!ready) return;
   drop();

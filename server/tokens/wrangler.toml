@@ -1,0 +1,29 @@
+# The token shop's server: see README.md
+name = "rearbound-tokens"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[triggers]
+crons = ["17 * * * *"] # looks for refunds
+
+[vars]
+WELCOME = "100" # tokens everybody starts with
+ALLOW_TEST = "0" # "1" takes the codes of Gumroad's own test purchases, for trying it out
+# Gumroad's product_id of everything that gives tokens. The first is the game itself: a thank-you to those who paid for it.
+PRODUCTS = '{}'
+# PRODUCTS = '{"GAME_ID==":{"ryd":500,"name":"Bought the game"},"PACK1==":{"ryd":200},"PACK2==":{"ryd":550},"PACK3==":{"ryd":1200},"PACK4==":{"ryd":2600}}'
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rearbound-tokens"
+database_id = "00000000-0000-0000-0000-000000000000" # from: wrangler d1 create rearbound-tokens
+
+[[ratelimits]] # per player's address: new players and codes
+name = "FEW"
+namespace_id = "7101"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]] # and the rest
+name = "MANY"
+namespace_id = "7102"
+simple = { limit = 60, period = 60 }

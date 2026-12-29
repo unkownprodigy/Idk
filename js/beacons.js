@@ -1,6 +1,7 @@
 // What a mission puts in the world: lights to ride through and a finish line. And the tokens hidden in the open world, and the trail of light
 // behind the back wheel.
 import * as THREE from 'three';
+import { MOVING, hue } from './livery.js';
 import { coins } from './tokens.js';
 import * as land from './land.js';
 
@@ -103,7 +104,7 @@ export class Beacons {
     const { position: P, color: C } = trail.geometry.attributes, strong = Math.min(1, speed / 30);
     for (let i = 0; i < length; i++) {
       const p = path[Math.min(i, path.length - 1)], k = Math.max(0, 1 - i / (path.length - 1 || 1)), a = i < path.length ? k ** 1.5 * strong : 0;
-      if (colour === 'rainbow') this.tint.setHSL((i / 13 - clock * 0.7) % 1 + 1, 1, 0.55); else this.tint.set(colour);
+      if (colour === 'rainbow') this.tint.setHSL((i / 13 - clock * 0.7) % 1 + 1, 1, 0.55); else if (MOVING.includes(colour)) hue(colour, clock, this.tint, i / 16); else this.tint.set(colour);
       const on = path[Math.max(0, Math.min(i, path.length - 1) - 1)], next = path[Math.min(i + 1, path.length - 1)];
       this.side.subVectors(on, next).cross(this.to.subVectors(eye, p)).setLength(0.18 + 0.5 * k);
       const { x, y, z } = this.side, { r, g, b } = this.tint;

@@ -14,6 +14,7 @@ let html = read(at('index.html'), 'utf8');
 const photos = {};
 for (const f of readdirSync(at('assets'))) if (/\.(jpg|png|webp)$/.test(f) && f !== 'menu.jpg') photos[f] = data('assets/' + f);
 const sounds = Object.fromEntries(readdirSync(at('assets/sound')).map(f => [f.slice(0, -4), data('assets/sound/' + f)]));
+const tokens = process.env.TOKENS || ''; // 'test': the token shop with free packs. Or the address of its server
 const demo = !!process.env.DEMO, store = process.env.STORE || '';
 if (store && !/^https:\/\/[^\s"'<>]+$/.test(store)) throw new Error('STORE has to be an https address');
 const voices = demo ? {} : Object.fromEntries(readdirSync(at('assets/voices')).map(f => [f.slice(0, -4), data('assets/voices/' + f)]));
@@ -24,6 +25,7 @@ const out = await esbuild.build({
     b.onResolve({ filter: /^three\/addons\// }, a => ({ path: at('vendor/' + a.path) }));
     b.onLoad({ filter: /js[\\/]kit\.js$/ }, a => ({ contents: `const PHOTOS=${JSON.stringify(photos)};\n` + swap(read(a.path, 'utf8'), 'new URL(`../assets/${name}.${kind}`, import.meta.url).href', 'PHOTOS[`${name}.${kind}`]') }));
     b.onLoad({ filter: /js[\\/]audio\.js$/ }, a => ({ contents: `const SOUNDS=${JSON.stringify(sounds)},VOICES=${JSON.stringify(voices)};\n` + swap(swap(read(a.path, 'utf8'), 'new URL(`../assets/sound/${name}.mp3`, import.meta.url)', 'SOUNDS[name]'), 'new URL(`../assets/voices/${who}.mp3`, import.meta.url)', 'VOICES[who]') }));
+    if (tokens) b.onLoad({ filter: /js[\\/]ryder\.js$/ }, a => ({ contents: tokens === 'test' ? swap(read(a.path, 'utf8'), 'TEST = false', 'TEST = true') : read(a.path, 'utf8').replace(/SERVER = '[^']*'/, () => 'SERVER = ' + JSON.stringify(tokens)) }));
     if (demo) b.onLoad({ filter: /js[\\/]demo\.js$/ }, a => ({ contents: swap(swap(read(a.path, 'utf8'), 'DEMO = false', 'DEMO = true'), "STORE = ''", 'STORE = ' + JSON.stringify(store)) }));
     b.onLoad({ filter: /js[\\/]main\.js$/ }, a => ({ contents: swap(swap(read(a.path, 'utf8'), 'self === window.top', 'false'), "fetch('licenses.txt').then(r => r.text())", `Promise.resolve(${JSON.stringify(read(at('licenses.txt'), 'utf8'))})`) }));
   } }],
