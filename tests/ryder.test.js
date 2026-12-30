@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PACKS, WELCOME, extra, dear, PRICES, TEST, OPEN, blank, known, welcome, topUp, spend } from '../js/ryder.js';
+import { PACKS, WELCOME, extra, dear, PRICES, TEST, OPEN, checkout, blank, known, welcome, topUp, spend } from '../js/ryder.js';
 import { SHOP, EXCLUSIVE, has, give, surprise, fitted, settleUp, owned } from '../js/garage.js';
 
 const fresh = () => ({ cash: 1e6, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], bikes: [0], fit: {}, own: {} });
@@ -21,6 +21,7 @@ test('in a test: tokens are taken once, and never below nothing', () => {
   assert.ok(spend(w, 'head:Crown')); assert.equal(w.have, 100); assert.ok(!spend(w, 'head:Crown')); assert.ok(!spend(w, 'rim:Gold'));
   assert.equal(topUp(w, 2), 1200); assert.equal(topUp(w, 9), 0); assert.equal(w.have, 1300);
 });
+test('a pack goes straight to paying', () => { assert.equal(checkout({ link: 'https://x.gumroad.com/l/a?b=1' }, 'ABCDEFGHJKLM'), 'https://x.gumroad.com/l/a?b=1&wanted=true&player=ABCDEFGHJKLM'); });
 test('the garage follows the server', () => {
   const save = fresh(), crown = SHOP.head.findIndex(o => o.name === 'Crown');
   assert.ok(!settleUp(save, ['head:Crown'])); assert.ok(has(save, 'head', crown)); save.fit.head = crown;

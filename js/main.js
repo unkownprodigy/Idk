@@ -16,7 +16,7 @@ import { Gang, away } from './mates.js';
 import { Friends, plain } from './friends.js';
 import { canPlay, enter, newCode } from './online.js';
 import { SHOP, drawGarage, outfit, owned, has, give, putOn, list, dressed, keepLook, wearLook, surprise, drawExclusive, tabOf, coin, shop, settleUp } from './garage.js';
-import { PACKS, SHORT, TEST, ADULT, WHY, ask, blank, extra, known, spend, topUp, wallet, welcome } from './ryder.js';
+import { PACKS, SHORT, TEST, ADULT, WHY, ask, blank, checkout, extra, known, spend, topUp, wallet, welcome } from './ryder.js';
 import { dressUp, lightUp, wClock, hue } from './livery.js';
 import { materials } from './parts.js';
 import { buildSurron } from './surron.js';
@@ -283,13 +283,32 @@ function visit() { // he opens the shop
   if (!TEST) { if (!save.rydkey) purse.said = 'Opening the shop...'; return deal('me', {}, () => ' '); }
   if (welcome(wallet(save))) { store(); purse.said = 'Welcome! 500 RYD are yours to try things out'; setTimeout(() => { kaching(0.6); chime([523, 659, 784]); }, 200); }
 }
+let awaited = 0, payTimer = 0; // until when a payment may still come in
+async function arrived() { // has it?
+  clearTimeout(payTimer);
+  if (Date.now() > awaited || !save.rydkey) return;
+  if (!document.hidden && !purse.busy) {
+    const key = save.rydkey, had = wallet(save).have;
+    let w;
+    try { w = known(await ask('me', { key })); } catch {}
+    if (w && key === save.rydkey && !purse.busy && w.have > had) {
+      save.ryd = w; awaited = 0; store(); bought();
+      kaching(0.8); chime([523, 659, 784, 1047]); buzz([20, 30, 40]);
+      purse.said = `+${(w.have - had).toLocaleString('en-US')} RYD. Thank you!`;
+      if (page) { const at = $(page).scrollTop; drawPage(); $(page).scrollTop = page === 'ryd' ? 0 : at; }
+      return;
+    }
+  }
+  payTimer = setTimeout(arrived, 5000);
+}
 function pack(i) {
   if (!TEST) {
     if (save.rydage === undefined) { purse.age = true; purse.want = i; drawPage(); $('years').focus(); return; }
     if (!save.rydage) return tell('Ask a parent or guardian to buy a code for you. Then type it in below');
     if (!PACKS[i].link) return tell('That pack isn\'t for sale yet');
-    window.open(PACKS[i].link, '_blank', 'noopener');
-    return tell('Your code comes with the receipt. Type it in below');
+    window.open(checkout(PACKS[i], wallet(save).tag), '_blank', 'noopener');
+    awaited = Date.now() + 15 * 6e4; clearTimeout(payTimer); payTimer = setTimeout(arrived, 5000);
+    return tell('Pay on the page that opened. Your tokens show up here by themselves');
   }
   const got = topUp(wallet(save), i), at = $('ryd').scrollTop;
   store(); kaching(0.8); chime([523, 659, 784, 1047]); buzz([20, 30, 40]);
@@ -627,6 +646,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && mode !== 'menu' && !paused) pause(true);
   else pauseAudio(document.hidden || paused);
   if (!document.hidden && mode !== 'menu') stayAwake();
+  if (!document.hidden) arrived(); // back from paying
 });
 const stayAwake = () => { try { navigator.wakeLock?.request('screen').catch(() => {}); } catch {} };
 
@@ -2056,7 +2076,7 @@ function drawPage() {
   $('rydpill').hidden = $('ryds').hidden = !shop.open;
   { const n = wallet(save).have.toLocaleString('en-US'); for (const id of ['rydpill', 'ryds', 'ryds2']) $(id).querySelector('b').textContent = n; for (const id of ['rydpill', 'ryds']) $(id).setAttribute('aria-label', `${n} Ryder Tokens. Open the shop`); }
   if (page === 'ryd') {
-    $('rydsaid').textContent = purse.said; $('rydtest').hidden = !TEST; $('rydreal').hidden = TEST; $('rydkey').textContent = save.rydkey || 'You get one when the shop answers'; $('parent').hidden = !purse.age;
+    $('rydsaid').textContent = purse.said; $('rydtest').hidden = !TEST; $('rydreal').hidden = $('bycard').hidden = TEST; $('rydkey').textContent = save.rydkey || 'You get one when the shop answers'; $('parent').hidden = !purse.age;
     $('only').innerHTML = drawExclusive(save);
     $('packs').innerHTML = PACKS.map((p, i) => `<button class="pack" data-pack="${i}"><i class="stack s${i}">${coin}${coin}${coin}</i><b>${p.ryd.toLocaleString('en-US')}<small>${SHORT}</small></b><em>${extra(p) ? `${extra(p)}% extra` : '&nbsp;'}</em><span>$${p.usd}</span></button>`).join('');
     $('rydlog').innerHTML = wallet(save).log.slice(0, 6).map(({ what, ryd }) => `<li><b>${what}</b><span>${ryd > 0 ? '+' : ''}${ryd.toLocaleString('en-US')} ${SHORT}</span></li>`).join('');

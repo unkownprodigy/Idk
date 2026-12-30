@@ -51,6 +51,20 @@ test('a code gives its tokens once, to one player', async () => {
   assert.equal(both.filter(r => r.no === 'used').length, 1);
   down = true; assert.equal((await ask('redeem', { key, code: code(2) })).no, 'shop');
 });
+test('paying from the game brings the tokens by itself', async () => {
+  const a = await ask('new'), b = await ask('new'), ping = f => ask('paid', 0, { body: new URLSearchParams(f).toString() });
+  assert.match(a.tag, /^[A-Z2-9]{12}$/); assert.notEqual(a.tag, b.tag); assert.equal((await ask('me', { key: a.tag })).no, 'key');
+  const f = { sale_id: 's1', email: 'x@example.com', license_key: code(1), 'url_params[player]': a.tag };
+  assert.equal((await ping(f)).status, 200); assert.equal((await ping(f)).status, 200); // told twice
+  assert.equal((await ask('me', { key: a.key })).have, 650);
+  await ping({ ...f, 'url_params[player]': b.tag }); assert.equal((await ask('me', { key: b.key })).have, 100);
+  assert.equal((await ask('redeem', { key: a.key, code: code(1) })).have, 650); // and typed in as well
+  for (const bad of [{ license_key: code(9) }, { license_key: code(3) }, { license_key: '' }, { 'url_params[player]': 'x' }]) assert.equal((await ping({ ...f, 'url_params[player]': b.tag, ...bad })).status, 200);
+  assert.equal((await ask('me', { key: b.key })).have, 100);
+  down = true; assert.equal((await ping({ license_key: code(2), 'url_params[player]': b.tag })).status, 503); // so that it is told again
+  down = false; await ping({ license_key: code(2), 'url_params[player]': b.tag }); assert.equal((await ask('me', { key: b.key })).have, 300);
+  assert.ok(!JSON.stringify(['players', 'ledger', 'sales'].map(t => env.DB.raw.prepare('SELECT * FROM ' + t).all())).includes('example.com'));
+});
 test('things cost what they cost, once', async () => {
   const { key } = await ask('new');
   assert.equal((await ask('buy', { key, item: 'head:Crown' })).no, 'short');

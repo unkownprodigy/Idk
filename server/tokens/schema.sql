@@ -2,6 +2,7 @@
 CREATE TABLE IF NOT EXISTS players (
   id INTEGER PRIMARY KEY AUTOINCREMENT, -- never given out again
   key TEXT NOT NULL UNIQUE, -- SHA-256 of his recovery code; the code itself is only on his device
+  tag TEXT NOT NULL UNIQUE, -- who he is on Gumroad's page; tokens can be sent to it, and nothing else done with it
   born INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS ledger (

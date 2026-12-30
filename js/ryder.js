@@ -12,6 +12,8 @@ export const PRICES = { 'wrap:Lava': 800, 'wrap:Circuit': 600, 'wrap:Chameleon':
 export const extra = p => Math.round((p.ryd / Math.round(p.usd) / (PACKS[0].ryd / Math.round(PACKS[0].usd)) - 1) * 100);
 // What something costs in dollars, at the dearest rate there is: what it says next to every price.
 export const dear = ryd => `$${(ryd * PACKS[0].usd / PACKS[0].ryd).toFixed(2)}`;
+// Straight to paying by card, with the tag by which the server knows whose tokens they are.
+export function checkout(p, tag) { const u = new URL(p.link); u.searchParams.set('wanted', 'true'); if (tag) u.searchParams.set('player', tag); return u.href; }
 export const blank = () => ({ have: 0, log: [], items: [] });
 // What is known of it here. In a test this is all there is; otherwise it is what the server said last, and only the server changes it.
 export const wallet = save => TEST ? save.rydtest ||= blank() : save.ryd ||= blank();
@@ -43,5 +45,5 @@ export async function ask(what, body = {}, server = SERVER) {
 // What it said, checked, to be kept with the save.
 export function known(said) {
   const item = i => i in PRICES, whole = Number.isSafeInteger;
-  return { have: whole(said?.have) ? said.have : 0, items: Array.isArray(said?.items) ? said.items.filter(item) : [], log: (Array.isArray(said?.log) ? said.log : []).filter(l => typeof l?.what === 'string' && whole(l.ryd)).slice(0, 20).map(({ what, ryd }) => ({ what: what.replace(/[^\w :.,'-]/g, '').slice(0, 40), ryd })) };
+  return { ...(/^[A-Z2-9]{12}$/.test(said?.tag) && { tag: said.tag }), have: whole(said?.have) ? said.have : 0, items: Array.isArray(said?.items) ? said.items.filter(item) : [], log: (Array.isArray(said?.log) ? said.log : []).filter(l => typeof l?.what === 'string' && whole(l.ryd)).slice(0, 20).map(({ what, ryd }) => ({ what: what.replace(/[^\w :.,'-]/g, '').slice(0, 40), ryd })) };
 }
