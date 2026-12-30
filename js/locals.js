@@ -2,6 +2,7 @@
 import { LOCALS, KEEPERS, GOODS, CALLED } from './folk.js';
 import { speak, hush, mouth, fetchVoice } from './audio.js';
 import { UNITS } from './units.js';
+import { padOn, called } from './pad.js';
 
 const MEN = 'Andre Luis Trevor Malik Ben Diego Nate Owen Jamal Pete Leo Victor Sean Hugo Ravi Cole Isaac Theo Marco Eli Darius Kurt Felix Reggie Jonah Mateo Stan Wes Abdul Chris Ty Roman Lamar Joel Bruno Kyle Emmett Paul Rashid Dean'.split(' ');
 const WOMEN = 'Maya Keisha Rosa Hana Beth Carmen Lola Simone Nina Yara Grace Tiana Opal Vera Noor Ada Pilar Joss Mei Kim Rita Elena Faye Tori Gwen Imani Dana Lucia Paige Sana Hope Cleo Marta Skye Anya Bianca Nell Jada Wren Selma'.split(' ');
@@ -77,7 +78,7 @@ export class Talk {
   }
   offer(list) {
     this.picks = list;
-    this.$('picks').replaceChildren(...list.map(([text], i) => { const b = document.createElement('button'), n = document.createElement('i'), s = document.createElement('span'); b.dataset.n = i; n.textContent = i + 1; s.textContent = text; b.append(n, s); return b; }));
+    this.$('picks').replaceChildren(...list.map(([text], i) => { const b = document.createElement('button'), n = document.createElement('i'), s = document.createElement('span'); b.dataset.n = i; n.textContent = padOn() ? called([0, 2, 3, 5][i]) : i + 1; s.textContent = text; b.append(n, s); return b; }));
   }
   pick(n) { const p = this.picks[n]; if (this.on && p) p[1](); }
   bye(quick) { if (!quick) this.say('bye'); this.over = true; this.offer([]); this.wait = quick ? 0.2 : Math.min(this.left, 2.2) + 0.2; }

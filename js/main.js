@@ -20,7 +20,7 @@ import { PACKS, SHORT, TEST, ADULT, WHY, ask, blank, checkout, extra, known, spe
 import { dressUp, lightUp, wClock, hue } from './livery.js';
 import { materials } from './parts.js';
 import { buildSurron } from './surron.js';
-import { padMenus } from './pad.js';
+import { padMenus, readPad, padOn, called, waitFor, assign, buttonOf, ACTIONS } from './pad.js';
 import { buildMoped } from './moped.js';
 import { buildWorld, groundShadow } from './world.js';
 import { buildStudio } from './studio.js';
@@ -61,7 +61,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway'; // the game's first name; changing it would lose everyone's progress
-const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], bikes: [0, 1], fit: {}, own: {}, fender: 100, fenders: {}, music: true, radio: 'mix', slowmo: true, looks: 'auto', level: 3, traffic: true, police: true, crew: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {}, name: '', stars: {}, daily: {}, coins: [], fun: {}, points: 0, powers: { rewind: true }, cams: [], up: {}, gift: {}, ghosts: true, kmh: false, lefty: false, clean: false };
+const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], bikes: [0, 1], fit: {}, own: {}, fender: 100, fenders: {}, music: true, radio: 'mix', pad: {}, slowmo: true, looks: 'auto', level: 3, traffic: true, police: true, crew: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {}, name: '', stars: {}, daily: {}, coins: [], fun: {}, points: 0, powers: { rewind: true }, cams: [], up: {}, gift: {}, ghosts: true, kmh: false, lefty: false, clean: false };
 // Inside the iPhone and iPad app (ios/) this hands saves, vibration and the screen lock to iOS.
 const native = window.webkit?.messageHandlers?.game;
 // Inside the Windows app (steam/): keeps the save in a file, and closes the window.
@@ -615,6 +615,7 @@ function recover(lane = 7) {
 
 // ---------------------------------------------------------------- input
 const keys = {}, touch = { throttle: 0, brake: 0, steer: 0, weight: 0, nitro: 0, burn: 0, drift: 0, tricks: TRICKS.map(() => 0) };
+let padHorn = 0; // how long the horn's button has been down. Below 0: it was for a trick
 const TRICK_KEYS = ['KeyJ', 'KeyK', 'KeyL', 'KeyH', 'KeyU', 'KeyI', 'KeyO', 'KeyY', 'KeyN'];
 const PAGES = [[0, 1, 2, 3], [4, 5, 6, 7], [8]]; // which tricks the round buttons have
 let deck = 0;
@@ -661,7 +662,7 @@ const buzz = pattern => {
   else try { navigator.vibrate?.(pattern); } catch {}
 };
 // A gamepad shakes in his hands: longer means harder.
-const rumble = ms => { try { for (const p of navigator.getGamepads?.() || []) p?.vibrationActuator?.playEffect?.('dual-rumble', { duration: Math.min(500, ms * 2), strongMagnitude: Math.min(1, ms / 130), weakMagnitude: Math.min(1, 0.2 + ms / 90) })?.catch?.(() => {}); } catch {} };
+const rumble = ms => { if (!padOn() || save.pad.still) return; try { for (const p of navigator.getGamepads?.() || []) p?.vibrationActuator?.playEffect?.('dual-rumble', { duration: Math.min(500, ms * 2), strongMagnitude: Math.min(1, ms / 130), weakMagnitude: Math.min(1, 0.2 + ms / 90) })?.catch?.(() => {}); } catch {} };
 const curve = (t, dead) => Math.sign(t) * clamp((Math.abs(t) - dead) / (0.86 - dead), 0, 1);
 function joystick() {
   const zone = $('steer'), base = zone.querySelector('.stick'), knob = $('knob');
@@ -775,7 +776,7 @@ let neon = 0, past = 0, charge = 1, back_ = 0, banked = 0; // neon: how far the 
 // What the ride was at a step of the tape, so that it can go on from there.
 const snap = () => mode !== 'ride' ? null : { ride: { ...ride, trick: null }, score: { ...score, recent: [...score.recent] }, banked, swerve: { ...swerve }, d, x, heading, free, here: { ...here }, spin, frontSpin, wear, camYaw, camX };
 const remembered = () => { const f = tape.frames.at(-1); if (f && f.now === undefined) f.now = snap(); };
-const wants = () => { let pads = []; try { pads = navigator.getGamepads?.() || []; } catch {} return !!(keys.KeyR || touch.rewind || [...pads].some(p => p?.mapping === 'standard' && p.buttons[14]?.pressed)); };
+const wants = () => !!(keys.KeyR || touch.rewind || readPad().buttons[buttonOf(save.pad.map, 'rewind')] > 0.4);
 const canRewind = () => power('rewind') && charge > 0.08 && (mode === 'ride' || mode === 'crash') && tape.frames.some(f => f.now && f.now.free === free);
 // Runs time backwards for as long as it is held: him, his bike and the traffic, off the same tape the replay plays. True while it does.
 function rewind(real) {
@@ -889,17 +890,14 @@ function readInput(dt) {
   let weight = on('Space') - on('ShiftLeft', 'ShiftRight') + touch.weight;
   const held = TRICK_KEYS.map((k, i) => on(k) || touch.tricks[i]);
   want.nitro = !!on('KeyE') || !!touch.nitro; want.slow = !!on('KeyQ');
-  let pads = [];
-  try { pads = navigator.getGamepads?.() || []; } catch {}
-  for (const p of pads) {
-    if (!p || p.mapping !== 'standard') continue;
-    gas = Math.max(gas, p.buttons[7].value);
-    stop = Math.max(stop, p.buttons[6].value);
-    steer += curve(p.axes[0], 0.14);
-    weight += curve(p.axes[1], 0.18);
-    want.nitro ||= p.buttons[5].pressed; want.slow ||= p.buttons[10].pressed;
-    held[8] ||= p.buttons[12].pressed; // up on the cross
-    [2, 3, 1, 0].forEach((b, i) => { held[i + (p.buttons[4].pressed ? 4 : 0)] ||= p.buttons[b].pressed; });
+  const P = readPad(), at_ = id => P.buttons[buttonOf(save.pad.map, id)] || 0, down_ = id => at_(id) > 0.4, more = down_('more');
+  if (P.any) {
+    gas = Math.max(gas, at_('gas')); stop = Math.max(stop, at_('brake'));
+    steer += curve(P.axes[0], 0.14); weight += curve(P.axes[1], 0.18) * (save.pad.flip ? -1 : 1);
+    want.nitro ||= down_('nitro'); want.slow ||= down_('slow');
+    held[8] ||= down_('last');
+    for (let i = 0; i < 4; i++) if (down_('t' + i)) { held[i + (more ? 4 : 0)] = 1; padHorn = -1; }
+    if (more && padHorn >= 0) padHorn += dt; else if (!more) { if (padHorn > 0 && padHorn < 0.3) honk(); padHorn = 0; } // a tap, with no trick
   }
   const ease = k => 1 - Math.exp(-k * dt);
   // Gas and brake together, or the one key or button for it: a burnout when he is slow, a drift if he steers at speed, and otherwise it slows him down.
@@ -913,10 +911,10 @@ function readInput(dt) {
   input.brake += (stop - input.brake) * ease(12);
   input.steer += (clamp(steer, -1, 1) - input.steer) * ease(14);
   input.weight += (clamp(weight, -1, 1) - input.weight) * ease(18);
-  if (pads[0]?.buttons[13]?.pressed && !padWas[13]) getOff();
-  padWas[13] = pads[0]?.buttons[13]?.pressed;
-  if (pads[0]?.buttons[15]?.pressed && !padWas[15]) dialOn();
-  padWas[15] = pads[0]?.buttons[15]?.pressed;
+  const off = buttonOf(save.pad.map, 'off'), dial = buttonOf(save.pad.map, 'radio');
+  if (down_('off') && !padWas[off]) getOff();
+  if (down_('radio') && !padWas[dial]) dialOn();
+  for (let i = 0; i < 32; i++) padWas[i] = P.buttons[i] > 0.4;
   tricks.forEach((k, i) => { k.held = !leaving && !!held[i]; });
   pullUp(dt);
 }
@@ -1571,7 +1569,7 @@ function dismount() {
   changeOver();
   document.body.classList.add('onfoot');
   Object.assign(input, { throttle: 0, brake: 0, steer: 0, weight: 0 });
-  if (!coached) { coached = 1; setTimeout(() => { if (mode === 'foot') toast(touching ? 'Walk up to people to talk. Every shop is open' : 'WASD to walk, Shift to run, drag to look. Every shop is open', 'coach', 5200); }, 1200); }
+  if (!coached) { coached = 1; setTimeout(() => { if (mode === 'foot') toast(touching || padOn() ? 'Walk up to people to talk. Every shop is open' : 'WASD to walk, Shift to run, drag to look. Every shop is open', 'coach', 5200); }, 1200); }
 }
 const changeOver = () => { glideFrom = { p: camera.position.clone(), q: camera.quaternion.clone(), t: 0 }; };
 function getOn() {
@@ -1667,18 +1665,15 @@ function readFeet() {
   let gx = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + touch.steer, gy = on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp') + touch.weight, run = !!on('ShiftLeft', 'ShiftRight') || Math.hypot(touch.steer, touch.weight) > 0.95, jump = keys.Space && !go.held;
   go.held = !!keys.Space;
   if (touch.jump) { jump = true; touch.jump = 0; }
-  let pads = [];
-  try { pads = navigator.getGamepads?.() || []; } catch {}
-  for (const p of pads) {
-    if (!p || p.mapping !== 'standard') continue;
-    gx += curve(p.axes[0], 0.14); gy += curve(p.axes[1], 0.14);
-    const lx = curve(p.axes[2] || 0, 0.14), ly = curve(p.axes[3] || 0, 0.14);
+  const P = readPad(), dial = buttonOf(save.pad.map, 'radio');
+  if (P.any) {
+    gx += curve(P.axes[0], 0.14); gy += curve(P.axes[1], 0.14);
+    const lx = curve(P.axes[2], 0.14), ly = curve(P.axes[3], 0.14), b = i => P.buttons[i] > 0.4, fresh = i => b(i) && !padWas[i];
     if (lx || ly) walker.drag(lx * 0.045, ly * 0.028);
-    run ||= p.buttons[10].pressed || p.buttons[5].pressed || p.buttons[7].value > 0.4;
-    const fresh = i => p.buttons[i]?.pressed && !padWas[i];
-    if (talk.on) { [0, 2, 3].forEach((b, i) => { if (fresh(b)) talk.pick(i); }); if (fresh(1)) talk.bye(true); }
-    else { if (fresh(0)) jump = true; if (fresh(2)) near?.go(); if (fresh(3)) getOn(); }
-    for (let i = 0; i < 17; i++) padWas[i] = p.buttons[i]?.pressed;
+    run ||= b(10) || b(5) || b(7);
+    if (talk.on) { SAYS.forEach((k, i) => { if (fresh(k)) talk.pick(i); }); if (fresh(1)) talk.bye(true); }
+    else { if (fresh(0)) jump = true; if (fresh(2)) near?.go(); if (fresh(3)) getOn(); if (fresh(dial)) dialOn(); }
+    for (let i = 0; i < 32; i++) padWas[i] = b(i);
   }
   const most = Math.max(1, Math.hypot(gx, gy));
   Object.assign(go, { x: gx / most, y: gy / most, run, jump });
@@ -1856,8 +1851,17 @@ function lensRound() {
   camera.position.copy(eye); camera.up.set(0, 1, 0); camera.lookAt(mid);
   camera.updateProjectionMatrix();
 }
+// The right stick looks round him while he rides.
+let sight = 0, sightUp = 0;
+const SKYWARD = V(0, 1, 0);
+function glances(dt) {
+  const [, , rx, ry] = padOn() && !paused ? readPad().axes : [0, 0, 0, 0], e = Math.min(1, dt * 7);
+  sight += (curve(rx, 0.16) * 1.9 - sight) * e; sightUp += (curve(ry, 0.16) - sightUp) * e;
+  if (Math.abs(sight) < 0.002) sight = 0; if (Math.abs(sightUp) < 0.002) sightUp = 0;
+}
 function placeCamera(dt) {
   if (tape.on) return;
+  glances(dt);
   if (orbit) return lensRound();
   const narrow = clamp(1.25 - camera.aspect, 0, 0.75);
   if (mode === 'foot') {
@@ -1870,7 +1874,7 @@ function placeCamera(dt) {
   }
   const inside = view === EYES && mode === 'ride'; // a crash is watched from outside
   rider.showHead(!inside);
-  if (inside) { camX = x; camHeading = heading * 0.4; camYaw = here.yaw; roll = cine = close = 0; crashRise = 6; return placeEyes(dt, narrow); }
+  if (inside) { camX = x; camHeading = heading * 0.4; camYaw = here.yaw; roll = cine = close = 0; crashRise = 6; placeEyes(dt, narrow); if (sight || sightUp) { camera.rotateOnWorldAxis(SKYWARD, -sight); camera.rotateX(-sightUp * 0.5); } return; }
   seated = false;
   camera.near = 0.3;
   {
@@ -1918,6 +1922,11 @@ function placeCamera(dt) {
       eye.y = Math.max(eye.y, aim.y + 4);
     }
     camera.fov = 57 + narrow * 16 + (calm ? 0 : ride.speed * 0.14 + push * 2.5 + kick * 7 + rush * 11);
+  }
+  if ((sight || sightUp) && mode === 'ride') {
+    const p = bike.root.matrixWorld.elements, s = Math.sin(-sight), c = Math.cos(-sight);
+    for (const v of [eye, aim]) { const ax = v.x - p[12], az = v.z - p[14]; v.x = p[12] + ax * c + az * s; v.z = p[14] - ax * s + az * c; }
+    eye.y = Math.max(eye.y + sightUp * 5, (free ? land.height(eye.x, eye.z) : 0) + 0.9);
   }
   camera.position.copy(eye);
   if (shake > 0.01 && !calm) camera.position.add(V(Math.sin(clock * 71), Math.sin(clock * 93), Math.sin(clock * 57)).multiplyScalar(shake * 0.35));
@@ -1992,12 +2001,14 @@ function label(text, worth) {
 }
 // First ride: one instruction at a time, moving on when the player has done it.
 let lesson = 0;
+const B = id => called(buttonOf(save.pad.map, id)); // what that button is called on his controller
+const told_ = l => padOn() ? l.pad() : l[touching ? 'touch' : 'keys'];
 const LESSONS = [
-  { touch: 'Hold Gas', keys: 'Hold W for gas', done: () => ride.speed > 22 },
-  { touch: 'Pull the stick back to lift the front', keys: 'Hold Space too, to lift the front', done: () => ride.pitch > 0.6 },
-  { touch: 'Stay in the white zone: Gas lifts it, letting go of Gas drops it', keys: 'Let go of Space and stay in the white zone: W lifts it, letting go of W drops it', done: () => score.time > 3 },
-  { touch: 'Slide your thumb from Gas up to Knees', keys: 'Hold J for a trick', done: () => save.tricked },
-  { touch: 'Stick forward to set it down and get paid', keys: 'Hold Shift to set it down and get paid', done: () => save.best > 0 },
+  { touch: 'Hold Gas', keys: 'Hold W for gas', pad: () => `Hold ${B('gas')} for gas`, done: () => ride.speed > 22 },
+  { touch: 'Pull the stick back to lift the front', keys: 'Hold Space too, to lift the front', pad: () => 'Pull the left stick back to lift the front', done: () => ride.pitch > 0.6 },
+  { touch: 'Stay in the white zone: Gas lifts it, letting go of Gas drops it', keys: 'Let go of Space and stay in the white zone: W lifts it, letting go of W drops it', pad: () => `Stay in the white zone: ${B('gas')} lifts it, letting go drops it`, done: () => score.time > 3 },
+  { touch: 'Slide your thumb from Gas up to Knees', keys: 'Hold J for a trick', pad: () => `Hold ${B('t0')} for a trick`, done: () => save.tricked },
+  { touch: 'Stick forward to set it down and get paid', keys: 'Hold Shift to set it down and get paid', pad: () => 'Stick forward to set it down and get paid', done: () => save.best > 0 },
 ];
 function teach() {
   if (mode !== 'ride') return;
@@ -2005,8 +2016,8 @@ function teach() {
     const t = $('toast'), soon = !save.flipped && (ride.air ? ride.left > 0.9 : free ? land.ahead(here.x, here.z, here.yaw, next, 190) : ramps.some(r => { const a = gap(d, r.d); return a > -r.kind.whole * 3 && a < 190 && Math.abs(x - r.x) < 9; }));
     if (!save.gas && score.time > 3) { save.gas = true; store(); } // whoever learned to ride before the gas worked the wheelie is told that once
     if (toastUp) return;
-    if (soon) t.textContent = touching ? 'Ramp! Pull the stick back to flip, let go to land it' : 'Ramp! Hold Space to backflip, let go to land it';
-    else if (!save.gas && !ride.air && up(ride, score)) t.textContent = LESSONS[2][touching ? 'touch' : 'keys'];
+    if (soon) t.textContent = touching || padOn() ? 'Ramp! Pull the stick back to flip, let go to land it' : 'Ramp! Hold Space to backflip, let go to land it';
+    else if (!save.gas && !ride.air && up(ride, score)) t.textContent = told_(LESSONS[2]);
     else { if (t.className) t.className = ''; return; }
     t.className = 'show coach';
     return;
@@ -2015,7 +2026,7 @@ function teach() {
     if (++lesson === LESSONS.length) { save.learned = save.gas = true; store(); fillTraffic(); setTimeout(() => toast('Mix tricks, swerves and ramps for bigger combos. Watch for traffic', 'good', 3200), 1800); return; }
   }
   if (toastUp) return;
-  const t = $('toast'), text = LESSONS[lesson][touching ? 'touch' : 'keys'];
+  const t = $('toast'), text = told_(LESSONS[lesson]);
   if (t.textContent !== text) t.textContent = text;
   t.className = 'show coach';
 }
@@ -2086,6 +2097,7 @@ function show(name) {
   if (name === 'radio') { startAudio(); updateAudio(0, 0, false, false, 0, 0, 0, BIKES[save.bike].whine); } // so he can listen while he chooses
   else if (listening && (paused || mode === 'menu') && name !== 'replay') pauseAudio(true);
   listening = name === 'radio';
+  if (name !== 'gamepad' && asking) { asking = null; waitFor(null); }
   $('watch').hidden = tape.seconds < 2;
   orbit = name === 'photo' ? orbit || { turn: going() + 0.9, tilt: 0.12, far: 13 } : null;
   if (name === 'ryd') visit();
@@ -2104,7 +2116,25 @@ function show(name) {
   aside();
 }
 const back = () => show(trail.pop() || home());
-padMenus({ page: () => page, view: () => look((view + 1) % (EYES + 1)), eyes: () => look(),
+const SAYS = [0, 2, 3, 5]; // the buttons for his answers
+const signs = () => { const on = padOn(); for (const [id, i, key] of [['act', 2, 'E'], ['ridebtn', 3, 'F']]) $(id).querySelector('kbd').textContent = on ? called(i) : key; $('picks').querySelectorAll('i').forEach((e, i) => { e.textContent = on ? called(SAYS[i]) : i + 1; }); if (page === 'gamepad') drawPad(); };
+addEventListener('padswap', signs);
+addEventListener('gamepadconnected', () => { if (page === 'gamepad') drawPad(); else if (mode !== 'menu' && !paused) toast('Controller connected', 'good'); });
+addEventListener('gamepaddisconnected', () => { release(); if (page === 'gamepad') drawPad(); if (padOn() && mode !== 'menu' && !paused) pause(true); });
+let asking = null; // what he is choosing a button for
+function drawPad() {
+  const has_ = readPad().any, had = document.activeElement?.id;
+  $('padsaid').textContent = asking ? `Press a button for ${ACTIONS.find(a => a[0] === asking)[1].replace(/^Tap: horn.*/, 'horn and other tricks')}. ${called(9)} cancels.` : has_ ? 'Controller ready. Pick a line, then press the button you want.' : 'Connect a controller by Bluetooth or cable, then press any button on it.';
+  $('binds').innerHTML = ACTIONS.map(([id, name]) => `<button class="row" id="bind-${id}" data-bind="${id}" aria-pressed="${asking === id}" ${has_ ? '' : 'disabled'}><b>${name}</b><span>${asking === id ? 'Press...' : B(id)}</span></button>`).join('');
+  $('padflip').setAttribute('aria-checked', !!save.pad.flip); $('padshake').setAttribute('aria-checked', !save.pad.still);
+  $('padreset').hidden = !Object.keys(save.pad.map || {}).length;
+  if (had) $(had)?.focus({ preventScroll: true });
+}
+function bind(id) {
+  asking = id; drawPad();
+  waitFor(i => { asking = null; if (i !== null) { save.pad.map = assign(save.pad.map, id, i); store(); click(0.6); } drawPad(); });
+}
+padMenus({ page: () => page, map: () => save.pad.map, turn: (x, y, near) => { if (!orbit) return; orbit.turn -= x * 0.04; orbit.tilt = clamp(orbit.tilt + y * 0.025, -0.25, 1.4); orbit.far = clamp(orbit.far * (1 - near * 0.025), 5, 40); placeCamera(0); paint(); }, view: () => look((view + 1) % (EYES + 1)), eyes: () => look(),
   back: () => { if (page !== home()) back(); else if (page === 'pause') pause(false); },
   pause: () => { if (mode !== 'menu') pause(!paused); else if (page === 'title' && ready) begin(); } });
 if (desktop) { document.body.classList.add('desktop'); $('filled').hidden = false; $('filled').setAttribute('aria-checked', desktop.filled); desktop.onfill(on => $('filled').setAttribute('aria-checked', on)); }
@@ -2141,6 +2171,7 @@ function drawPage() {
   $('mute').setAttribute('aria-checked', !save.muted);
   $('music').setAttribute('aria-checked', save.music);
   drawRadio();
+  if (page === 'gamepad') drawPad();
   $('looks').lastElementChild.textContent = LOOKS[save.looks] || LOOKS.auto;
   $('slowmo').setAttribute('aria-checked', save.slowmo);
   $('traffic').setAttribute('aria-checked', save.traffic);
@@ -2283,6 +2314,8 @@ $('menus').addEventListener('click', e => {
   if (b.dataset.keep) { keepLook(save, +b.dataset.keep); store(); click(0.6); drawPage(); $('garage').querySelector(`[data-keep="${b.dataset.keep}"]`).focus({ preventScroll: true }); return; }
   if (b.dataset.up) { if (!improve(save, b.dataset.up)) return; store(); kaching(0.7); chime([523, 784]); reckon(); drawPage(); $('garage').querySelector(`[data-up=${b.dataset.up}]`).focus({ preventScroll: true }); return; }
   if (b.id === 'song') return save.music && !save.muted ? nextTrack(0.5) : tuneTo(save.radio);
+  if (b.dataset.bind) return bind(b.dataset.bind);
+  if (b.id === 'padflip' || b.id === 'padshake' || b.id === 'padreset') { if (b.id === 'padflip') save.pad.flip = !save.pad.flip; else if (b.id === 'padshake') { save.pad.still = !save.pad.still; rumble(120); } else save.pad.map = {}; store(); drawPad(); return; }
   if (b.id === 'addsong') return $('songfile').click();
   if (b.dataset.station === 'mine' && !songs.length) return $('songfile').click();
   if (b.dataset.station) return tuneTo(b.dataset.station === 'off' ? null : b.dataset.station);

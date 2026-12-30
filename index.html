@@ -90,7 +90,7 @@ h3{margin:5px 0 -5px;font-size:15px;font-weight:600;letter-spacing:.16em;text-tr
 .menu{display:grid;gap:8px}
 .menu .b{min-height:50px;grid-template-columns:calc(12.5*var(--u)) minmax(0,1fr) auto}
 .menu small{font-size:14px;margin-top:3px}
-.rows{display:grid;gap:7px}
+.rows{display:grid;gap:7px}#binds{margin-top:10px}#padreset{margin-top:10px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 14px;width:100%;min-height:56px;padding:8px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--glass);font-size:18px;line-height:1.15;transition:border-color .15s,box-shadow .15s}
 .row b{font-weight:700}.row small{display:block;font-size:15px;font-weight:500;color:var(--soft);margin-top:2px}.row.hp small{white-space:nowrap}
 .row span{font-weight:700;text-align:right;white-space:nowrap}
@@ -188,7 +188,7 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
 #toast.hot{background:#fff;color:#000;border-color:#fff;font-weight:700}
 
 #pads{display:none}
-.touch.riding #pads{display:block}
+.touch.riding #pads{display:block}.touch.gamepad #pads{display:none}.touch.gamepad kbd,.touch.gamepad #picks i{display:inline}.touch.gamepad #jump{display:none}
 .zone{position:fixed;bottom:0;height:72%;width:50%;touch-action:none}
 #steer{left:0}#gas{right:0}
 .stick{position:absolute;left:calc(22px + var(--l));bottom:calc(22px + var(--b));width:136px;height:136px;border-radius:50%;background:#05060680;border:2px solid #ffffffa6;pointer-events:none;color:#ffffffb3}
@@ -206,7 +206,7 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
 #t3{right:calc(152px + var(--r));bottom:calc(14px + var(--b))}
 @media(max-width:374px){#t0,#t1{bottom:calc(136px + var(--b))}#t2,#t3{bottom:calc(210px + var(--b))}#t1,#t3{right:calc(86px + var(--r))}#t2{right:calc(12px + var(--r))}}
 
-@media(max-width:480px){#top{top:calc(112px + var(--t));width:min(300px,76vw)}#toast{bottom:calc(296px + var(--b))}#trick{bottom:calc(240px + var(--b))}}
+@media(max-width:480px){#top{top:calc(127px + var(--t));width:min(300px,76vw)}#toast{bottom:calc(296px + var(--b))}#trick{bottom:calc(240px + var(--b))}}
 @media (max-aspect-ratio:5/6),(max-aspect-ratio:1/1) and (max-width:600px){ /* js/main.js has the same rule */
   /* --high: where the logo ends. --low: where the buttons begin, from the bottom. The bike is sized and centred to fit between them */
   body{--m:min(1.46vw,.78*var(--h),9.2px);--high:calc(var(--t) + clamp(52px,8.6*var(--h),110px) + min(82vw,60*var(--h))*.176 + 2.2*var(--m));--low:calc(var(--b) + clamp(12px,2*var(--h),30px) + max(2.4*var(--m),10.5px) + clamp(12px,2*var(--h),28px) + max(60*var(--m),min(45*var(--h),66*var(--m))));--a:min(58*var(--h),(100*var(--h) - var(--low) - var(--high))/.575)}
@@ -404,6 +404,7 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
       <button class="row switch" id="clean" role="switch"><b>Clean screen<small>Hides text and buttons for filming. They still work</small></b><em></em></button>
       <button class="row" data-go="tune"><b>Bike physics<small>Weight, power, suspension, grip</small></b><svg aria-hidden="true"><use href="#i-next"/></svg></button>
       <button class="row" data-go="howto"><b>Controls</b><svg aria-hidden="true"><use href="#i-next"/></svg></button>
+      <button class="row" data-go="gamepad"><b>Controller<small>Choose what every button does</small></b><svg aria-hidden="true"><use href="#i-next"/></svg></button>
       <button class="row" data-go="about"><b>About and privacy</b><svg aria-hidden="true"><use href="#i-next"/></svg></button>
     </div>
   </section>
@@ -417,6 +418,27 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
     <p class="fine" id="songsaid" role="status"></p>
     <p class="fine">Songs you add stay on this device and are never uploaded.</p>
     <input type="file" id="songfile" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac" multiple hidden>
+  </section>
+  <section class="page" id="gamepad" hidden>
+    <header><button class="back" data-go="back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2>Controller</h2></header>
+    <p id="padsaid" role="status"></p>
+    <ul class="how">
+      <li><b>Left stick</b><span>Sideways swerves. Back lifts the front, forward sets it down. In the air: flips and spins</span></li>
+      <li><b>Right stick</b><span>Look around</span></li>
+      <li><b>Gas + brake</b><span>Burnout when slow, drift when you steer at speed. Brake with the stick forward is a stoppie</span></li>
+    </ul>
+    <div class="rows" id="binds"></div>
+    <h3>Options</h3>
+    <div class="rows"><button class="row switch" id="padflip" role="switch"><b>Flip the stick<small>Forward lifts the front instead</small></b><em></em></button><button class="row switch" id="padshake" role="switch"><b>Vibration</b><em></em></button></div>
+    <button class="wide" id="padreset" hidden>Reset buttons</button>
+    <h3>On foot</h3>
+    <ul class="how">
+      <li><b>Sticks</b><span>Walk and look</span></li>
+      <li><b>Right bumper</b><span>Run</span></li>
+      <li><b>Bottom button</b><span>Jump</span></li>
+      <li><b>Left button</b><span>Talk or buy. The answers show their buttons</span></li>
+      <li><b>Top button</b><span>Back on the bike</span></li>
+    </ul>
   </section>
   <section class="page" id="friends" hidden>
     <header><button class="back" data-go="back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2>Friends</h2></header>
@@ -499,19 +521,7 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
       <li><b>T</b><span>Next radio station</span></li>
       <li><b>G, M</b><span>Pause / sound</span></li>
     </ul>
-    <h3 class="keys">With a controller</h3>
-    <ul class="how keys">
-      <li><b>RT / LT</b><span>Gas / brake</span></li>
-      <li><b>Left stick</b><span>Back lifts the front, forward sets it down, sideways swerves. In the air: flips and spins</span></li>
-      <li><b>X, Y, B, A</b><span>Hold for a trick. Hold LB too for four more, or up on the cross for the last</span></li>
-      <li><b>RT + LT</b><span>Burnout when slow, drift when you steer at speed. LT with the stick forward is a stoppie</span></li>
-      <li><b>RB, L3</b><span>Nitro / slow motion</span></li>
-      <li><b>Left on the cross</b><span>Hold it to turn back time, even after a crash</span></li>
-      <li><b>Down on the cross</b><span>Get off the bike. On foot: RB runs, A jumps, X talks or buys, Y gets back on</span></li>
-      <li><b>Right on the cross</b><span>Next radio station</span></li>
-      <li><b>View, R3</b><span>Change camera / first person</span></li>
-      <li><b>Menu</b><span>Pause</span></li>
-    </ul>
+    <button class="row" data-go="gamepad"><b>Controller<small>Xbox, PlayStation, Switch and others</small></b><svg aria-hidden="true"><use href="#i-next"/></svg></button>
     <p>Work the gas to keep the marker in the white zone. Every ramp gives you a boost and throws you high. Mix tricks, swerves and ramps to raise the combo, then set both wheels down to get paid.</p>
   </section>
 </div>
@@ -549,7 +559,7 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
 // The loading screen. Counts real kilobytes as files arrive, then the work of building the scene.
 {const $=id=>document.getElementById(id),root=$('load'),touch=matchMedia('(pointer: coarse)').matches;
 document.body.classList.toggle('touch',touch);
-const size={'three.module':692,'BufferGeometryUtils':32,'audio.js':32,'beacons.js':8,'bike.js':25,'bodies.js':13,'city.js':39,'coast.js':25,'config.js':13,'crew.js':18,'extras.js':5,'figure.js':24,'folk.js':22,'foot.js':20,'friends.js':9,'garage.js':22,'hair.js':11,'kit.js':5,'land.js':13,'limbs.js':5,'livery.js':11,'locals.js':8,'main.js':191,'mates.js':22,'missions.js':22,'moped.js':24,'nature.js':18,'night.js':17,'parts.js':10,'js/people.js':29,'physics.js':35,'police.js':5,'post.js':27,'powers.js':22,'radio.js':6,'js/rider.js':16,'roadside.js':14,'rooms.js':52,'signs.js':17,'story.js':7,'streets.js':10,'studio.js':9,'surron.js':19,'tape.js':8,'town.js':12,'traffic.js':13,'vehicles.js':47,'verge.js':13,'wardrobe.js':20,'when.js':7,'world.js':46,'asphalt-n.jpg':240,'asphalt.jpg':346,'facades.jpg':788,'foliage.webp':450,'frond.webp':67,'grass-n.jpg':100,'grass.jpg':377,'green.jpg':82,'hoodie.jpg':106,'jeans.jpg':162,'knit-n.jpg':28,'looks.jpg':60,'menu.jpg':135,'palmbark-n.jpg':20,'palmbark.jpg':80,'panes.png':7,'pavers.jpg':30,'assets/people.js':179,'planks.jpg':34,'print.png':19,'assets/rider.js':2253,'riders.jpg':79,'rock.jpg':44,'sand-n.jpg':15,'sand.jpg':9,'shoes.jpg':77,'skin.jpg':68,'sky.jpg':237,'slabs.jpg':24,'sunset.jpg':140,'twill-n.jpg':24,build:900,warm:700},
+const size={'three.module':692,'BufferGeometryUtils':32,'audio.js':32,'beacons.js':8,'bike.js':25,'bodies.js':13,'city.js':39,'coast.js':25,'config.js':13,'crew.js':18,'extras.js':5,'figure.js':24,'folk.js':22,'foot.js':20,'friends.js':9,'garage.js':22,'hair.js':11,'kit.js':5,'land.js':13,'limbs.js':5,'livery.js':11,'locals.js':8,'main.js':195,'mates.js':22,'missions.js':22,'moped.js':24,'nature.js':18,'night.js':17,'pad.js':8,'parts.js':10,'js/people.js':29,'physics.js':35,'police.js':5,'post.js':27,'powers.js':22,'radio.js':6,'js/rider.js':16,'roadside.js':14,'rooms.js':52,'signs.js':17,'story.js':7,'streets.js':10,'studio.js':9,'surron.js':19,'tape.js':8,'town.js':12,'traffic.js':13,'vehicles.js':47,'verge.js':13,'wardrobe.js':20,'when.js':7,'world.js':46,'asphalt-n.jpg':240,'asphalt.jpg':346,'facades.jpg':788,'foliage.webp':450,'frond.webp':67,'grass-n.jpg':100,'grass.jpg':377,'green.jpg':82,'hoodie.jpg':106,'jeans.jpg':162,'knit-n.jpg':28,'looks.jpg':60,'menu.jpg':135,'palmbark-n.jpg':20,'palmbark.jpg':80,'panes.png':7,'pavers.jpg':30,'assets/people.js':179,'planks.jpg':34,'print.png':19,'assets/rider.js':2253,'riders.jpg':79,'rock.jpg':44,'sand-n.jpg':15,'sand.jpg':9,'shoes.jpg':77,'skin.jpg':68,'sky.jpg':237,'slabs.jpg':24,'sunset.jpg':140,'twill-n.jpg':24,build:900,warm:700},
 got={},total=Object.values(size).reduce((a,b)=>a+b),born=performance.now();
 let shown=0,ended=false,over=false,waiting=false;
 const tips=[touch?'Pull the stick back to lift the front, then work the gas to stay in the white zone':'Hold Space to lift the front, then work the gas to stay in the white zone','Hit the ramps. Every one gives you a boost and throws you high',`In a wheelie, hold ${touch?'Hand drag':'H'} to hang off the side and touch the road`,'Different tricks in a row raise the multiplier. Repeats pay less','Land a flip on the back wheel and it pays double','Set both wheels down to bank the cash. Crash and you lose it','Pass cars close for extra cash, and watch for their turn signals','Swerve one way, then the other, without dropping the front'];
