@@ -1,6 +1,7 @@
 // Real recordings and music (assets/sound, credits in licenses.txt), loaded in the background.
 // Until a file has arrived, or if it never does, the synthesised sound at the end of this file plays instead.
 import WHEN from './when.js';
+import { TRACKS, stationOf, titleOf, bytesOf } from './radio.js';
 
 let ctx, out, tapped, master, fx, motor, standIn, voices = 0, muted = false, ground = 'road';
 
@@ -8,7 +9,6 @@ let ctx, out, tapped, master, fx, motor, standIn, voices = 0, muted = false, gro
 const LOOPS = { 'motor-low': 3.555125, 'motor-high': 3.555125, road: 4, dirt: 5, wind: 6, skid: 2.4, scrape: 1.9, palm: 2.4, crowd: 14, city: 16, sea: 16, country: 16 };
 // Single sounds: how many takes a file holds, and the seconds from one to the next.
 const SHOTS = { crash: [3, 2.2], thump: [3, 0.7], tap: [5, 0.4], whoosh: [3, 0.85], pass: [4, 1.2], boost: [1, 1.55], horn: [3, 1.1], cheer: [5, 2.5], woo: [3, 1.05], cash: [2, 1.3], bell: [1, 1.2], click: [2, 0.2] };
-const SONGS = { sunset: 80.84213, phonk: 84.3956, trap: 93.91306 };
 // What a ride needs first is fetched first.
 const ORDER = 'motor-low motor-high tap thump whoosh bell click road crash skid wind scrape palm boost horn cash woo dirt pass cheer crowd city sea country'.split(' ');
 const LEVEL = 0.62, MUSIC = 0.42, START = 0.1; // START: where a loop begins in its file
@@ -40,11 +40,11 @@ export function prime() {
     const todo = ORDER.filter(name => !clips[name]);
     const lane = async () => { for (let name; (name = todo.shift());) try { const b = await decode(await get(name)); if (SHOTS[name]) b.lead = lead(b); clips[name] = b; } catch { /* the synthesised sound stays */ } };
     await Promise.all([lane(), lane(), lane()]); // three at a time, so the pictures get through as well
-    if (musicOn && !song && !cued) cue();
+    if (musicOn && !song && !cued && !changing) cue();
     loading = null;
   })();
 }
-const fetchAll = () => prime().then(() => song || nextTrack());
+const fetchAll = () => prime().then(() => song || changing || nextTrack());
 
 let hushed = false; // paused on purpose
 // A phone call or another app can hold on to the sound. It then comes back at the next touch.
@@ -358,33 +358,45 @@ export function crashed(speed = 40) { // speed in game units, 0 to about 120
   g.cancelScheduledValues(t); g.setTargetAtTime(MUSIC * 0.3, t, 0.04); g.setTargetAtTime(MUSIC, t + 1.4, 0.7);
 }
 
-// ---- Music. Not an <audio> element: that would stop the music already playing on a phone, ignore its silent switch and leave a gap at the loop.
-let musicOn = true, song = null, cued = null, changing = false, last, list = [];
-// Draws the next track and starts its download.
+// ---- The radio. Not an <audio> element: that would stop the music already playing on a phone, ignore its silent switch and leave a gap at the loop.
+let musicOn = true, song = null, cued = null, changing = false, retuned = false, last, list = [], station = stationOf(), told = () => {};
+// Draws the next track of this station and starts its download.
 function cue() {
-  if (!list.length) list = Object.keys(SONGS).filter(name => name !== last);
+  const all = station.tracks;
+  list = list.filter(name => all.includes(name));
+  if (!list.length) list = all.length > 1 ? all.filter(name => name !== last) : [...all];
+  if (!list.length) return null;
   last = list.splice(Math.floor(Math.random() * list.length), 1)[0];
-  return cued = { name: last, bytes: get(last).catch(() => null) };
+  return cued = { name: last, bytes: (last.startsWith('mine:') ? bytesOf(last) : get(last)).catch(() => null) };
 }
 function endSong(seconds) {
   const g = song.gain.gain, t = ctx.currentTime;
   g.cancelScheduledValues(t); g.setTargetAtTime(0, t, seconds / 5); song.src.stop(t + seconds);
   song = null;
 }
-export async function nextTrack() {
-  if (!ctx || !musicOn || changing) return;
+export async function nextTrack(fade = 1.4) {
+  if (!ctx || !musicOn) return;
+  if (changing) { retuned = true; return; }
   changing = true;
-  if (song) { endSong(1.4); await new Promise(done => setTimeout(done, 1400)); } // a track takes 25 MB, so the old one goes before the new one comes
-  const { name, bytes } = cued || cue();
-  cued = null;
-  const buffer = await bytes.then(b => b && decode(b)).catch(() => null);
+  let buffer, name;
+  do {
+    retuned = false;
+    if (song) { endSong(fade); await new Promise(done => setTimeout(done, fade * 1000)); } // a track takes 25 MB, so the old one goes before the new one comes
+    const next = cued || cue();
+    cued = null;
+    if (!next) { changing = false; return told(); } // a station with nothing on it
+    name = next.name;
+    buffer = await next.bytes.then(b => b && decode(b)).catch(() => null);
+  } while (retuned && musicOn);
   changing = false;
   if (!musicOn) return;
-  if (!buffer) { setTimeout(() => song || nextTrack(), 20000); return; } // no connection, perhaps
-  const gain = vol(0, master), src = looped(buffer, SONGS[name], gain), t = ctx.currentTime;
+  if (!buffer) { setTimeout(() => song || changing || nextTrack(), 20000); return; } // no connection, perhaps
+  const [seconds, , , once] = TRACKS[name] || [buffer.duration - START - 0.05, , , true];
+  const gain = vol(0, master), src = looped(buffer, seconds, gain), t = ctx.currentTime;
   src.start(t, START);
   gain.gain.setTargetAtTime(MUSIC, t, 0.3);
-  song = { gain, src, end: t + SONGS[name] * 2 - 1 };
+  song = { name, gain, src, end: t + seconds * (once ? 1 : 2) - (once ? 1.4 : 1) };
+  told();
 }
 export function setMusic(on) {
   musicOn = on;
@@ -392,6 +404,35 @@ export function setMusic(on) {
   if (!on && song) endSong(0.5);
   else if (on && !song && !muted) fetchAll();
 }
+// To another station: a crackle, the song, and the first time somebody says where you are. by: false when nobody turned the dial.
+const heard = new Set();
+export function tune(id, by = true) {
+  station = stationOf(id); musicOn = true;
+  cued = null; list = [];
+  if (!ctx || !by || muted) return;
+  crackle();
+  nextTrack(0.35);
+  if (station.said && !heard.has(id)) { heard.add(id); announce(station); }
+}
+function crackle() {
+  const t = ctx.currentTime, g = vol(0, master), f = sieve('bandpass', 900, 0.7, g), n = white();
+  f.frequency.setValueAtTime(700, t); f.frequency.exponentialRampToValueAtTime(3200, t + 0.3);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.03); g.gain.setValueAtTime(0.07, t + 0.22); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+  n.connect(f); n.start(t); n.stop(t + 0.4);
+}
+let djs;
+async function announce(who) {
+  const b = await (djs ||= get('djs').then(decode).catch(() => { djs = null; }));
+  if (!b) return;
+  for (let i = 0; i < 40 && !(song && !changing) && who === station; i++) await new Promise(done => setTimeout(done, 100)); // over the first bars
+  if (who !== station || !song || !musicOn) return;
+  const [from, long] = who.said, s = ctx.createBufferSource(), g = song.gain.gain, t = ctx.currentTime + 0.5;
+  s.buffer = b; s.connect(vol(0.75, master)); s.start(t, from, long + 0.1);
+  g.setTargetAtTime(MUSIC * 0.35, t - 0.1, 0.1); g.setTargetAtTime(MUSIC, t + long, 0.4);
+}
+export const playing = () => song && musicOn ? titleOf(song.name) : null;
+export const onTrack = f => { told = f; };
+export const playable = bytes => decode(bytes); // fails if it can't be
 
 // ---- The synthesised sounds
 let hiss;

@@ -36,7 +36,8 @@ import { Ground, Walker, swingOff, roofSpot } from './foot.js';
 import { Talk, name, keeper } from './locals.js';
 import { GOODS } from './folk.js';
 import { Rigid, Ragdoll, setOpen, setFloor } from './bodies.js';
-import { startAudio, updateAudio, thud, chime, whoosh, knock, surge, horn, setMuted, pauseAudio, setMusic, nextTrack, around, pour, siren, thunder, cheer, crashed, surface, cash as kaching, click, whistle, prime, setMotor, sound, sample_ } from './audio.js';
+import { startAudio, updateAudio, thud, chime, whoosh, knock, surge, horn, setMuted, pauseAudio, setMusic, nextTrack, around, pour, siren, thunder, cheer, crashed, surface, cash as kaching, click, whistle, prime, setMotor, sound, sample_, tune as tuneIn, playing as onNow, onTrack, playable } from './audio.js';
+import { STATIONS, stationOf, after, songs, loadSongs, addSongs, dropSong } from './radio.js';
 import { Lens, FILMS } from './post.js';
 import { rain, storm, snow, veil, flash as bolt, grime, soak, Shower, Snowfall } from './nature.js';
 import { Round, clockOf, gift, claim, GIFTS, has as step_, improve } from './extras.js';
@@ -60,7 +61,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- saved progress
 const KEY = 'wheelie-highway'; // the game's first name; changing it would lose everyone's progress
-const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], bikes: [0, 1], fit: {}, own: {}, fender: 100, fenders: {}, music: true, slowmo: true, looks: 'auto', level: 3, traffic: true, police: true, crew: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {}, name: '', stars: {}, daily: {}, coins: [], fun: {}, points: 0, powers: { rewind: true }, cams: [], up: {}, gift: {}, ghosts: true, kmh: false, lefty: false, clean: false };
+const save = { cash: 0, best: 0, bike: 0, map: 0, color: 0, maps: [0], colors: [0, 1], bikes: [0, 1], fit: {}, own: {}, fender: 100, fenders: {}, music: true, radio: 'mix', slowmo: true, looks: 'auto', level: 3, traffic: true, police: true, crew: true, time: 0, muted: false, help: true, learned: false, gas: false, flipped: false, tricked: false, view: 0, tune: {}, stats: {}, name: '', stars: {}, daily: {}, coins: [], fun: {}, points: 0, powers: { rewind: true }, cams: [], up: {}, gift: {}, ghosts: true, kmh: false, lefty: false, clean: false };
 // Inside the iPhone and iPad app (ios/) this hands saves, vibration and the screen lock to iOS.
 const native = window.webkit?.messageHandlers?.game;
 // Inside the Windows app (steam/): keeps the save in a file, and closes the window.
@@ -629,6 +630,7 @@ addEventListener('keydown', e => {
   if (mode === 'foot' && !paused) { if (talk.on) { const n = /^(?:Digit|Numpad)([1-4])$/.exec(e.code); if (n) talk.pick(n[1] - 1); } else if (e.code === 'KeyE') near?.go(); }
   if (e.code === 'KeyB' && !paused && mode === 'ride') honk();
   if (e.code === 'KeyM') mute();
+  if (e.code === 'KeyT' && !paused && mode !== 'menu') dialOn();
   if (e.code === 'KeyP' && mode !== 'menu') { save.clean = !save.clean; store(); suit(); }
   if (e.code === 'KeyG' || e.code === 'Escape') {
     if (page && page !== 'title' && page !== 'pause') back();
@@ -913,6 +915,8 @@ function readInput(dt) {
   input.weight += (clamp(weight, -1, 1) - input.weight) * ease(18);
   if (pads[0]?.buttons[13]?.pressed && !padWas[13]) getOff();
   padWas[13] = pads[0]?.buttons[13]?.pressed;
+  if (pads[0]?.buttons[15]?.pressed && !padWas[15]) dialOn();
+  padWas[15] = pads[0]?.buttons[15]?.pressed;
   tricks.forEach((k, i) => { k.held = !leaving && !!held[i]; });
   pullUp(dt);
 }
@@ -1940,6 +1944,46 @@ function toast(text, tone, time = 1700) {
   toastUp = true;
   toastTimer = setTimeout(() => { t.className = ''; toastUp = false; }, time);
 }
+// ---- The radio
+let airTimer;
+function tuneTo(id) { // null is off
+  if (id && save.muted) mute();
+  save.music = !!id;
+  if (id) tuneIn(save.radio = id); else setMusic(false);
+  store();
+  if (page) drawPage();
+}
+function dialOn() { // the next station, while riding
+  tuneTo(after(save.radio, save.music && !save.muted));
+  const s = stationOf(save.radio), sign = $('onair');
+  sign.firstElementChild.textContent = save.music ? s.name : 'Radio off'; sign.lastElementChild.textContent = save.music ? s.kind : '';
+  sign.classList.add('on');
+  clearTimeout(airTimer); airTimer = setTimeout(() => sign.classList.remove('on'), 2600);
+  click(0.4);
+}
+const unhtml = text => text.replace(/[&<>"]/g, c => `&#${c.charCodeAt()};`);
+function drawRadio() {
+  const s = stationOf(save.radio), on = save.music && !save.muted, now = on && onNow();
+  $('tuned').textContent = on ? `${s.name}, ${s.id === 'mine' ? 'your own songs' : s.kind}` : 'Off';
+  if (page !== 'radio') return;
+  $('onnow').textContent = now ? now[0] : on ? 'Tuning in...' : 'Radio off'; $('song').lastElementChild.textContent = on ? 'Next' : 'On'; $('onby').textContent = now ? now[1] || s.name : on ? s.name : 'Tap to turn it on';
+  const row = (id, name, kind, lit) => `<button class="row" data-station="${id}" aria-pressed="${lit}"><b>${name}<small>${kind}</small></b></button>`;
+  const had = document.activeElement?.dataset?.station;
+  $('dial').innerHTML = STATIONS.map(t => row(t.id, t.name, unhtml(t.id === 'mine' ? songs.length ? `${songs.length} ${songs.length === 1 ? 'song' : 'songs'}` : 'Add your own songs' : t.kind), on && t === s)).join('') + row('off', 'Off', 'Only the ride', !on);
+  $('tapes').innerHTML = songs.map(t => `<button class="row" data-drop="${t.id}" aria-label="Remove ${unhtml(t.title)}"><b>${unhtml(t.title)}</b><span>Remove</span></button>`).join('');
+  $('tapes').hidden = !songs.length;
+  if (had) $('dial').querySelector(`[data-station=${had}]`)?.focus({ preventScroll: true });
+}
+onTrack(() => { if (page === 'radio') drawRadio(); });
+$('dialup').addEventListener('click', dialOn);
+$('songfile').addEventListener('change', async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  if (!files.length) return;
+  startAudio(); $('songsaid').textContent = 'Adding...'; $('addsong').disabled = true;
+  const before = songs.length, said = await addSongs(files, playable);
+  $('songsaid').textContent = said; $('addsong').disabled = false;
+  if (songs.length > before) tuneTo('mine'); else drawRadio();
+});
 // The last move, under the combo.
 const restart = (e, name) => { e.classList.remove(name); void e.offsetWidth; e.classList.add(name); };
 function label(text, worth) {
@@ -2028,7 +2072,7 @@ function draw() {
 
 // ---------------------------------------------------------------- menus
 // One panel with pages: the title and pause pages, and the garage, settings and how to ride off either.
-let page = 'title', ready = false, trail = []; // trail: the pages to go back through
+let page = 'title', ready = false, listening = false, trail = []; // trail: the pages to go back through
 const dollars = n => `$${n.toLocaleString('en-US')}`, home = () => mode === 'menu' ? 'title' : 'pause';
 function show(name) {
   page = name;
@@ -2039,6 +2083,9 @@ function show(name) {
   list.toggle('snapping', name === 'photo' || name === 'replay');
   if (name === 'replay' && !tape.on) { tape.play(free); pauseAudio(false); updateAudio(0, 0, false, false, 0, 0, 0, BIKES[save.bike].whine); }
   else if (name !== 'replay' && tape.on) { tape.stop(); filming = false; if (paused) pauseAudio(true); follow(); }
+  if (name === 'radio') { startAudio(); updateAudio(0, 0, false, false, 0, 0, 0, BIKES[save.bike].whine); } // so he can listen while he chooses
+  else if (listening && (paused || mode === 'menu') && name !== 'replay') pauseAudio(true);
+  listening = name === 'radio';
   $('watch').hidden = tape.seconds < 2;
   orbit = name === 'photo' ? orbit || { turn: going() + 0.9, tilt: 0.12, far: 13 } : null;
   if (name === 'ryd') visit();
@@ -2093,6 +2140,7 @@ function drawPage() {
   $('onjob').hidden = !job; $('story_').textContent = save.stars.s16 ? 'Done' : save.stars.s1 ? 'Carry on' : 'Start here';
   $('mute').setAttribute('aria-checked', !save.muted);
   $('music').setAttribute('aria-checked', save.music);
+  drawRadio();
   $('looks').lastElementChild.textContent = LOOKS[save.looks] || LOOKS.auto;
   $('slowmo').setAttribute('aria-checked', save.slowmo);
   $('traffic').setAttribute('aria-checked', save.traffic);
@@ -2234,7 +2282,11 @@ $('menus').addEventListener('click', e => {
   if (b.id === 'dice' || b.dataset.wear) { tryOn(null); if (b.id === 'dice') surprise(save); else wearLook(save, +b.dataset.wear); dressAll(); click(0.6); store(); friends.tell(card()); drawPage(); $(b.id || 'dice').focus({ preventScroll: true }); return; }
   if (b.dataset.keep) { keepLook(save, +b.dataset.keep); store(); click(0.6); drawPage(); $('garage').querySelector(`[data-keep="${b.dataset.keep}"]`).focus({ preventScroll: true }); return; }
   if (b.dataset.up) { if (!improve(save, b.dataset.up)) return; store(); kaching(0.7); chime([523, 784]); reckon(); drawPage(); $('garage').querySelector(`[data-up=${b.dataset.up}]`).focus({ preventScroll: true }); return; }
-  if (b.id === 'song') return nextTrack();
+  if (b.id === 'song') return save.music && !save.muted ? nextTrack(0.5) : tuneTo(save.radio);
+  if (b.id === 'addsong') return $('songfile').click();
+  if (b.dataset.station === 'mine' && !songs.length) return $('songfile').click();
+  if (b.dataset.station) return tuneTo(b.dataset.station === 'off' ? null : b.dataset.station);
+  if (b.dataset.drop) { const id = +b.dataset.drop; dropSong(id); if (save.radio === 'mine') tuneTo(songs.length ? 'mine' : 'mix'); else drawRadio(); $('addsong').focus({ preventScroll: true }); return; }
   if (b.id === 'legal') return fetch('licenses.txt').then(r => r.text()).then(t => { $('licenses').textContent = t; $('licenses').hidden = !$('licenses').hidden; });
   if (b.dataset.tab) { tryOn(null); tab = +b.dataset.tab; $('garage').scrollTop = 0; }
   else if (b.dataset.kind) {
@@ -2409,7 +2461,8 @@ function mute() {
   if (page === 'settings') drawPage();
 }
 setMuted(save.muted);
-setMusic(save.music);
+tuneIn(save.radio, false); setMusic(save.music);
+loadSongs().then(() => { if (save.radio === 'mine' && !songs.length) { save.radio = 'mix'; tuneIn('mix', false); } if (page === 'radio') drawRadio(); });
 // Clips and photos.
 var filmed = null, orbit = null; // the file, and where the camera stands for a photo
 function film() {
