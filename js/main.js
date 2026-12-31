@@ -24,7 +24,8 @@ import { padMenus, readPad, padOn, called, waitFor, assign, buttonOf, ACTIONS } 
 import { buildMoped } from './moped.js';
 import { buildWorld, groundShadow } from './world.js';
 import { buildStudio } from './studio.js';
-import { night, dusk, high, flash, dash, Mirror } from './night.js';
+import { night, dusk, high, flash, dash, Mirror, level as roadLevel } from './night.js';
+import { Z, latOf, lonOf } from './atlas.js';
 import { Traffic } from './traffic.js';
 import { Streets } from './streets.js';
 import { Fleet } from './vehicles.js';
@@ -51,6 +52,9 @@ import { record, recording, stop as cut, keep, canRecord } from './clip.js';
 import { Run, FUN as MODES, COINS, find, opened, total, fill, dayOf, levelOf, rank, rankAt } from './missions.js';
 import { drawStory, drawJobs, drawBrief, drawResult } from './story.js';
 import { Beacons } from './beacons.js';
+import { Abroad } from './abroad.js';
+import { FAR } from './globe.js';
+import { PLACES, Chart } from './maps.js';
 import { TROPHIES, earned } from './trophies.js';
 import { POWERS, Echoes, Twister, Meteors, Flames, Fireworks, BLAST, UNDER } from './powers.js';
 import { SOUTH, NORTH, SIDE as EDGE_OF_TOWN } from './town.js';
@@ -100,7 +104,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 2600);
 const mirror = new Mirror(renderer), lens = new Lens(renderer);
 const [world, clothes] = await Promise.all([buildWorld(renderer, scene, PHONE, mirror), loadRider(PHONE)]).catch(e => { loading.fail(); throw e; });
-const rider = new Figure(clothes);
+const rider = new Figure(clothes), abroad = new Abroad({ scene, world, renderer, camera, mirror, phone: PHONE }); // abroad: a real place on the map, when he is in one
 const BUILD = { varg: () => buildBike(), supermoto: () => buildBike(true), surron: buildSurron, max: () => buildBike(false, true), macfox: () => buildMoped('macfox'), super73: () => buildMoped('super73') }, shed = [];
 // Each bike is built the first time it is wanted.
 function wheelOut(i) {
@@ -257,11 +261,12 @@ const traffic = new Traffic(PHONE ? 18 : 22), cars = traffic.cars, streets = new
 const fleet = new Fleet(scene, traffic, PHONE, streets);
 const people = new People(CROWD, { phone: PHONE }); // who stop to watch him
 scene.add(people.group);
-const fillTraffic = () => { traffic.fill({ ...onRoad(), v: 0 }); streets.fill(free ? here : undefined); };
+const fillTraffic = () => { if (abroad.on) { cars.forEach(c => { c.on = false; }); traffic.cop.siren = false; return streets.fill(here); } traffic.fill({ ...onRoad(), v: 0 }); streets.fill(free ? here : undefined); };
 // The same for the other drivers, wherever he is: his place on the highway, and his speed along it.
 let nearSide = 1;
 function onRoad() {
   if (!free) return { d, x, v: ride.speed };
+  if (abroad.on) return { d: START, x: 1e4, v: 0 }; // nowhere near it
   if (Math.abs(here.x) > 70) nearSide = Math.sign(here.x); // in the middle of the field either carriageway is as close
   const mx = here.x - Math.sin(here.yaw) * span() / 2, mz = here.z - Math.cos(here.yaw) * span() / 2;
   const at = locate(mx * nearSide > 0 || Math.abs(mz) > road.HALF ? mx : nearSide * 1e-3, mz);
@@ -1164,7 +1169,7 @@ function honk() {
   honked = clock;
   if (!sound(SHOP.horn[save.fit.horn || 0]?.kind)) { horn(false, 0.9, false, 0.22); setTimeout(() => horn(false, 0.9, false, 0.4), 170); }
   buzz(20);
-  if (people.nearest < 60) { cheer(0.45); if (Math.random() < 0.6) whistle(0.4); }
+  if ((abroad.on ? abroad : people).nearest < 60) { cheer(0.45); if (Math.random() < 0.6) whistle(0.4); }
   const v = traffic; // and now and then somebody answers
   if (busy_() && Math.random() < 0.5 && v.cars?.some(c => c.on && Math.abs(gap(onRoad().d, c.d)) < 130)) setTimeout(() => horn(true, 0.5, Math.random() < 0.3, 0.3), 700 + Math.random() * 500);
 }
@@ -1270,7 +1275,7 @@ function cityCars(dt) {
   else if (mode === 'foot') { if (walker.y < 6 && !rooms.inside) things.push({ x: walker.x, z: walker.z, vx: walker.vx, vz: walker.vz }); things.push({ x: park.x, z: park.z, vx: 0, vz: 0 }); }
   else if (mode === 'crash') for (const q of [bikeHolder.position, doll.now.pelvis]) things.push({ x: q.x, z: q.z, vx: 0, vz: 0 });
   for (const m of [...gang.crew.mates, ...gang.friends]) if (free && m.on && m.free && Number.isFinite(m.px)) { const go = m.down || !m.ride ? 0 : m.ride.speed; things.push({ x: m.px, z: m.pz, vx: -Math.sin(m.yaw) * go, vz: -Math.cos(m.yaw) * go }); }
-  streets.step(dt, things);
+  abroad.globe.level = floor(); streets.step(dt, things, here); abroad.time = streets.time;
   for (const { car } of streets.events) { const far = Math.hypot(car.fx - p.x, car.fz - p.z); if (far < 200) horn(false, clamp(1.2 - far / 170, 0, 1), false, 0.5); }
   streets.events.length = 0;
 }
@@ -1371,7 +1376,7 @@ function drive(dt) {
     else for (const p of [bikeHolder.position, doll.now.pelvis]) { const spot = locate(p.x, p.z); seen.push({ ...spot, v: 0, len: 3, wide: 1.6, wreck: true }); }
     seen.push(...gang.seen());
     traffic.police = job ? !!job.job.cops : save.police;
-    traffic.step(dt, { ...at, up: mode === 'ride' && up(ride, score) }, seen);
+    if (!abroad.on) traffic.step(dt, { ...at, up: mode === 'ride' && up(ride, score) }, seen);
     cityCars(dt);
     for (const e of traffic.events) if (e.what !== 'horn') police(e); else horn(e.car.dir < 0, clamp(1.5 - Math.abs(gap(at.d, e.car.d)) / 130, 0, 1) * clamp(1.6 - Math.abs(at.x) / 160, 0, 1) * (e.hard ? 1.3 : 0.9), e.car.heavy, e.hard ? 0.8 : 0.3);
     traffic.events.length = 0;
@@ -1521,7 +1526,7 @@ function drawBike(dt) {
   }
   const sliding = burning ? 1 : mode === 'ride' && ride.speed > 3 ? Math.max(ride.slip, ride.skid * 0.8, ride.slide * 1.5) : 0;
   if (sliding > 0.12 && !burning) puff(rearSpot(), velocity().multiplyScalar(0.25), sliding * 60 * dt, ride.drift > 0.3 || kickoff ? 1.25 : 1, dry_());
-  if (free && mode === 'ride' && !ride.air && ride.speed > 14 && locate(here.x, here.z).x < -34) puff(rearSpot(), velocity().multiplyScalar(0.12), ride.speed * 0.11 * dt);
+  if (free && mode === 'ride' && !ride.air && ride.speed > 14 && (abroad.on ? land.loose(here.x, here.z) : locate(here.x, here.z).x < -34)) puff(rearSpot(), velocity().multiplyScalar(0.12), ride.speed * 0.11 * dt);
   mark(sliding > (lastMark ? 0.05 : 0.2) && !ride.air);
   // Soft shadows: under the frame, fading as the front climbs, and under the rear tyre.
   underBike.visible = underWheel.visible = mode !== 'crash';
@@ -1535,7 +1540,7 @@ function drawBike(dt) {
 }
 
 // On dirt it is dust that comes up, not smoke.
-const dry_ = () => !(free && Math.abs(onRoad().x) > EDGE && land.height(here.x, here.z) < -0.05);
+const dry_ = () => !(free && land.loose(here.x, here.z));
 
 // ---------------------------------------------------------------- off the bike
 // mode 'foot': he walks (foot.js), the bike stands where he left it, `here` is where he is. rooms.js builds the shop he is near, locals.js does the talking.
@@ -1562,7 +1567,7 @@ const talk = new Talk($, {
     else if (does === 'roof') lift(true);
   },
 });
-const canLeave = () => mode === 'ride' && save.learned && !job && !traffic.cop.siren && !ride.air && Math.abs(onRoad().x) < EDGE + 400;
+const canLeave = () => mode === 'ride' && save.learned && !job && !traffic.cop.siren && !ride.air && (abroad.on || Math.abs(onRoad().x) < EDGE + 400);
 function getOff() {
   if (mode === 'foot') return getOn();
   if (DEMO) { if (canLeave()) { pause(true); trail = ['pause']; show('full'); } return; }
@@ -1602,7 +1607,7 @@ function dismount() {
   changeOver();
   document.body.classList.add('onfoot');
   Object.assign(input, { throttle: 0, brake: 0, steer: 0, weight: 0 });
-  if (!coached) { coached = 1; setTimeout(() => { if (mode === 'foot') toast(touching || padOn() ? 'Walk up to people to talk. Every shop is open' : 'WASD to walk, Shift to run, drag to look. Every shop is open', 'coach', 5200); }, 1200); }
+  if (!coached) { coached = 1; setTimeout(() => { if (mode === 'foot') toast(touching || padOn() ? abroad.on ? 'Have a look round. Your bike waits here' : 'Walk up to people to talk. Every shop is open' : `WASD to walk, Shift to run, drag to look${abroad.on ? '' : '. Every shop is open'}`, 'coach', 5200); }, 1200); }
 }
 const changeOver = () => { glideFrom = { p: camera.position.clone(), q: camera.quaternion.clone(), t: 0 }; };
 function getOn() {
@@ -1617,7 +1622,7 @@ const floorOf = p => land.height(p.x, p.z);
 // Too far to walk back: it is brought to him, if there is room for it where he is.
 function bring() {
   const s = Math.sin(walker.yaw), c = Math.cos(walker.yaw), at = locate(walker.x, walker.z);
-  if (rooms.inside || walker.y > land.height(walker.x, walker.z) + 2 || at.x > EDGE + 1) return toast('Go back to the street to get your bike', 'hot', 2200);
+  if (rooms.inside || walker.y > land.height(walker.x, walker.z) + 2 || !abroad.on && at.x > EDGE + 1) return toast('Go back to the street to get your bike', 'hot', 2200);
   const to = [[4, 0], [3, 4], [3, -4], [7, 0], [6, 6], [6, -6], [-6, 0], [12, 0], [0, 8], [0, -8], [16, 5], [16, -5]].map(([f, r]) => [walker.x - s * f + c * r, walker.z - c * f - s * r]).find(q => land.roomy(...q));
   if (!to) return toast('No room for the bike here', 'hot');
   const old = { x: here.x, z: here.z, yaw: here.yaw };
@@ -1872,7 +1877,7 @@ function placeEyes(dt, narrow) {
 }
 let smoky = 0, camLoose = 3.4;
 let camYaw = 0, camHeading = 0, camX = x, camUp = 0, crashRise = 5, camLift = 0, cine = 0, close = 0, beside = 0, roll = 0, push = 0, clear = 1;
-const eye = V(0, 0, 0), aim = V(0, 0, 0);
+const eye = V(0, 0, 0), aim = V(0, 0, 0), hit2 = {}; let tight = 1;
 // For a photo: round him, wherever the finger has taken it, never under the ground.
 function lensRound() {
   const p = bike.root.matrixWorld.elements, mid = mode === 'foot' ? V(walker.x, walker.y + 3.2, walker.z) : V(0, 2.6, -2).applyMatrix4(bike.root.matrixWorld), { turn, tilt } = orbit, far = orbit.far * (1 + clamp(1 - camera.aspect, 0, 0.6) * 1.1);
@@ -1960,6 +1965,10 @@ function placeCamera(dt) {
     const p = bike.root.matrixWorld.elements, s = Math.sin(-sight), c = Math.cos(-sight);
     for (const v of [eye, aim]) { const ax = v.x - p[12], az = v.z - p[14]; v.x = p[12] + ax * c + az * s; v.z = p[14] - ax * s + az * c; }
     eye.y = Math.max(eye.y + sightUp * 5, (free ? land.height(eye.x, eye.z) : 0) + 0.9);
+  }
+  if (abroad.on && mode === 'ride') { // never on the other side of a wall
+    const p = bike.root.matrixWorld.elements; let far = 1; for (let k = 0.25; k <= 1.01; k += 0.15) if (abroad.globe.wall(p[12] + (eye.x - p[12]) * k, p[14] + (eye.z - p[14]) * k, 1.2, eye.y, hit2)) { far = Math.max(0.2, k - 0.15); break; }
+    tight += (far - tight) * Math.min(1, dt * (far < tight ? 14 : 2.5)); if (tight < 0.99) { eye.x = p[12] + (eye.x - p[12]) * tight; eye.z = p[14] + (eye.z - p[14]) * tight; eye.y += (1 - tight) * 1.6; }
   }
   camera.position.copy(eye);
   if (shake > 0.01 && !calm) camera.position.add(V(Math.sin(clock * 71), Math.sin(clock * 93), Math.sin(clock * 57)).multiplyScalar(shake * 0.35));
@@ -2182,6 +2191,7 @@ function aside() {
   else if (paused) { placeCamera(0); paint(); }
 }
 function drawPage() {
+  if (page === 'maps') drawMaps();
   const n = save.stats;
   $('rydpill').hidden = $('ryds').hidden = !shop.open;
   { const n = wallet(save).have.toLocaleString('en-US'); for (const id of ['rydpill', 'ryds', 'ryds2']) $(id).querySelector('b').textContent = n; for (const id of ['rydpill', 'ryds']) $(id).setAttribute('aria-label', `${n} Ryder Tokens. Open the shop`); }
@@ -2260,7 +2270,7 @@ function drawFriends() {
     const row = document.createElement(f ? 'button' : 'div'), b = document.createElement('b'), small = document.createElement('small'), go = document.createElement('span'), out = f?.past.length > 0;
     row.className = 'row';
     b.textContent = f ? f.card.name : 'Nobody else yet';
-    small.textContent = f ? `${out ? f.past.at(-1).world ? 'In the open world' : 'On the highway' : 'In the menu'}, ${BIKES[f.card.bike].name}` : 'You ride with the crew until they come';
+    small.textContent = f ? `${out ? f.past.at(-1).world > 1 ? f.past.at(-1).world > 2 ? 'In the desert' : 'On the real map' : f.past.at(-1).world ? 'In the open world' : 'On the highway' : 'In the menu'}, ${BIKES[f.card.bike].name}` : 'You ride with the crew until they come';
     b.append(small);
     if (f) { row.dataset.peer = f.peer; row.disabled = !out; go.textContent = out ? 'Join' : ''; }
     row.append(b, go);
@@ -2321,7 +2331,14 @@ $('menus').addEventListener('click', e => {
   if (b.dataset.fun) { save.fun[b.dataset.fun] = !save.fun[b.dataset.fun]; modes(); store(); return drawPage(); }
   if (b.id === 'start') return begin();
   if (b.id === 'roam' && DEMO) { trail.push(page); return show('full'); }
-  if (b.id === 'roam') return begin(true);
+  if (b.id === 'roam') { trail.push(page); return show('maps'); }
+  if (b.id === 'coast') return elsewhere(() => begin(true));
+  if (b.id === 'dunes_') return fly({ dunes: true, x: 0.5, y: 0.5, name: 'The Dunes' });
+  if (b.dataset.place) { const p = PLACES.find(p => p.id === b.dataset.place); chosen = p; if (p.view) { chart.show(...p.view); drawMaps(); return $('chart').scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' }); } return fly(p.spots[0]); }
+  if (b.dataset.spot) { const [i, k] = b.dataset.spot.split('-'); return fly(PLACES[i].spots[k]); }
+  if (b.id === 'there') return fly({ ...pinned });
+  if (b.id === 'nearer') return chart.scale(1);
+  if (b.id === 'wider') return chart.scale(-1);
   if (b.id === 'leave') { if (desktop) { store(); return desktop.quit(); } return leave(); }
   if (b.id === 'filled') { desktop.fill(b.getAttribute('aria-checked') !== 'true').then(on => b.setAttribute('aria-checked', on)); return; }
   if (b.id === 'again2') return show('title');
@@ -2489,6 +2506,7 @@ function settle() {
 }
 // Into the open world, or back on to the highway.
 function travel(open) {
+  if (abroad.on) { goHome(); Object.assign(here, land.START, { bend: 0 }); }
   free = open;
   world.open(open);
   setOpen(open);
@@ -2496,6 +2514,74 @@ function travel(open) {
   if (open) { land.survey(); Object.assign(safe, here); }
   settle();
   fillTraffic();
+}
+// ---- Real places: the maps page, going there, and coming back.
+let chart = null, chosen = PLACES[0], pinned = null, flying_ = 0;
+function drawMaps() {
+  if (!chart) {
+    chart = new Chart($('chart'), m => abroad.ask(m), (lat, lon) => { pinned = { lat, lon, yaw: 0, name: 'Dropped pin' }; click(0.35); drawMaps(); });
+    chart.lost = () => { $('mapsaid').textContent = navigator.onLine === false ? 'The real maps need the internet' : 'The map is slow to answer. Trying again'; };
+    chart.show(39.5, -98.35, 3); addEventListener('resize', () => page === 'maps' && chart.draw());
+    $('cities').innerHTML = PLACES.map(p => `<button class="b" data-place="${p.id}"><svg aria-hidden="true"><use href="#i-globe"/></svg><span>${p.name}<small>${p.small}</small></span><svg aria-hidden="true"><use href="#i-next"/></svg></button>`).join('');
+    $('spots').innerHTML = PLACES.map((p, i) => `<h3>${p.name}</h3><div class="chips">${p.spots.map((s, k) => `<button data-spot="${i}-${k}">${s.name}</button>`).join('')}</div>`).join('');
+  }
+  $('there').hidden = !pinned; chart.draw();
+  if (abroad.on && !flying_) { const { lat, lon } = abroad.whereabouts(here.x, here.z); if (lat !== undefined && !pinned) { chart.mark(lat, lon); if (!drawMaps.seen) { drawMaps.seen = 1; chart.show(lat, lon, 12); } } }
+}
+// Leaves whatever he is doing, wherever he is: a mission, a walk, a fall.
+function elsewhere(then) {
+  drop(true); saddle(); if (mode === 'crash') recover();
+  save.cash += Math.floor(score.cash); score = newScore(); swerve = newSwerve(); tricks.forEach(k => { k.on = false; });
+  if (mode !== 'menu') { mode = 'menu'; if (paused) pause(false); }
+  return then();
+}
+// where: { lat, lon, yaw, name } or { dunes }. to: a friend who is there.
+async function fly(where, to) {
+  if (!ready || flying_) return;
+  if (DEMO) { trail.push(page); return show('full'); }
+  if (navigator.onLine === false && !where.dunes) { if (page !== 'maps') show('maps'); $('mapsaid').textContent = 'The real maps need the internet'; return; }
+  flying_ = 1; $('flying').hidden = false; $('flyname').textContent = where.name || 'On the way'; $('flybar').style.setProperty('--done', 0); $('flywhat').textContent = where.dunes ? 'Shaping the dunes' : 'Building the real streets';
+  startAudio(); await new Promise(ok => setTimeout(ok, 60));
+  let at = null;
+  try {
+    elsewhere(() => {}); show('maps');
+    if (abroad.on) goHome();
+    abroad.progress = p => $('flybar').style.setProperty('--done', p);
+    at = await abroad.go(where);
+    land.abroad(abroad.globe); streets.net = abroad.dunes ? NOBODY : abroad.drive;
+    people.group.visible = false; free = true; world.open(true); setOpen(true); d = x = heading = 0;
+    Object.assign(here, { x: at.x, z: at.z, yaw: at.yaw, bend: 0 }); Object.assign(safe, here); been.length = 0; nitro = 0; glide.forget(); tape.clear();
+    settle(); fillTraffic(); abroad.tick(0.2, { x: here.x, y: floor(), z: here.z }, clock); world.tick(1 / 60, camera, axle(floor())); roadLevel.value = floor(); follow();
+    await abroad.warm(renderer, scene, camera);
+  } catch (e) {
+    if (e?.message !== 'map' && e?.message !== 'stopped') console.error(e);
+    goHome(); Object.assign(here, land.START, { bend: 0 }); travel(true); at = null;
+  }
+  flying_ = 0; $('flying').hidden = true;
+  if (!at) { show('maps'); $('mapsaid').textContent = navigator.onLine === false ? 'The real maps need the internet' : 'The map server did not answer. Try again in a moment'; return; }
+  $('mapsaid').textContent = ''; pinned = null; streetNow = ''; last = performance.now();
+  setOff(to);
+  toast(where.name || 'Here you are', 'good', 2400);
+}
+const NOBODY = { chart() {}, send() {}, step(all) { for (const c of all.cars) c.on = false; } }; // no traffic between the dunes
+function goHome() {
+  if (!abroad.on) return;
+  abroad.leave(); land.abroad(null); streets.net = null; roadLevel.value = 0; people.group.visible = true; been.length = 0; glide.forget(); tape.clear(); for (const c of streets.cars) c.fy = c.by = 0;
+}
+// So far from where he began that numbers get coarse: everything is moved back together.
+function recentre() {
+  if (mode !== 'ride' || ride.air || Math.hypot(here.x, here.z - 20000) < FAR) return;
+  const from = { x: here.x, z: here.z }, [dx, dz] = abroad.recentre(from.x, from.z), by = o => { o.x += dx; o.z += dz; };
+  by(here); by(safe); by(camera.position); by(eye); by(aim); for (const p of been) { p[0] += dx; p[1] += dz; }
+  for (const m of [...gang.crew.mates, ...gang.friends]) if (Number.isFinite(m.px)) { m.px += dx; m.pz += dz; }
+  for (const c of streets.cars) { c.fx += dx; c.fz += dz; if (c.bx !== undefined) { c.bx += dx; c.bz += dz; } }
+  glide.forget(); tape.clear(); lastMark = null; body = new Body(); loosen = 0.1;
+}
+// The name of the street he is on, for a moment, when it changes.
+let streetNow = '', streetAt = 0;
+function street_() {
+  if (!abroad.on || abroad.dunes || clock < streetAt && streetAt - clock < 2) return;
+  streetAt = clock + 0.8; const name = abroad.globe.called(here.x, here.z) || ''; if (name) streetNow = name;
 }
 // Back to the title, parked where he was. An unpaid combo is lost.
 function quit() {
@@ -2578,11 +2664,12 @@ $('eyes').setAttribute('aria-pressed', view === EYES);
 // Off to where a friend is riding, in whichever world that is.
 function meet(f) {
   if (!f?.past.length) return;
-  const open = !!f.past.at(-1).world;
+  const at = f.past.at(-1), open = !!at.world;
+  if (at.world > 1) return fly(at.world === 3 ? { dunes: true, x: at.a, y: at.b } : { lat: latOf(at.b / 2 ** Z), lon: lonOf(at.a / 2 ** Z), yaw: at.yaw }, f);
   saddle();
   if (mode === 'menu') return begin(open, f);
   drop();
-  if (open !== free) { if (mode === 'crash') recover(); travel(open); }
+  if (open !== free || abroad.on) { if (mode === 'crash') recover(); travel(open); }
   pause(false);
   catchUp(f);
 }
@@ -2656,7 +2743,7 @@ function take_(id) {
   startAudio();
   if (PHONE && !native) { try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch {} stayAwake(); }
   hour(j.hour);
-  if (!!j.open !== free) travel(!!j.open);
+  if (!!j.open !== free || abroad.on) travel(!!j.open);
   if (free) { Object.assign(here, { x: j.from[0], z: j.from[1], yaw: j.from[2], bend: 0 }); Object.assign(safe, here); } else d = j.from ?? START;
   settle();
   job = new Run(j);
@@ -2710,13 +2797,13 @@ function trophies() {
   celebrate(2, !DEMO);
 }
 function watch(dt) {
-  trophies();
+  trophies(); street_(); { const on = abroad.on && mode !== 'menu'; write('street', on ? abroad.trouble && abroad.edge(here.x, here.z) ? 'Loading the road ahead' : streetNow : ''); }
   along_(dt); thrill(dt);
   const spot = rearSpot(0.9);
   if (mode === 'ride' && !ride.air) spot.y = floor() + 0.95; else spot.copy(bike.rear.getWorldPosition(V(0, 0, 0)));
   beacons.group.visible = true;
   beacons.draw(spot, mode === 'ride' && view !== EYES ? shine : null, clock, ride.speed, camera.position);
-  const got = beacons.step(clock, axle(ride.height * UNITS - 2), free && mode === 'ride' && !job, save.coins, night.value);
+  const got = beacons.step(clock, axle(ride.height * UNITS - 2), free && !abroad.on && mode === 'ride' && !job, save.coins, night.value);
   if (got >= 0) found(got);
   if (mode === 'ride') {
     if (up(ride, score)) second.up += dt;
@@ -2800,10 +2887,13 @@ function drawGoal() {
 modes(); reckon(); suit();
 $('rydnote').hidden = !shop.open;
 if (shop.open && !TEST && save.rydkey) deal('me', {});
-function begin(open = false, to = friends.riding.find(f => !!f.past.at(-1).world === open)) {
+function begin(open = false, to = friends.riding.find(f => f.past.at(-1).world === +open)) {
   if (!ready) return;
   drop();
-  if (open !== free) travel(open);
+  if (open !== free || abroad.on) travel(open);
+  setOff(to);
+}
+function setOff(to) {
   startAudio();
   if (PHONE && !native) { try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch {} stayAwake(); }
   mode = 'ride';
@@ -2826,8 +2916,8 @@ function surroundings() {
   if (clock < hum) { if (clock > hum - 1) return; }
   hum = clock + 0.15;
   const p = axle(), at = onRoad(), riding = mode === 'ride', deep = Math.abs(at.x) < EDGE && at.d > TUNNEL.from && at.d < TUNNEL.to;
-  surface(ride.air || !riding ? null : free && land.height(p.x, p.z) < -0.05 && Math.abs(at.x) > EDGE ? 'dirt' : 'road');
-  const sea = clamp((p.x - 200) / 160, 0, 1), city = clamp(1 - Math.max(p.z - SOUTH, NORTH - p.z, Math.abs(p.x) - EDGE_OF_TOWN - 60) / 120, 0, 1), fans = clamp(1 - people.nearest / 90, 0, 1), seen = riding && (ride.air > 0.3 || ride.show || up(ride, score));
+  surface(ride.air || !riding ? null : free && land.loose(p.x, p.z) ? 'dirt' : 'road');
+  const sea = abroad.on ? 0 : clamp((p.x - 200) / 160, 0, 1), city = abroad.on ? abroad.busy(p.x, p.z) : clamp(1 - Math.max(p.z - SOUTH, NORTH - p.z, Math.abs(p.x) - EDGE_OF_TOWN - 60) / 120, 0, 1), fans = clamp(1 - (abroad.on ? abroad : people).nearest / 90, 0, 1), seen = riding && (ride.air > 0.3 || ride.show || up(ride, score));
   const in_ = mode === 'foot' && rooms.inside ? 0.25 : 1;
   around({ sea: deep ? 0 : sea * in_, city: deep ? 0 : city * in_, country: deep ? 0 : clamp(1 - sea - city, 0, 1), crowd: fans * (seen ? 1 : 0.35), tunnel: deep ? 1 : 0 });
   if (seen && fans > 0.45 && !cheered) { cheered = true; cheer(0.35 + fans * 0.4); if (Math.random() < 0.5) whistle(0.35); } else if (!seen || fans < 0.1) cheered = false;
@@ -2838,7 +2928,7 @@ let last = performance.now(), spare = 0, slow = 0;
 let dirt = 0.22; // 0 to 1, on the bike
 function weather(dt) {
   { // it gathers as he rides, quickest off the road, and rain washes most of it off again
-    const off = free && !ride.air && mode === 'ride' && Math.abs(onRoad().x) > EDGE && land.height(here.x, here.z) < -0.05, goal = off ? 1 : storm.value ? 0.3 : 0.75;
+    const off = free && !ride.air && mode === 'ride' && land.loose(here.x, here.z), goal = off ? 1 : storm.value ? 0.3 : 0.75;
     dirt += (goal - dirt) * Math.min(1, dt * ride.speed * (off ? 0.0011 : storm.value ? 0.0009 : 0.00012));
   }
   snowfall.uniforms.night.value = night.value;
@@ -2856,8 +2946,9 @@ function between(draw) {
   sit_(o);
   try { draw(); } finally { sit_(glide.back(o)); }
 }
+const watched_ = () => { const e = bike.root.matrixWorld.elements; return { x: e[12], y: e[13], z: e[14], up: mode === 'ride' && (ride.air > 0.3 || ride.show || up(ride, score) || clock - honked < 2) }; };
 function tick(dt, undoing = false) {
-  clock += dt;
+  clock += dt; roadLevel.value = abroad.on ? floor() : 0; if (abroad.on) recentre();
   if (undoing) nitro = 0; else if (mode === 'ride') {
     readInput(dt);
     flowing(dt);
@@ -2875,8 +2966,9 @@ function tick(dt, undoing = false) {
   between(() => { drawBike(dt); accessorize(dt); });
   rideAlong(dt);
   watch(dt);
+  if (abroad.on) abroad.tick(dt, mode === 'foot' ? { x: walker.x, y: walker.y, z: walker.z, up: false } : watched_(), clock); else
   if (mode === 'foot') people.update(dt, clock, rooms.inside || walker.y > 8 ? { x: walker.x, y: -99, z: walker.z, up: false } : { x: walker.x, y: walker.y, z: walker.z, up: false }); else
-  people.update(dt, clock, { x: bike.root.matrixWorld.elements[12], y: bike.root.matrixWorld.elements[13], z: bike.root.matrixWorld.elements[14], up: mode === 'ride' && (ride.air > 0.3 || ride.show || up(ride, score) || clock - honked < 2) });
+  people.update(dt, clock, watched_());
   if ((rain.value || snow.value) && mode === 'ride' && !ride.air && ride.speed > 22 && !(free && Math.abs(onRoad().x) > EDGE)) puff(axle(0.3), velocity().multiplyScalar(0.55).add(V(0, 3 + ride.speed * 0.05, 0)), dt * ride.speed * (storm.value ? 0.5 : 0.28), 0.5);
   moveSparks(dt);
   movePuffs(dt);
@@ -2903,7 +2995,7 @@ function again(real) {
   world.follow(o.middle, Math.atan2(-o.way.x, -o.way.z), free ? o.dt : undefined);
   fleet.eye.copy(camera.position);
   fleet.draw(o.dt, o.d, busy_());
-  people.update(o.dt, clock, { x: o.middle.x, y: o.middle.y, z: o.middle.z, up: true });
+  { const him = { x: o.middle.x, y: o.middle.y, z: o.middle.z, up: true }; if (abroad.on) abroad.tick(o.dt, him, clock); else people.update(o.dt, clock, him); }
   moveSparks(o.dt); movePuffs(o.dt);
   weather(o.dt); siren(0);
   wind.material.opacity = 0;
@@ -2987,7 +3079,7 @@ setTimeout(function next() {
 }, 1500);
 
 // Used by tests/browser.js
-window.game = { dressAll, kit, thrills, finery, begin, round, kerbside, ghost, pool, suit, hour, get gold() { return goldCar; }, set goldAt(v) { goldAt = v; }, set film(n) { film_ = n; }, act, honk, flames, fireworks, puffs, trophies, get heading() { return heading; }, set heading(v) { heading = v; }, get kickoff() { return kickoff; }, rewind, remembered, launch, echoes, twister, meteors, get powers() { return { neon, past, charge }; }, paint, walker, rooms, walls, talk, people, furnish, getOff, getOn, dismount, saddle, lift, greet, knocked, FRONTS, get near() { return near; }, get hop() { return hop; }, get fallen() { return fallen; }, get park() { return park; }, fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt, back) { world.tick(dt, camera); tick(dt, back); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
+window.game = { abroad, fly, get chart() { return chart; }, dressAll, kit, thrills, finery, begin, round, kerbside, ghost, pool, suit, hour, get gold() { return goldCar; }, set goldAt(v) { goldAt = v; }, set film(n) { film_ = n; }, act, honk, flames, fireworks, puffs, trophies, get heading() { return heading; }, set heading(v) { heading = v; }, get kickoff() { return kickoff; }, rewind, remembered, launch, echoes, twister, meteors, get powers() { return { neon, past, charge }; }, paint, walker, rooms, walls, talk, people, furnish, getOff, getOn, dismount, saddle, lift, greet, knocked, FRONTS, get near() { return near; }, get hop() { return hop; }, get fallen() { return fallen; }, get park() { return park; }, fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt, back) { world.tick(dt, camera); tick(dt, back); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === window.top && 'serviceWorker' in navigator && location.protocol === 'https:') {

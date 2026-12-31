@@ -14,7 +14,7 @@ export const setFloor = f => { level = f; };
 
 // How far a point is past the guardrail, with the direction back to the road in `out`.
 function pastRail(p, out) {
-  if (level) return -1;
+  if (level || land.away()) return -1;
   const cz = Math.max(-HALF, Math.min(HALF, p.z)), dx = p.x, dz = p.z - cz, r = Math.hypot(dx, dz) || 1;
   const off = r - RADIUS, side = Math.sign(off);
   out.set(-dx / r * side, 0, -dz / r * side);

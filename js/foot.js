@@ -34,7 +34,8 @@ export class Ground {
   constructor(rooms) { this.rooms = rooms; }
   // How high the ground is under a place, for somebody whose feet are at y.
   height(x, z, y = 0) {
-    const r = this.rooms;
+    const r = this.rooms, far_ = land.away();
+    if (far_) { const was = far_.level; far_.level = y; let h = far_.height(x, z); far_.level = was; if (far_.rampAt(x, z, slope) && slope.h * 3 > h) h = slope.h * 3; return h; }
     if (r.unit) { const q = Rooms.local(r.unit, x, z, out); if (q.z < 0.6 && q.z > -DEEP && Math.abs(q.x) < r.unit.w / 2 && y < 12) return KERB + 0.02; }
     for (const b of look(x, z).towers) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) { const h = roofOf(b, x, z) + 0.2; if (y > h - 1.4) return h; if (b.split && y > b.low - 1.2) return b.low + 0.2; }
     if (x > 333 && z > BEACH[0] - 60 && z < BEACH[1] + 60) return Math.abs(z - PIER) < 12 && x > 356 && x < 641 || Math.abs(z - PIER) < 62 && x > 640 && x < 760 ? 0.1 : x < WALL + 0.6 ? 0.03 : sand(x, z);
@@ -46,6 +47,8 @@ export class Ground {
   // Pushes him out of whatever is solid. Gives back how high the lowest thing in his way is, or 0.
   clear(p, y, floor) {
     let over = 0;
+    const far_ = land.away();
+    if (far_) return far_.clear(p, y, floor, WIDE);
     const r = this.rooms, u = r.unit, hits = (b, tall, room = WIDE) => {
       if (y > tall - 0.35 || p.x < b.x0 - room || p.x > b.x1 + room || p.z < b.z0 - room || p.z > b.z1 + room) return;
       const cx = clamp(p.x, b.x0, b.x1), cz = clamp(p.z, b.z0, b.z1), dx = p.x - cx, dz = p.z - cz, far = Math.hypot(dx, dz);

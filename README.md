@@ -60,6 +60,12 @@ The land lies inside the highway's loop, and the highway and its traffic stay pa
 bike for real, so it goes wherever you point it. At the far end is the city. Its cars (`js/streets.js`) stop at red
 lights, give way on a left turn and brake for him. Trees, rocks, ramp sides, cars, buildings and the outer barrier are solid.
 
+## Real maps
+
+Open world opens the Maps page: Coast City, New York, Paris, Tokyo, the United States, France, an endless desert, and a map of the whole world to tap anywhere on.
+Streets, buildings with their real heights, water, parks and street names come from OpenStreetMap through OpenFreeMap, and hills from Terrain Tiles, square by square as you ride. They need the internet; the desert doesn't.
+`js/atlas.js` builds a square, `js/atlas-worker.js` fetches it beside the game, `js/globe.js` is the ground for the physics, `js/drive.js` the traffic, `js/abroad.js` draws it, `js/sights.js` holds the landmarks and `js/maps.js` the page.
+
 ## On foot
 
 He can get off anywhere (not in a mission or with the police behind him) and walk: through the city, over the barrier to the beach and

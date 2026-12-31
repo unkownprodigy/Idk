@@ -56,9 +56,11 @@ export class Streets {
     this.fill();
   }
   between(a, b) { return a + (b - a) * this.random(); }
-  fill(me) { for (const c of this.cars) c.on = false; for (const c of this.cars) this.send(c, me); }
+  // net: in a real place, the streets there (drive.js) say where the cars go.
+  fill(me) { this.me = me; for (const c of this.cars) c.on = false; for (const c of this.cars) this.send(c, me); }
   // Puts a car somewhere free, and out of the way of the rider.
   send(c, me) {
+    if (this.net) return this.net.send(this, c, me || this.me);
     const k = KINDS[c.kind];
     Object.assign(c, k, { a: 0, brake: false, signal: 0, hazard: 0, hit: 0, flash: 0, held: 0, still: 0, passed: false, rolled: this.random() * 6, mood: this.random() * 100, dust: this.random(), x: 0, d: 0, xr: 0, xt: 0, go: k.go * 1.3 });
     c.want = this.between(24, 33); c.headway = this.between(0.9, 1.4); c.room = this.between(3.5, 6);
@@ -96,7 +98,8 @@ export class Streets {
     return true;
   }
   // things: whatever else is in the street: { x, z, vx, vz }
-  step(dt, things = []) {
+  step(dt, things = [], me) {
+    if (this.net) return this.net.step(this, dt, things, me || this.me || { x: 0, z: 0 });
     this.time += dt;
     for (const c of this.cars) {
       if (!c.on) continue;

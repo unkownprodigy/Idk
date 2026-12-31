@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Mesher, at, box, tube } from './mesher.js';
 import { greens, LEAF, cutout, canvasTexture, patch, random, scatter } from './kit.js';
-import { night, dusk, lit, indoors, LAMPLIGHT } from './night.js';
+import { night, dusk, level, lit, indoors, LAMPLIGHT } from './night.js';
 import { dense } from './nature.js';
 import { model, carPaint, COLOURS } from './vehicles.js';
 import { paintSigns, CELLS } from './signs.js';
@@ -13,10 +13,39 @@ import { DOOR, PANE } from './frame.js';
 
 const { LOOKS, SHOP, KERB, HALF_STREET, WALK, PITCH, CROSS, SIDE, SOUTH, NORTH } = town;
 
+// Two more fronts, drawn: 768 across. Glass is whatever is bluest.
+function paris(g) { // tall windows with shutters and iron balconies, in pale cut stone
+  const w = 128, h = 128, r = (a, b) => a + (b - a) * ((s = s * 16807 % 2147483647) / 2147483647); let s = 77;
+  g.fillStyle = '#e9e0cf'; g.fillRect(0, 0, 768, 768);
+  for (let y = 0; y < 768; y += 32) { g.fillStyle = 'rgba(90,76,56,.16)'; g.fillRect(0, y, 768, 1.5); for (let x = y / 32 % 2 * 32; x < 768; x += 64) g.fillRect(x, y, 1.2, 32); }
+  for (let i = 0; i < 420; i++) { g.fillStyle = `rgba(${r(0, 1) < 0.6 ? '80,66,46' : '255,250,238'},${r(0.02, 0.07)})`; g.fillRect(r(0, 768), r(0, 768), r(8, 60), r(6, 30)); }
+  for (let j = 0; j < 6; j++) for (let i = 0; i < 6; i++) {
+    const x = i * w, y = j * h, shut = r(0, 1) < 0.12;
+    g.fillStyle = 'rgba(60,48,34,.35)'; g.fillRect(x + 36, y + 14, 58, 104); g.fillStyle = '#f4eee1'; g.fillRect(x + 34, y + 10, 60, 5); g.fillRect(x + 34, y + 12, 6, 106); g.fillRect(x + 88, y + 12, 6, 106); // the stone round it
+    g.fillStyle = '#dfe3e2'; g.fillRect(x + 41, y + 17, 46, 101); g.fillStyle = '#26333f'; for (const a of [44, 66]) for (const [b, t] of [[20, 26], [49, 30], [82, 34]]) g.fillRect(x + a, y + b, 18, t); // frame and panes
+    for (const a of [12, 95]) { g.fillStyle = shut ? '#b9bdb6' : '#cfd2cb'; const X = shut ? (a < 50 ? 41 : 64) : a; g.fillRect(x + X, y + 16, 22, 102); g.fillStyle = 'rgba(50,54,48,.35)'; for (let k = 20; k < 114; k += 4) g.fillRect(x + X + 3, y + k, 16, 1.6); } // shutters
+    const long = j === 1 || j === 4, x0 = long ? x : x + 26, wide = long ? w : 76; g.fillStyle = '#cfc5b0'; g.fillRect(x0, y + 118, wide, 6); g.fillStyle = 'rgba(40,30,20,.4)'; g.fillRect(x0, y + 124, wide, 4); // the balcony
+    g.fillStyle = '#17181a'; g.fillRect(x0, y + 88, wide, 3); g.fillRect(x0, y + 115, wide, 3); for (let k = 2; k < wide; k += 7) { g.fillRect(x0 + k, y + 88, 1.8, 28); g.beginPath(); g.arc(x0 + k + 3.5, y + 102, 2.6, 0, 7); g.lineWidth = 1.2; g.strokeStyle = '#17181a'; g.stroke(); }
+  }
+}
+function tokyo(g) { // small tiles, wide windows behind balconies, and the machines that cool them
+  let s = 41; const r = (a, b) => a + (b - a) * ((s = s * 16807 % 2147483647) / 2147483647), w = 192, h = 128;
+  g.fillStyle = '#d6d3cb'; g.fillRect(0, 0, 768, 768); g.fillStyle = 'rgba(90,86,78,.2)'; for (let y = 0; y < 768; y += 8) g.fillRect(0, y, 768, 1); for (let x = 0; x < 768; x += 16) g.fillRect(x, 0, 1, 768);
+  for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${r(0, 1) < 0.65 ? '60,56,48' : '255,255,250'},${r(0.02, 0.08)})`; g.fillRect(r(0, 768), r(0, 768), r(4, 40), r(10, 60)); }
+  for (let j = 0; j < 6; j++) for (let i = 0; i < 4; i++) {
+    const x = i * w, y = j * h; g.fillStyle = '#5b5a57'; g.fillRect(x + 12, y + 8, 168, 112); g.fillStyle = '#84827d'; g.fillRect(x + 12, y + 8, 168, 6);
+    g.fillStyle = '#cfd2d3'; g.fillRect(x + 22, y + 22, 122, 66); g.fillStyle = '#27343f'; for (const a of [26, 65, 104]) g.fillRect(x + a, y + 26, 36, 60);
+    if (r(0, 1) < 0.5) { g.fillStyle = ['#c9b7a2', '#b7c4b4', '#d8d2c6'][r(0, 3) | 0]; g.fillRect(x + (r(0, 1) < 0.5 ? 26 : 104), y + 26, 36, 60); }
+    g.fillStyle = '#e4e4df'; g.fillRect(x + 150, y + 58, 26, 26); g.fillStyle = '#6d6f70'; g.beginPath(); g.arc(x + 163, y + 71, 9, 0, 7); g.fill();
+    g.fillStyle = '#c9c6be'; g.fillRect(x + 8, y + 90, 176, 32); g.fillStyle = 'rgba(40,38,34,.25)'; g.fillRect(x + 8, y + 90, 176, 2); g.fillRect(x + 8, y + 120, 176, 3); for (let k = 14; k < 182; k += 9) g.fillRect(x + k, y + 95, 1.4, 22);
+    if (r(0, 1) < 0.3) { let a = x + 26; for (let k = 0; k < 5; k++) { g.fillStyle = ['#f3f1ec', '#aebccb', '#c98d86', '#e6d8a8'][r(0, 4) | 0]; g.fillRect(a, y + 64, 12, r(18, 30)); a += 17; } }
+  }
+}
+
 // Eight photographed fronts in one texture, each on a layer of its own so that it can repeat. Their windows are marked in the alpha.
 export function facades(picture, panes, size) {
   const paint = () => {
-    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }), all = new Uint8Array(size * size * 4 * 8);
+    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }), all = new Uint8Array(size * size * 4 * 10);
     c.width = c.height = size;
     g.imageSmoothingQuality = 'high';
     for (let i = 0; i < 8; i++) {
@@ -26,9 +55,11 @@ export function facades(picture, panes, size) {
       const glass = read(panes);
       for (let k = 0; k < glass.length; k += 4) out[k + 3] = glass[k];
     }
+    [paris, tokyo].forEach((draw, i) => { g.clearRect(0, 0, size, size); g.save(); g.scale(size / 768, size / 768); draw(g); g.restore(); const d = g.getImageData(0, 0, size, size).data, out = all.subarray((8 + i) * size * size * 4); out.set(d);
+      for (let k = 0; k < d.length; k += 4) { const glass = d[k + 2] > d[k] + 14; out[k + 3] = glass ? 255 : 0; } });
     return all;
   };
-  const t = new THREE.DataArrayTexture(paint(), size, size, 8);
+  const t = new THREE.DataArrayTexture(paint(), size, size, 10);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
@@ -44,12 +75,12 @@ export const lamps = { value: 0 }; // the share of windows with a light on
 export function wallMaterial(texture) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9 });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { walls: { value: texture }, lamps, night, dusk });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 look; attribute vec3 tint; varying vec2 vCell; flat varying vec4 vLook; varying vec3 vTint; varying float vUp; flat varying vec3 vWall;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCell=uv; vLook=look; vTint=tint; vUp=(modelMatrix*vec4(position,1.)).y; vWall=normal;');
+    Object.assign(s.uniforms, { walls: { value: texture }, lamps, night, dusk, level });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float level; attribute vec4 look; attribute vec3 tint; varying vec2 vCell; flat varying vec4 vLook; varying vec3 vTint; varying float vUp; flat varying vec3 vWall;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCell=uv; vLook=look; vTint=tint; vUp=(modelMatrix*vec4(position,1.)).y-level; vWall=normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       uniform sampler2DArray walls; uniform float lamps, dusk; varying vec2 vCell; flat varying vec4 vLook; varying vec3 vTint; varying float vUp;
-      flat varying vec3 vWall; const vec2 SIZES[8]=vec2[8](${LOOKS.map(l => `vec2(${l[2].toFixed(1)},${l[3].toFixed(1)})`).join()});
+      flat varying vec3 vWall; const vec2 SIZES[${LOOKS.length}]=vec2[${LOOKS.length}](${LOOKS.map(l => `vec2(${l[2].toFixed(1)},${l[3].toFixed(1)})`).join()});
       float smear(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); vec4 h=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i+vec2(1.,0.),vec2(127.1,311.7)),dot(i+vec2(0.,1.),vec2(127.1,311.7)),dot(i+1.,vec2(127.1,311.7))))*4375.85453); return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y); }
       vec4 shot; vec2 pane; vec3 dice; float grounded, near_, glass, reveal;`)
       .replace('#include <map_fragment>', `
@@ -65,7 +96,7 @@ export function wallMaterial(texture) {
         vec2 at_=vCell+deep; pane=floor(at_); dice=fract(sin(vec3(dot(pane+vLook.w,vec2(12.9898,78.233)),dot(pane-vLook.w,vec2(39.346,11.135)),dot(pane,vec2(73.156,52.235))+vLook.w))*43758.5453);
         grounded=.55+.45*smoothstep(-10.,70.,vUp); // darker down in the street
         vec3 wallC=shot.rgb*vTint; wallC.b=min(wallC.b,wallC.g*1.08); wallC=mix(vec3(dot(wallC,vec3(.3,.59,.11)))*vec3(1.04,1.,.94),wallC,.68); // paint and brick, bleached by years of sun
-        { float run=dot(vWorld,wallT), wide=fwidth(run)+fwidth(vUp), up=fract(vCell.y); // water off every sill, soot in the joints, patches that were painted over
+        { float run=dot(vWorld-floor(vWorld/4096.+.5)*4096.,wallT), wide=fwidth(run)+fwidth(vUp), up=fract(vCell.y); // water off every sill, soot in the joints, patches that were painted over
           float far=1.-smoothstep(.12,.7,wide);
           if(far>0.){ float drip=smear(vec2(run*2.1,vUp*.11))*.6+smear(vec2(run*5.3,vUp*.2)+9.)*.4; wallC*=1.-far*.5*smoothstep(.5,.8,drip)*(.45+.55*smoothstep(.35,.0,up)); }
           wallC*=.68+.44*smear(vec2(run,vUp)*.055+vLook.w);

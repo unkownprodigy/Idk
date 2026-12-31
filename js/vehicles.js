@@ -549,29 +549,32 @@ export class Fleet {
     const spot = (to, x) => { const p = place(c.d + c.dir * to); return [p.x + x * Math.cos(p.yaw), p.z - x * Math.sin(p.yaw)]; };
     const [ax, az] = c.street ? [c.fx, c.fz] : spot(front, frontX), [bx, bz] = c.street ? [c.bx, c.bz] : spot(rear, rearX), l = Math.hypot(ax - bx, az - bz), fx = (ax - bx) / l, fz = (az - bz) / l;
     M.set(-fz, 0, -fx, ax + fx * frontZ, 0, 1, 0, 0, fx, 0, -fz, az + fz * frontZ, 0, 0, 0, 1);
+    if (c.fy !== undefined && c.street) { // on a hill: as high as its axles are, and tilted
+      const up = (c.fy - c.by) / l, k = 1 / Math.hypot(1, up), e = M.elements; e[8] = -fx * k; e[9] = -up * k; e[10] = -fz * k; e[4] = -fx * up * k; e[5] = k; e[6] = -fz * up * k; e[13] = c.fy + up * frontZ; }
+    const lie = M.elements[13];
     const middle = c.d + c.dir * (front + frontZ), far = c.street ? Math.hypot(ax - this.eye.x, az - this.eye.z) : Math.abs(((middle - d) % TOTAL + TOTAL * 1.5) % TOTAL - TOTAL / 2);
     const m = this.sets[kind][far < this.near + len ? 0 : 1], i = m.count++, a = m.geometry.attributes;
     m.setMatrixAt(i, M);
     { // how far each has come since the last picture, for the blur
       const px = M.elements[12], pz = M.elements[14], key = c.id * 2 + (kind === 'trailer' ? 1 : 0), was = this.held.get(key), away = Math.hypot(px - this.eye.x, pz - this.eye.z);
-      if (away < 130) this.moving.push({ x: px, z: pz, r: len + 1.4, away, went: new THREE.Vector3(was && Math.hypot(px - was[0], pz - was[1]) < 12 ? px - was[0] : 0, 0, was && Math.hypot(px - was[0], pz - was[1]) < 12 ? pz - was[1] : 0) });
+      if (away < 130) this.moving.push({ x: px, z: pz, r: len + 1.4, away, y: lie, went: new THREE.Vector3(was && Math.hypot(px - was[0], pz - was[1]) < 12 ? px - was[0] : 0, 0, was && Math.hypot(px - was[0], pz - was[1]) < 12 ? pz - was[1] : 0) });
       this.held.set(key, [px, pz]); }
     (c.gold ? GOLD : look.paint).toArray(a.paint.array, i * 3);
     a.lamps.array.set(lamps, i * 4);
     a.motion.array.set(motion, i * 4);
     this.shade.setMatrixAt(this.shade.count++, AT.copy(M).scale(S.set(wide * 3, 1, len * 2 + wide * 1.1)));
     if (c.siren) for (const [on, s, r, g, k] of [[look.left, -1, 1, 0.03, 0.04], [look.right, 1, 0.05, 0.2, 1]]) if (on) for (const f of [1, -1])
-      this.glows.add(M.elements[12] - fz * s * 0.8, 4.6, M.elements[14] + fx * s * 0.8, fx * f, 0, fz * f, r * 1.3, g * 1.3, k * 1.3, night.value || dusk.value ? 11 : 6);
+      this.glows.add(M.elements[12] - fz * s * 0.8, 4.6 + lie, M.elements[14] + fx * s * 0.8, fx * f, 0, fz * f, r * 1.3, g * 1.3, k * 1.3, night.value || dusk.value ? 11 : 6);
     if (!night.value && !dusk.value) return;
-    const x = M.elements[12], z = M.elements[14], y = LAMPS[kind];
+    const x = M.elements[12], z = M.elements[14], y = LAMPS[kind] + lie;
     if (kind !== 'trailer') {
-      if (night.value) this.beam.setMatrixAt(this.beam.count++, AT.copy(M).scale(S.set(wide * 5, 1, 34)).setPosition(x + fx * (len + 17), 0, z + fz * (len + 17)));
+      if (night.value) this.beam.setMatrixAt(this.beam.count++, AT.copy(M).scale(S.set(wide * 5, 1, 34)).setPosition(x + fx * (len + 17), lie + M.elements[9] * -(len + 17), z + fz * (len + 17)));
       const on = 0.55 + lamps[3];
       for (const s of [1, -1]) this.glows.add(x + fx * (len + 0.3) - fz * s * wide * 0.72, y, z + fz * (len + 0.3) + fx * s * wide * 0.72, fx, 0, fz, on, on * 1.02, on * 1.08, 5);
     }
     if (kind !== 'semi' || !c.tow) for (const s of [1, -1]) {
       const on = 0.4 + 0.75 * look.brake;
-      this.glows.add(x - fx * (len + 0.3) - fz * s * wide * 0.76, y * 1.12, z - fz * (len + 0.3) + fx * s * wide * 0.76, -fx, 0, -fz, on, on * 0.05, on * 0.04, 3.6);
+      this.glows.add(x - fx * (len + 0.3) - fz * s * wide * 0.76, y + 0.3, z - fz * (len + 0.3) + fx * s * wide * 0.76, -fx, 0, -fz, on, on * 0.05, on * 0.04, 3.6);
     }
   }
 }

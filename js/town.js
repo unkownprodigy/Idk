@@ -21,7 +21,8 @@ for (let row = 0; row < ROWS; row++) COLUMNS.forEach(([x0, x1], column) => BLOCK
 export const ENDS = [[SOUTH - WALK, SOUTH], [NORTH, NORTH + WALK]].map(([z0, z1]) => ({ x0: -SIDE + 3, x1: SIDE - 3, z0, z1, use: 'walk' }));
 
 // How the outside of a building can look: [windows across and floors up in the photograph, the size of one].
-export const LOOKS = [[6, 6, 10.5, 10.5], [6, 6, 10.5, 10.5], [16, 10, 6.6, 10.5], [14, 8, 6, 10.5], [12, 12, 9, 9], [12, 12, 9, 9], [6, 6, 10.5, 10.5], [6, 6, 10.5, 10.5]];
+export const LOOKS = [[6, 6, 10.5, 10.5], [6, 6, 10.5, 10.5], [16, 10, 6.6, 10.5], [14, 8, 6, 10.5], [12, 12, 9, 9], [12, 12, 9, 9], [6, 6, 10.5, 10.5], [6, 6, 10.5, 10.5],
+  [6, 6, 7.4, 10.5], [4, 6, 13, 9.4]]; // the last two are drawn in city.js: Paris, and Tokyo
 export const SHOP = 14; // how high a ground floor is
 const PASTEL = ['#f3c9b0', '#f6e3bf', '#bfe0d2', '#f2b8b0', '#cfe0ea', '#fbf4e6', '#f0d28f', '#e9c3d0', '#ffffff', '#d9e6c4'], STONE = ['#ffffff', '#efe6d8', '#d9cdbd', '#c9c4bd', '#e6d3bb'];
 // Buildings: x0..x1, z0..z1, floors, look, tint. out: beyond the highway's barrier. face: the sides that look on to a street.

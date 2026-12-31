@@ -33,6 +33,7 @@ export class Friend {
     this.tricks = TRICKS.map((_, i) => ({ i, on: false, air: false, t: 0, side: 1 }));
     this.past = [];
   }
+  // world: 0 the highway, 1 the open world, 2 a real place (a and b count squares of the map there), 3 the dunes.
   hear({ card, at }, now) {
     const told = JSON.stringify(card);
     if (told !== this.told) { this.told = told; this.card = checked(card); }
@@ -41,7 +42,7 @@ export class Friend {
     const last = this.past[this.past.length - 1];
     if (last && at[0] <= last.t && at[0] > last.t - 5000) return; // nothing new
     if (last && (at[1] !== last.world || at[0] <= last.t)) this.past.length = 0;
-    this.past.push({ t: at[0], world: at[1], a: clamp(at[2], -9000, 9000), b: clamp(at[3], -9000, 9000), yaw: wrapAngle(at[4]), flags: at[5] | 0, v: NAMES.map((k, i) => clamp(at[6 + i], ...FIELDS[k])) });
+    this.past.push({ t: at[0], world: at[1], a: clamp(at[2], -20000, 20000), b: clamp(at[3], -20000, 20000), yaw: wrapAngle(at[4]), flags: at[5] | 0, v: NAMES.map((k, i) => clamp(at[6 + i], ...FIELDS[k])) });
     if (this.past.length > 14) this.past.shift();
     const lag = now - at[0];
     this.lag = this.lag === null || Math.abs(lag - this.lag) > 3000 ? lag : Math.min(lag, this.lag + 0.4); // the quickest message so far says how far his clock is from ours
@@ -55,12 +56,13 @@ export class Friend {
     while (past.length > 2 && past[1].t < t) past.shift();
     const [a, b] = past, w = clamp((t - a.t) / Math.max(1, b.t - a.t), 0, 1), over = clamp((t - b.t) / 1000, 0, 0.5); // over: past the last thing we know, so he carries on as he was
     const near = w < 0.5 ? a : b, was = this.free;
-    this.free = a.world === 1;
+    this.free = a.world >= 1; const g = land.away(), out = a.world > 1; if (!!g !== out && a.world || g && (!!g.dunes !== (a.world === 3) || Math.abs(a.a * g.size - g.ox) > 40000 || Math.abs(a.b * g.size - g.oz) > 60000)) { this.on = false; return; }
+    const X = v => out ? v * g.size - g.ox : v, Y = v => out ? v * g.size - g.oz : v, A = [X(a.a), Y(a.b)], B = [X(b.a), Y(b.b)];
     NAMES.forEach((k, i) => { ride[k] = a.v[i] + (k === 'pitch' || k === 'rel' || k === 'turn' ? wrapAngle(b.v[i] - a.v[i]) : b.v[i] - a.v[i]) * w; });
     const yaw = a.yaw + wrapAngle(b.yaw - a.yaw) * w, run = ride.speed * over;
     if (this.free) {
-      const far = Math.hypot(b.a - a.a, b.b - a.b) > 60, u = far ? +(w > 0.5) : w; // put somewhere else: not a ride across the map
-      Object.assign(this, { yaw, px: a.a + (b.a - a.a) * u - Math.sin(yaw) * run, pz: a.b + (b.b - a.b) * u - Math.cos(yaw) * run });
+      const far = Math.hypot(B[0] - A[0], B[1] - A[1]) > 60, u = far ? +(w > 0.5) : w; // put somewhere else: not a ride across the map
+      Object.assign(this, { yaw, px: A[0] + (B[0] - A[0]) * u - Math.sin(yaw) * run, pz: A[1] + (B[1] - A[1]) * u - Math.cos(yaw) * run });
     } else {
       const run2 = gap(a.a, b.a), u = Math.abs(run2) > 60 ? +(w > 0.5) : w;
       Object.assign(this, { heading: yaw, d: wrap(a.a + run2 * u + run * Math.cos(yaw)), x: clamp(a.b + (b.b - a.b) * w + run * Math.sin(yaw), -31, 31) });
@@ -119,7 +121,7 @@ export class Friends {
     this.silent = false;
     let flags = him.down ? 1 << 12 | (/car/.test(him.fell) ? 1 : /Into|Hit/.test(him.fell) ? 2 : 0) << 13 : 0;
     for (const k of him.tricks) flags |= (k.on ? 1 : 0) << bit(k.i, 0) | (k.side > 0 ? 1 : 0) << bit(k.i, 1) | (k.air ? 1 : 0) << bit(k.i, 2);
-    const at = [Math.round(now), him.free ? 1 : 0, ...(him.free ? [him.px, him.pz, him.yaw] : [him.d, him.x, him.heading]).map(short), flags, ...NAMES.map(k => short(clamp(him.ride[k] || 0, ...FIELDS[k])))];
+    const g = him.free && land.away(), at = [Math.round(now), g ? g.dunes ? 3 : 2 : him.free ? 1 : 0, ...(g ? [...g.spot(him.px, him.pz), short(him.yaw)] : (him.free ? [him.px, him.pz, him.yaw] : [him.d, him.x, him.heading]).map(short)), flags, ...NAMES.map(k => short(clamp(him.ride[k] || 0, ...FIELDS[k])))];
     this.room.presence({ at }).catch(() => {});
   }
   // Those who are riding, as far as we can tell.

@@ -8,6 +8,7 @@ export const night = { value: 1 }; // 1 at night, 0 by day
 export const dusk = { value: 0 }; // 1 at sunset, when lamps and windows are on but the sun is still up
 export const high = { value: 800 }; // the picture's height in pixels
 export const flash = { value: 0 }; // a soft light on the bike and rider from where we watch, so he stands out in the dark; stronger in big jumps
+export const level = { value: 0 }; // how high the road is where he is
 export const dash = { value: 0 }; // how far the lights that run up every ramp have got
 const n = v => v.toFixed(3), ARC = Math.PI * RADIUS;
 // The street lights stand all along the outside of the loop: the first one, how far apart, and where each lamp hangs.
@@ -109,14 +110,15 @@ THREE.ShaderChunk.lights_fragment_end += `
 // Nothing outdoors is one clean colour: soot, dust and rain marks, darker towards the ground, finer the closer he is.
 export const WEATHER = `
   float grain3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); vec4 a=vec4(0.,1.,57.,58.)+dot(i,vec3(1.,57.,113.)), u=fract(sin(a)*43758.5453), v=fract(sin(a+113.)*43758.5453); vec4 w=mix(u,v,f.z); return mix(mix(w.x,w.y,f.x),mix(w.z,w.w,f.x),f.y); }
-  vec2 weather(vec3 p,vec3 n,float far){ // x: how much of its colour is left, y: how much rougher it is
+  uniform float level;
+  vec2 weather(vec3 p,vec3 n,float far){ p.y-=level; p-=floor(p/4096.+.5)*4096.; // x: how much of its colour is left, y: how much rougher it is
     
     #ifdef CLEAN
       return vec2(1.,0.);
     #endif
     float near=1.-smoothstep(60.,170.,far); if(near<=0.) return vec2(1.,0.);
     float wall=1.-abs(n.y), broad=grain3(p*.45), mid=grain3(p*2.3), streak=grain3(vec3((p.x+p.z)*3.1,p.y*.16,(p.x-p.z)*3.1));
-    float dirt=.3*smoothstep(.35,.8,broad*.6+mid*.4)+.42*wall*smoothstep(.5,.85,streak)*(1.-.6*smoothstep(50.,150.,far))+.3*wall*smoothstep(2.6,.0,p.y-mid*1.4);
+    float dirt=.3*smoothstep(.35,.8,broad*.6+mid*.4)+.42*wall*smoothstep(.5,.85,streak)*(1.-.6*smoothstep(50.,150.,far))+.3*wall*smoothstep(2.6,.0,p.y-mid*1.4)*step(-9.,p.y);
     float fine=far<30.?grain3(p*19.)*.6+grain3(p*47.)*.4-.5:0.;
     return vec2(1.+near*(.06-dirt)+fine*.2*(1.-smoothstep(12.,30.,far)),near*dirt);
   }`;
@@ -127,7 +129,7 @@ export function lit(material, grey = 0, rim = 0, dim = 0.7) {
   const before = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.onBeforeCompile = (s, r) => {
     before.call(material, s, r);
-    s.uniforms.night = night;
+    s.uniforms.night = night; s.uniforms.level = level;
     s.uniforms.flash = flash;
     s.uniforms.roomAt = indoors.at; s.uniforms.roomSize = indoors.size; s.uniforms.roomLamp = indoors.lamp; s.uniforms.roomDay = indoors.day;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;').replace('#include <skinning_vertex>', `#include <skinning_vertex>
@@ -161,6 +163,7 @@ export class Mirror {
     this.camera.layers.set(MIRROR);
     this.on = true;
     this.around = { value: 0 }; // 1 while the whole street is in it, not only him
+    this.under = []; // roads that show it themselves, so they can't be in it
     this.whole = false; // whether it may be: main.js decides
   }
   show(...things) { for (const o of things) o.traverse(m => m.layers.enable(MIRROR)); }
@@ -173,9 +176,9 @@ export class Mirror {
     if (!this.used) { this.at.y = -999; return; }
     const { renderer, target, camera } = this, w = all ? Math.min(960, renderer.domElement.width * 0.5) | 0 : 300 * Math.min(1.4, eye.aspect) | 0, h = w / eye.aspect | 0;
     if (all) camera.layers.enable(0); else camera.layers.set(MIRROR);
-    this.hide.visible = !all;
+    this.hide.visible = !all; const under = all ? this.under.filter(o => o.visible) : []; for (const o of under) o.visible = false;
     if (target.width !== w || target.height !== h) target.setSize(w, h);
-    this.at.set(at.x, 0, at.z);
+    this.at.set(at.x, level.value, at.z); OVER.elements[13] = 2 * level.value;
     // The same view upside down. Turned over once more, so that front faces stay front faces.
     camera.matrixWorld.multiplyMatrices(OVER, eye.matrixWorld).multiply(FLIP);
     camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
@@ -190,7 +193,7 @@ export class Mirror {
     renderer.setClearColor(0, 1);
     renderer.setRenderTarget(null);
     renderer.shadowMap.autoUpdate = autoUpdate;
-    this.hide.visible = true;
+    this.hide.visible = true; for (const o of under) o.visible = true;
   }
 }
 const MIRROR = 3, OVER = new THREE.Matrix4().makeScale(1, -1, 1), FLIP = new THREE.Matrix4().makeScale(1, -1, 1);
@@ -205,12 +208,12 @@ export class Glows {
     this.count = 0;
     this.all = [1, -1].map(side => {
       const m = new THREE.Points(g, new THREE.ShaderMaterial({
-        uniforms: { high, night, side: { value: side } }, blending: THREE.AdditiveBlending, depthWrite: false,
+        uniforms: { high, night, level, side: { value: side } }, blending: THREE.AdditiveBlending, depthWrite: false,
         transparent: side > 0, ...(side < 0 && { depthFunc: THREE.GreaterDepth }), // opaque things are drawn first, in order: the road, then its reflections, then whatever stands on it
         vertexShader: `
-          attribute vec3 toward, tint; attribute float size; uniform float high, side, night; varying vec3 vTint;
+          attribute vec3 toward, tint; attribute float size; uniform float high, side, night, level; varying vec3 vTint;
           void main(){
-            vec3 p=vec3(position.x,position.y*side,position.z), look=cameraPosition-p;
+            vec3 p=vec3(position.x,side<0.?2.*level-position.y:position.y,position.z), look=cameraPosition-p;
             float far=length(look), face=dot(toward,toward)>0.?smoothstep(.1,.8,dot(look,toward)/far):1.;
             vec4 m=viewMatrix*vec4(p,1.);
             gl_Position=face>0.?projectionMatrix*m:vec4(2.,2.,2.,1.);

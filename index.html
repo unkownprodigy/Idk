@@ -263,6 +263,8 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.4 'Robo
 #cops{font-size:17px;font-weight:800;animation:cops .5s steps(1) infinite}#cops:empty{display:none}@keyframes cops{0%{color:#ff5a5a}50%{color:#7fa8ff}}
 #log #run{justify-items:start;gap:3px}#log #run p{gap:7px}#log #times,#log #earn{font-size:20px}#log #time{font-size:14px}#log #move{font-size:15px;min-height:0;white-space:normal}#log #run::after{width:90px}
 #log #trick,#log #toast{position:static;translate:none;margin:0;max-width:100%;text-align:left;font-size:16px;white-space:normal}
+#log #street{font-size:15px;font-weight:600;color:#e6e8ea}#street:empty{display:none}#cities{display:grid;gap:7px}#cities .b,#coast,#dunes_{width:100%}#mapsaid:empty{display:none}#atlas{position:relative;height:min(62vh,440px);border:1.5px solid var(--line);border-radius:14px;overflow:hidden}#chart{position:static;display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}#atlas>div{position:absolute;right:10px;top:10px;display:grid;gap:7px}#atlas>div button{width:44px;height:44px;border:1.5px solid var(--line);border-radius:12px;background:#0c0d0fe6;color:#fff;font-size:24px;font-weight:700;padding:0;text-align:center}#there{position:absolute;left:12px;right:12px;bottom:12px;width:auto;margin:0}.fine{font-size:12px;color:var(--soft);margin:6px 2px}.chips{display:flex;flex-wrap:wrap;gap:7px}.chips button{min-height:44px;padding:0 14px;border:1.5px solid var(--line);border-radius:22px;background:var(--glass);color:#fff;font-size:16px;font-weight:600}
+#flying{position:fixed;inset:0;z-index:60;display:grid;place-content:center;justify-items:center;gap:14px;background:#08090a;color:#fff;text-align:center}#flying[hidden]{display:none}#flyname{font-size:38px;font-weight:800;text-transform:uppercase}#flybar{width:min(280px,70vw);height:4px;border-radius:2px;background:linear-gradient(#fff,#fff) 0/calc(var(--done,0)*100%) 100% no-repeat #ffffff2e}#flywhat{color:var(--soft)}
 #log #toast.coach,#log #toast.hot{font-size:15px;padding:5px 10px;border-radius:10px}
 @media(max-width:480px){#log{top:calc(146px + var(--t))}}
 @media(min-width:700px) and (min-height:860px){#log{top:calc(150px + var(--t));width:300px}#log #times,#log #earn{font-size:27px}#log #move,#log #trick,#log #toast{font-size:20px}}
@@ -326,7 +328,7 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
     <button class="b" data-go="achievements" style="--i:3"><svg aria-hidden="true"><use href="#i-cup"/></svg><span>Achievements</span><svg aria-hidden="true"><use href="#i-next"/></svg></button>
     <button class="b" id="leave" style="--i:4"><svg aria-hidden="true"><use href="#i-quit"/></svg><span>Quit</span><svg aria-hidden="true"><use href="#i-next"/></svg></button>
     <button class="b" id="getfull" data-go="full" style="--i:4" hidden><svg aria-hidden="true"><use href="#i-star"/></svg><span>Full game</span><svg aria-hidden="true"><use href="#i-next"/></svg></button>
-    <button class="b warm" id="roam" style="--i:5"><svg aria-hidden="true"><use href="#i-globe"/></svg><span>Open world<small>Explore. Freeroam. Ride.</small></span><svg aria-hidden="true"><use href="#i-next"/></svg></button>
+    <button class="b warm" id="roam" style="--i:5"><svg aria-hidden="true"><use href="#i-globe"/></svg><span>Open world<small>New York. Paris. Tokyo. USA. Desert.</small></span><svg aria-hidden="true"><use href="#i-next"/></svg></button>
   </nav>
   <p id="motto" style="--i:6">Own the ride.</p>
 </main>
@@ -355,6 +357,15 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
   <section class="page" id="story" hidden>
     <header><button class="back" data-go="back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2>Story</h2><span class="cash starred" id="starred"></span></header>
     <div id="chapters"></div>
+  </section>
+  <section class="page" id="maps" hidden>
+    <header><button class="back" data-go="back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2>Maps</h2></header>
+    <p id="mapsaid" role="status"></p>
+    <nav class="menu"><button class="b warm" id="coast"><svg aria-hidden="true"><use href="#i-globe"/></svg><span>Coast City<small>Shops, people, missions, tokens</small></span><svg aria-hidden="true"><use href="#i-next"/></svg></button><div id="cities"></div><button class="b" id="dunes_"><svg aria-hidden="true"><use href="#i-globe"/></svg><span>Desert<small>Nothing but sand, for ever</small></span><svg aria-hidden="true"><use href="#i-next"/></svg></button></nav>
+    <h3>Ride anywhere</h3>
+    <div id="atlas"><canvas id="chart" tabindex="0" role="application" aria-label="Map. Drag to move, pinch to zoom, tap where you want to ride"></canvas><div><button id="nearer" aria-label="Closer">+</button><button id="wider" aria-label="Further">−</button></div><button class="wide" id="there" hidden>Ride here</button></div>
+    <p class="fine">OpenFreeMap © OpenMapTiles. Data from OpenStreetMap. Hills: Terrain Tiles</p>
+    <div id="spots"></div>
   </section>
   <section class="page" id="missions" hidden>
     <header><button class="back" data-go="back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h2>Missions</h2><span class="cash starred" id="starred2"></span></header>
@@ -550,10 +561,12 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
 </div>
 <div id="log">
   <div class="hud" id="goal"><svg id="way" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.500l8 17.500-8-4.200-8 4.200z"/></svg><b id="aim"></b><span id="left"></span></div><div class="hud" id="cops"></div><div class="hud" id="run"><p><span id="times"></span><span id="earn"></span><span id="time"></span></p><div id="move"></div></div>
+<div class="hud" id="street"></div>
 <div class="hud" id="onair" role="status"><b></b><span></span></div>
 <div class="hud" id="trick"></div>
 <div id="toast" role="status"></div>
 </div>
+<div id="flying" role="status" hidden><b id="flyname"></b><i id="flybar"></i><span id="flywhat"></span></div>
 <div id="pads">
   <div class="zone" id="steer"><div class="stick"><svg viewBox="0 0 136 136" aria-hidden="true"><path d="M61 20l7-7 7 7M61 116l7 7 7-7M20 61l-7 7 7 7M116 61l7 7-7 7"/></svg><i id="knob"></i></div></div>
   <div class="zone" id="gas"><span id="go">Gas</span><span class="trick" id="t0"></span><span class="trick" id="t1"></span><span class="trick" id="t2"></span><span class="trick" id="t3"></span><span id="nitro">Nitro</span><span id="flip" role="button" aria-label="More tricks" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9h13l-3.5-3.5M20 15H7l3.5 3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
@@ -563,7 +576,7 @@ body:not(.touch) #acts{left:0;right:0;bottom:calc(30px + var(--b));align-items:c
 // The loading screen. Counts real kilobytes as files arrive, then the work of building the scene.
 {const $=id=>document.getElementById(id),root=$('load'),touch=matchMedia('(pointer: coarse)').matches;
 document.body.classList.toggle('touch',touch);
-const size={'three.module':692,'BufferGeometryUtils':32,'audio.js':32,'beacons.js':8,'bike.js':26,'bodies.js':13,'city.js':39,'coast.js':25,'config.js':13,'crew.js':18,'extras.js':5,'figure.js':24,'finery.js':6,'folk.js':22,'foot.js':20,'friends.js':9,'garage.js':25,'hair.js':11,'kit.js':5,'land.js':13,'limbs.js':5,'livery.js':11,'locals.js':8,'main.js':202,'mates.js':22,'missions.js':22,'mods.js':34,'moped.js':24,'nature.js':19,'night.js':18,'pad.js':8,'parts.js':11,'js/people.js':29,'physics.js':35,'police.js':5,'post.js':34,'powers.js':22,'radio.js':6,'js/rider.js':16,'roadside.js':14,'rooms.js':52,'signs.js':17,'story.js':7,'streets.js':10,'studio.js':9,'surron.js':19,'tape.js':8,'town.js':12,'traffic.js':13,'vehicles.js':48,'verge.js':13,'verlet.js':6,'wardrobe.js':20,'when.js':7,'world.js':48,'asphalt-n.jpg':240,'asphalt.jpg':346,'facades.jpg':788,'foliage.webp':450,'frond.webp':67,'grass-n.jpg':100,'grass.jpg':377,'green.jpg':82,'hoodie.jpg':106,'jeans.jpg':162,'knit-n.jpg':28,'looks.jpg':60,'menu.jpg':135,'palmbark-n.jpg':20,'palmbark.jpg':80,'panes.png':7,'pavers.jpg':30,'pbr-metal.jpg':19,'pbr-plastic.jpg':98,'pbr-road.jpg':264,'pbr-rubber.jpg':188,'assets/people.js':179,'planks.jpg':34,'print.png':19,'assets/rider.js':2253,'riders.jpg':79,'rock.jpg':44,'sand-n.jpg':15,'sand.jpg':9,'shoes.jpg':77,'skin.jpg':68,'sky.jpg':237,'slabs.jpg':24,'sunset.jpg':140,'twill-n.jpg':24,build:900,warm:700},
+const size={'abroad.js':52,'atlas.js':47,'drive.js':9,'globe.js':14,'maps.js':11,'sights.js':17,'earcut.js':7,'three.module':692,'BufferGeometryUtils':32,'audio.js':32,'beacons.js':8,'bike.js':26,'bodies.js':13,'city.js':42,'coast.js':25,'config.js':13,'crew.js':18,'extras.js':5,'figure.js':24,'finery.js':6,'folk.js':22,'foot.js':20,'friends.js':9,'garage.js':25,'hair.js':11,'kit.js':5,'land.js':14,'limbs.js':5,'livery.js':11,'locals.js':8,'main.js':205,'mates.js':22,'missions.js':22,'mods.js':34,'moped.js':24,'nature.js':19,'night.js':18,'pad.js':8,'parts.js':11,'js/people.js':29,'physics.js':35,'police.js':5,'post.js':34,'powers.js':22,'radio.js':6,'js/rider.js':16,'roadside.js':14,'rooms.js':52,'signs.js':18,'story.js':7,'streets.js':10,'studio.js':9,'surron.js':19,'tape.js':8,'town.js':12,'traffic.js':13,'vehicles.js':47,'verge.js':13,'verlet.js':6,'wardrobe.js':20,'when.js':7,'world.js':48,'asphalt-n.jpg':240,'asphalt.jpg':346,'facades.jpg':788,'foliage.webp':450,'frond.webp':67,'grass-n.jpg':100,'grass.jpg':377,'green.jpg':82,'hoodie.jpg':106,'jeans.jpg':162,'knit-n.jpg':28,'looks.jpg':60,'menu.jpg':135,'palmbark-n.jpg':20,'palmbark.jpg':80,'panes.png':7,'pavers.jpg':30,'pbr-metal.jpg':19,'pbr-plastic.jpg':98,'pbr-road.jpg':264,'pbr-rubber.jpg':188,'assets/people.js':179,'planks.jpg':34,'print.png':19,'assets/rider.js':2253,'riders.jpg':79,'rock.jpg':44,'sand-n.jpg':15,'sand.jpg':9,'shoes.jpg':77,'skin.jpg':68,'sky.jpg':237,'slabs.jpg':24,'sunset.jpg':140,'twill-n.jpg':24,build:900,warm:700},
 got={},total=Object.values(size).reduce((a,b)=>a+b),born=performance.now();
 let shown=0,ended=false,over=false,waiting=false;
 const tips=[touch?'Pull the stick back to lift the front, then work the gas to stay in the white zone':'Hold Space to lift the front, then work the gas to stay in the white zone','Hit the ramps. Every one gives you a boost and throws you high',`In a wheelie, hold ${touch?'Hand drag':'H'} to hang off the side and touch the road`,'Different tricks in a row raise the multiplier. Repeats pay less','Land a flip on the back wheel and it pays double','Set both wheels down to bank the cash. Crash and you lose it','Pass cars close for extra cash, and watch for their turn signals','Swerve one way, then the other, without dropping the front'];

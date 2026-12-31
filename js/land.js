@@ -3,6 +3,9 @@
 import { KINDS, RAMPS, RAMP_HALF, EDGE, TUNNEL, profile, gap, locate, place } from './ramps.js';
 import * as town from './town.js';
 
+// In a real place far away (globe.js) all of these ask the ground there instead.
+let there = null;
+export const abroad = w => { there = w; }, away = () => there;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const dome = t => t < 1 ? (1 - t * t) ** 3 : 0;
@@ -40,8 +43,11 @@ const outside = z => Math.max(z - town.SOUTH, town.NORTH - z); // how far off th
 // The hills, worked out once on a grid that the picture and the physics share.
 export const CELL = 5, NX = 107, NZ = 707, X0 = -(NX - 1) / 2 * CELL, Z0 = -(NZ - 1) / 2 * CELL;
 let grid = null, dirt = null;
+// Whether it is loose underfoot there, off the streets.
+export const loose = (x, z) => there ? there.firm(x, z) < 0.6 : Math.abs(locate(x, z).x) > EDGE && height(x, z) < -0.05;
 const o1 = {};
 export function survey() {
+  if (there) return there.survey();
   if (grid) return { grid, dirt };
   grid = new Float32Array(NX * NZ); dirt = new Float32Array(NX * NZ);
   // Bare earth along the trail and up to the ramps.
@@ -84,6 +90,7 @@ function hills(x, z) {
 }
 // Height of the bare land, in units: the road, the small step down from it, then the hills. Or the city's paving.
 export function height(x, z) {
+  if (there) return there.height(x, z);
   const r = locate(x, z).x, off = outside(z);
   if (off < 11 && r < -32) { const t = smooth(1, 10, off); return town.level(x, z) * (1 - t) - DROP * t * smooth(32, 38, -r); }
   return hills(x, z) - DROP * smooth(32, 38, Math.abs(r));
@@ -99,6 +106,7 @@ const part = (r, x, z, o) => {
 // The ramp under a point, if there is one: sets o.h, o.k, o.b like profile(), and o.yaw, the way it faces.
 const o2 = {};
 export function rampAt(x, z, o) {
+  if (there) return there.rampAt(x, z, o);
   for (const r of ALL) {
     if (Math.abs(x - r.x) > 60 || Math.abs(z - r.z) > 60) continue;
     part(r, x, z, o2);
@@ -114,6 +122,7 @@ export function rampAt(x, z, o) {
 // Sets o.x, o.z to the way out.
 const o4 = {}, o5 = {}, BARS = 1.1; // half the width of the handlebars
 export function blocked(ax, az, bx, bz, foot, o) {
+  if (there) return there.blocked(ax, az, bx, bz, foot, o);
   for (const r of ALL) {
     if (Math.abs(bx - r.x) > 60 || Math.abs(bz - r.z) > 60) continue;
     part(r, bx, bz, o4);
@@ -130,6 +139,7 @@ export function blocked(ax, az, bx, bz, foot, o) {
 }
 // A ramp he is about to ride up: o.w, how far right of its middle he is, and o.a, how far right of it he points.
 export function ahead(x, z, yaw, o, reach = 125) {
+  if (there) return there.ahead(x, z, yaw, o, reach);
   for (const r of ALL) {
     if (Math.abs(x - r.x) > 180 || Math.abs(z - r.z) > 180) continue;
     part(r, x, z, o);
@@ -141,6 +151,7 @@ export function ahead(x, z, yaw, o, reach = 125) {
 // What a wheel rolling along `yaw` meets, in metres, for stepRide. Bare earth is loose and bumpy, grass more so.
 const o3 = {}, E = 1.6;
 export function ground(x, z, yaw, o) {
+  if (there) return there.ground(x, z, yaw, o);
   const h = height(x, z), fx = -Math.sin(yaw) * E, fz = -Math.cos(yaw) * E, up = height(x + fx, z + fz), down = height(x - fx, z - fz);
   o.h = h / 3;
   o.k = (up - down) / (2 * E);
@@ -180,11 +191,12 @@ for (let tries = 0; ROCKS.length < 34 && tries < 4000; tries++) {
 }
 const solid = [...PALMS, ...ROCKS, ...town.POSTS];
 // Whatever solid thing is within `reach` of a point; `high` is how far above the ground it is.
-export const bump = (x, z, reach, high = 0) => solid.find(s => high < s.tall && Math.abs(s.x - x) < s.r + reach && Math.abs(s.z - z) < s.r + reach && Math.hypot(s.x - x, s.z - z) < s.r + reach);
+export const bump = (x, z, reach, high = 0) => there ? there.bump(x, z, reach, high) : solid.find(s => high < s.tall && Math.abs(s.x - x) < s.r + reach && Math.abs(s.z - z) < s.r + reach && Math.hypot(s.x - x, s.z - z) < s.r + reach);
 const inTunnel = d => d > TUNNEL.from && d < TUNNEL.to;
 // Whether he would run into something on the way from a to b, and what: sets o.x, o.z to the way out of it.
 // foot: how high his wheels are, in metres. above: how far off the ground he is, in units.
 export function meets(ax, az, bx, bz, foot, above, o) {
+  if (there) return there.meets(ax, az, bx, bz, foot, above, o);
   if (blocked(ax, az, bx, bz, foot, o)) return 'Into a ramp';
   const s = bump(bx, bz, 0.5, above);
   if (s) { const l = Math.hypot(bx - s.x, bz - s.z) || 1; o.x = (bx - s.x) / l; o.z = (bz - s.z) / l; return s.what; }
@@ -197,7 +209,7 @@ export function meets(ax, az, bx, bz, foot, above, o) {
   return wall ? 'Into the wall' : 'Into the barrier';
 }
 // Too far for a flight to end: past the highway's barrier, or on top of the tunnel.
-export const beyond = (x, z) => { const at = locate(x, z); return at.x > EDGE - 6 || at.x > -48 && inTunnel(at.d); };
+export const beyond = (x, z) => { if (there) return there.beyond(x, z); const at = locate(x, z); return at.x > EDGE - 6 || at.x > -48 && inTunnel(at.d); };
 const spare = {};
 // Whether there is room to set off here.
-export const roomy = (x, z) => !bump(x, z, 3) && !rampAt(x, z, spare) && !town.box(x, z, 3, 0, spare) && !beyond(x, z);
+export const roomy = (x, z) => there ? there.roomy(x, z) : !bump(x, z, 3) && !rampAt(x, z, spare) && !town.box(x, z, 3, 0, spare) && !beyond(x, z);

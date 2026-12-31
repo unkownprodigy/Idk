@@ -18,6 +18,8 @@ const tokens = process.env.TOKENS || ''; // 'test': the token shop with free pac
 const demo = !!process.env.DEMO, store = process.env.STORE || '';
 if (store && !/^https:\/\/[^\s"'<>]+$/.test(store)) throw new Error('STORE has to be an https address');
 const voices = demo ? {} : Object.fromEntries(readdirSync(at('assets/voices')).map(f => [f.slice(0, -4), data('assets/voices/' + f)]));
+// The builder of the real maps runs beside the game: it is carried along as text.
+const beside = (await esbuild.build({ entryPoints: [at('js/atlas-worker.js')], bundle: true, minify: true, format: 'iife', target: 'es2022', write: false, legalComments: 'none', charset: 'utf8' })).outputFiles[0].text;
 const out = await esbuild.build({
   entryPoints: [at('js/main.js')], bundle: true, minify: true, format: 'esm', target: 'es2022', write: false, legalComments: 'none', charset: 'utf8',
   alias: { three: at('vendor/three/three.module.min.js') },
@@ -25,6 +27,7 @@ const out = await esbuild.build({
     b.onResolve({ filter: /^three\/addons\// }, a => ({ path: at('vendor/' + a.path) }));
     b.onLoad({ filter: /js[\\/]kit\.js$/ }, a => ({ contents: `const PHOTOS=${JSON.stringify(photos)};\n` + swap(read(a.path, 'utf8'), 'new URL(`../assets/${name}.${kind}`, import.meta.url).href', 'PHOTOS[`${name}.${kind}`]') }));
     b.onLoad({ filter: /js[\\/]audio\.js$/ }, a => ({ contents: `const SOUNDS=${JSON.stringify(sounds)},VOICES=${JSON.stringify(voices)};\n` + swap(swap(read(a.path, 'utf8'), 'new URL(`../assets/sound/${name}.mp3`, import.meta.url)', 'SOUNDS[name]'), 'new URL(`../assets/voices/${who}.mp3`, import.meta.url)', 'VOICES[who]') }));
+    b.onLoad({ filter: /js[\\/]abroad\.js$/ }, a => ({ contents: `const BESIDE=${JSON.stringify(beside)};\n` + swap(read(a.path, 'utf8'), "new Worker(new URL('./atlas-worker.js', import.meta.url), { type: 'module' })", "new Worker(URL.createObjectURL(new Blob([BESIDE], { type: 'text/javascript' })))") }));
     if (tokens) b.onLoad({ filter: /js[\\/]ryder\.js$/ }, a => ({ contents: tokens === 'test' ? swap(read(a.path, 'utf8'), 'TEST = false', 'TEST = true') : read(a.path, 'utf8').replace(/SERVER = '[^']*'/, () => 'SERVER = ' + JSON.stringify(tokens)) }));
     if (demo) b.onLoad({ filter: /js[\\/]demo\.js$/ }, a => ({ contents: swap(swap(read(a.path, 'utf8'), 'DEMO = false', 'DEMO = true'), "STORE = ''", 'STORE = ' + JSON.stringify(store)) }));
     b.onLoad({ filter: /js[\\/]main\.js$/ }, a => ({ contents: swap(swap(read(a.path, 'utf8'), 'self === window.top', 'false'), "fetch('licenses.txt').then(r => r.text())", `Promise.resolve(${JSON.stringify(read(at('licenses.txt'), 'utf8'))})`) }));

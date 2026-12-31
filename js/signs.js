@@ -12,9 +12,14 @@ lay('court', 0, 5 * h); lay('tunnel', w + 292, 5 * h, 216, 124); lay('beach', w 
 export const ALL_SIGNS = Object.keys(CELLS);
 
 const FACE = '"Roboto Condensed", "Arial Narrow", Arial, sans-serif';
-let sheet = null;
-export function paintSigns() {
-  if (sheet) return sheet;
+// The same shops as they are called in Paris and in Tokyo.
+const ABROAD = {
+  paris: { surf: 'BOULANGERIE', tacos: 'BRASSERIE', coffee: 'CAFÉ', pizza: 'PÂTISSERIE', barber: 'COIFFEUR', bikes: 'QUINCAILLERIE', diner: 'BISTROT', tattoo: 'TABAC', ice: 'FLEURISTE', arcade: 'LIBRAIRIE', market: 'PHARMACIE', lobby: 'HÔTEL' },
+  tokyo: { surf: '寿司', tacos: 'ラーメン', coffee: '喫茶店', pizza: '焼肉', barber: '理容室', bikes: '自転車', diner: '食堂', tattoo: '居酒屋', ice: '花屋', arcade: 'ゲームセンター', market: 'コンビニ', lobby: 'ホテル' },
+}, FRENCH = { surf: ['#1f3d33', '#17302a', '#e8c76a'], tacos: ['#6e1a1c', '#54100f', '#f3dfae'], coffee: ['#2a2420', '#1d1815', '#f0dcc0'], pizza: ['#d9c3a0', '#f5ead2', '#7b3b26'], bikes: ['#28415e', '#1c2f45', '#f1e7d3'], diner: ['#7a2f20', '#f0e4cb', '#7a2f20'], tattoo: ['#8c1f1a', '#c02a20', '#ffffff'], ice: ['#5f7a52', '#e9efe0', '#3d5a34'], arcade: ['#1e3b4c', '#152c39', '#e9d9b4'] };
+const sheets = {};
+export function paintSigns(place = '') {
+  if (sheets[place]) return sheets[place];
   const [a, b] = [1, 2].map(k => { const c = document.createElement('canvas'); c.width = W / k; c.height = H / k; const g = c.getContext('2d'); g.scale(1 / k, 1 / k); return g; });
   b.fillStyle = '#000'; b.fillRect(0, 0, W, H);
   const both = f => { f(a); f(b); };
@@ -53,6 +58,7 @@ export function paintSigns() {
 
   // A shop: wall, sign, a window with a room behind it, and a door. By day the glass is dark and mirrors the street; the light in the room is on the second sheet.
   function shop(name, title, { wall, sign, ink, frame = '#22242a', inside = ['#ffcf8a', '#7a4320'], goods = [], neon = false, tile = '#5d5a55' }) {
+    if (ABROAD[place]) title = ABROAD[place][name] || title; if (place === 'paris' && FRENCH[name]) { [wall, sign, ink] = FRENCH[name]; neon = false; } if (place === 'tokyo') neon = true;
     const c = start(name), dull = new THREE.Color(wall).offsetHSL(0, -0.12, -0.03);
     a.fillStyle = `#${dull.getHexString()}`; a.fillRect(0, 0, w, h); grain(a, w, h, 60, 0.09);
     a.fillStyle = tile; a.fillRect(0, 220, w, 36); a.fillStyle = 'rgba(0,0,0,.4)'; for (let x = 0; x < w; x += 16) a.fillRect(x, 220, 1.2, 36); for (const y of [220, 238]) a.fillRect(0, y, w, 1.2); grain(a, w, h, 12, 0.08);
@@ -142,5 +148,5 @@ export function paintSigns() {
 
   const [colour, light] = [a, b].map(g => { const t = new THREE.CanvasTexture(g.canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; });
   const gloss = new THREE.CanvasTexture(smooth.canvas);
-  return sheet = { colour, light, gloss };
+  return sheets[place] = { colour, light, gloss };
 }

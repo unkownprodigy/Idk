@@ -167,6 +167,8 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   light.shadow.normalBias = 0.04;
   scene.add(light, light.target);
 
+  // All of the coast lies in one group, so that it can be put away while he is somewhere else.
+  const real = scene; scene = new THREE.Group(); real.add(scene);
   // Road: photographed asphalt, with paint, wheel tracks and patches mixed in the shader.
   const wide = ROAD + 10;
   for (const t of [asphalt, asphaltN]) t.repeat.set(wide / 11, 1 / 11);
@@ -405,7 +407,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   }
 
   // Inside the loop: the hills, which can be seen from the highway too, and what only the open world needs.
-  let wild = null, extras = null, field = null;
+  let wild = null, extras = null, field = null, boulder = null;
   const fields = [];
   function build() {
     wild = new THREE.Group(); extras = new THREE.Group();
@@ -476,6 +478,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
         diffuseColor.rgb=diffuse*c*(.75+texture2D(map,vSpot.xz*.11+vSpot.y*.07).g);
       }`,
     });
+    boulder = [rock, grain];
     const stone = scatter(rock, grain, ordered(country.ROCKS).map((o, i) => stand(o, 0, o.size).scale(new THREE.Vector3(1, 0.78 + (i * 7 % 5) * 0.09, 1))), true, 6);
     wild.add(stone);
     scene.add(wild, extras);
@@ -486,16 +489,19 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     inner.forEach(g => { g.visible = !on; });
   };
   prepare(); // the hills can be seen from the highway
-  let bearing = 0, since = 1;
+  let bearing = 0, since = 1, wide_ = 1;
   return {
     light, open, prepare,
+    // Puts the coast away (or back), and lets him see further.
+    leave(on, wider = 1) { scene.visible = !on; wide_ = on ? wider : 1; real.fog.far = now.far * wide_; light.shadow.camera.far = on ? 1500 : 1100; light.shadow.camera.updateProjectionMatrix(); },
+    parts: { front: town.front, trims: town.trims, shopfronts: town.shopfronts, bright: town.bright, bulb, asphalt, asphaltN, stones, slabs, pavers, sand: sandMap, green, straw, palm, get rock() { return boulder; } },
     again() { walls.again(); air.again(); }, // the graphics chip has forgotten whatever was painted on it
     // Sunset, day or night: the sky, the light, the haze, and everything that glows.
     time(name) {
       now = TIMES[name] || TIMES.dusk;
       night.value = now === TIMES.night ? 1 : 0; dusk.value = now === TIMES.dusk || now === TIMES.rain || now === TIMES.storm || now.veil ? 1 : 0; snow.value = now === TIMES.snow ? 1 : 0; veil.value = now.veil || 0; rain.value = now === TIMES.rain || now === TIMES.storm ? 1 : 0; storm.value = now === TIMES.storm ? 1 : 0; flash.value = 0;
       air.hang();
-      scene.fog.color.copy(now.fog); scene.fog.near = now.near; scene.fog.far = now.far;
+      real.fog.color.copy(now.fog); real.fog.near = now.near; real.fog.far = now.far * wide_;
       light.color.set(now.sun); light.intensity = now.power;
       bulb.color.set(now.bulb[0]).multiplyScalar(now.bulb[1]);
       town.lights(now === TIMES.day, !!dusk.value, !!night.value);
@@ -508,6 +514,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     tick(dt, camera, bike) {
       if (storm.value) light.intensity = now.power + flash.value * 9;
       gust.value += dt; field?.follow(camera, bike);
+      if (!scene.visible) return;
       coast.update(dt, camera); town.update(dt, camera);
       if ((since += dt) > 0.2) { since = 0; thin(camera.position); }
     },
@@ -531,7 +538,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       air.turn(to);
       for (const f of fields) f.mesh.geometry = Math.abs(f.z - p.z) < 340 ? f.fine : f.rough;
       light.target.position.set(Math.round(p.x / 4) * 4, Math.round(Math.max(0, p.y) / 4) * 4, Math.round(p.z / 4) * 4);
-      light.position.set(Math.sin(to) * Math.cos(h), Math.sin(h), -Math.cos(to) * Math.cos(h)).multiplyScalar(760).add(light.target.position);
+      light.position.set(Math.sin(to) * Math.cos(h), Math.sin(h), -Math.cos(to) * Math.cos(h)).multiplyScalar(wide_ > 1 ? 1100 : 760).add(light.target.position);
     },
   };
 }
@@ -544,7 +551,7 @@ const RED = '#e8431f', arrows = (g, w, h, color, edge) => {
   for (const y of [40, 296]) { g.beginPath(); g.moveTo(w * 0.2, y + 150); g.lineTo(w / 2, y + 40); g.lineTo(w * 0.8, y + 150); g.lineTo(w * 0.8, y + 100); g.lineTo(w / 2, y - 10); g.lineTo(w * 0.2, y + 100); g.fill(); }
   g.fillStyle = edge; g.fillRect(0, 0, 18, h); g.fillRect(w - 18, 0, 18, h);
 };
-function buildRamps(list, where) {
+export function buildRamps(list, where) {
   ply ||= canvasTexture(768, 512, (g, w, h) => { // side by side: the deck, the red banner and the yellow one
     w /= 3;
     g.fillStyle = '#a98a5f'; g.fillRect(0, 0, w, h);
