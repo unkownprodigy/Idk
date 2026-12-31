@@ -15,7 +15,7 @@ import { loadRider, Figure, pose, FUN } from './figure.js';
 import { Gang, away } from './mates.js';
 import { Friends, plain } from './friends.js';
 import { canPlay, enter, newCode } from './online.js';
-import { SHOP, drawGarage, outfit, owned, has, give, putOn, list, dressed, keepLook, wearLook, surprise, drawExclusive, tabOf, coin, shop, settleUp } from './garage.js';
+import { SHOP, drawGarage, outfit, owned, has, give, putOn, list, dressed, keepLook, wearLook, surprise, drawExclusive, tabOf, coin, shop, settleUp, onHim, modsOf } from './garage.js';
 import { PACKS, SHORT, TEST, ADULT, WHY, ask, blank, checkout, extra, known, spend, topUp, wallet, welcome } from './ryder.js';
 import { dressUp, lightUp, wClock, hue } from './livery.js';
 import { materials } from './parts.js';
@@ -38,7 +38,11 @@ import { GOODS } from './folk.js';
 import { Rigid, Ragdoll, setOpen, setFloor } from './bodies.js';
 import { startAudio, updateAudio, thud, chime, whoosh, knock, surge, horn, setMuted, pauseAudio, setMusic, nextTrack, around, pour, siren, thunder, cheer, crashed, surface, cash as kaching, click, whistle, prime, setMotor, sound, sample_, tune as tuneIn, playing as onNow, onTrack, playable } from './audio.js';
 import { STATIONS, stationOf, after, songs, loadSongs, addSongs, dropSong } from './radio.js';
-import { Lens, FILMS } from './post.js';
+import { Lens, FILMS, GRADES } from './post.js';
+import { Mods } from './mods.js';
+import { drawDash } from './dash.js';
+import { Thrills, WORD } from './thrills.js';
+import { Finery } from './finery.js';
 import { rain, storm, snow, veil, flash as bolt, grime, soak, Shower, Snowfall } from './nature.js';
 import { Round, clockOf, gift, claim, GIFTS, has as step_, improve } from './extras.js';
 import { Verge, Ghost, underLight } from './verge.js';
@@ -110,14 +114,17 @@ let bike = wheelOut(save.bike); // the one he is on
 scene.add(bike.root, rider.group);
 mirror.show(rider.group, world.light);
 // Puts on what he has, or what he is trying on. The bikes share their materials.
-let glow, shine, beneath, wornBefore = '';
+let glow, shine, beneath, fitted_ = {}, wornBefore = '';
 function dressAll(trying) {
   const o = outfit(save, trying), look = JSON.stringify(o.look);
   dressUp(materials(), o);
   glow = o.glow; shine = o.trail; beneath = o.under;
   setMotor(SHOP.engine[save.fit.engine || 0]?.kind);
+  fitted_ = modsOf(save, trying); { const n = Object.entries(fitted_).filter(([k, o]) => k !== 'back' && o.kind).length; if (!trying) top('parts', n); }
   if (look !== wornBefore) { wornBefore = look; rider.wear(o.look); }
 }
+const kit = new Mods(renderer, g => { mirror.show(g); studio?.light(g); });
+var studio;
 dressAll();
 const underBike = groundShadow(2.4, 8, 0.6), underWheel = groundShadow(1.1, 2.6, 0.9);
 underBike.matrixAutoUpdate = underWheel.matrixAutoUpdate = false;
@@ -132,11 +139,35 @@ fit(save.bike, mine());
 const HOURS = [['dusk', 'Sunset'], ['day', 'Day'], ['night', 'Night'], ['rain', 'After rain'], ['storm', 'Storm'], ['snow', 'Snow'], ['fog', 'Fog']];
 const hour = i => { world.time(HOURS[i][0]); document.body.classList.toggle('night', i === 2); };
 hour(save.time = HOURS[save.time] ? save.time : 0);
-const studio = buildStudio(renderer, scene, world.light);
+studio = buildStudio(renderer, scene, world.light);
 studio.show(bike);
 studio.light(rider.group); studio.light(pool);
 let showroom = false, tab = 0, trying = null; // the garage is open, which of its pages, and what he is trying on: { kind, i }
 const wheel = V(0, 0, 0);
+// What the lens has to know about lamps and about things that move by themselves.
+const beam_ = { lamp: V(0, 0, 0), aim: V(0, 0, -1), lit: 0 }, whirl_ = { movers: Array.from({ length: 6 }, () => new THREE.Vector4()), went: Array.from({ length: 6 }, () => V(0, 0, 0)), wheels: [new THREE.Vector4(), new THREE.Vector4()], axle: V(1, 0, 0), rolled: 0, spun: 0 };
+const hazy = () => rooms.inside ? 0 : (veil.value ? 1.7 : storm.value ? 1.25 : 1) * (dusk.value ? 1.15 : night.value ? 0.9 : 0.8);
+function speeding() {
+  const nose = kit.p?.nose || [2.5, -3], dark = night.value || storm.value || veil.value || dusk.value * 0.35, own = LAMPED.has(BIKES[save.bike].model) ? 0.75 : 0.3;
+  bike.turn.updateWorldMatrix(true, false);
+  beam_.lamp.set(0, nose[0], nose[1] - 0.25).applyMatrix4(bike.turn.matrixWorld); beam_.aim.set(0, -0.1, -1).applyMatrix4(tmp.extractRotation(bike.root.matrixWorld)); { const y = beam_.aim.y; beam_.aim.y = y * 0.55 - 0.03; beam_.aim.normalize(); }
+  beam_.lit = tape.on || mode === 'crash' || save.lights === false ? 0 : dark * (own + kit.lit);
+  const list = fleet.moving || []; whirl_.movers.forEach((m, i) => { const c = list[i]; if (c) { m.set(c.x, 2.4, c.z, c.r); whirl_.went[i].copy(c.went); } else m.w = 0; });
+  whirl_.axle.set(1, 0, 0).transformDirection(bike.root.matrixWorld); const live = mode === 'ride' && !tape.on;
+  for (const [i, o] of [bike.rear, bike.front].entries()) { o.updateWorldMatrix(true, false); wheel.setFromMatrixPosition(o.matrixWorld); whirl_.wheels[i].set(wheel.x, wheel.y, wheel.z, live ? (bike.radius || 1) + 0.12 : 0); }
+  whirl_.rolled = spin - whirl_.spun; whirl_.spun = spin;
+  return { ...beam_, ...whirl_ };
+}
+const LAMPED = new Set(['surron', 'max', 'macfox', 'super73']);
+// His parts, and what hangs from them. In the garage they are on whatever stands there.
+function accessorize(dt) {
+  const on = showroom && guest || bike; kit.fit(on, fitted_, save.name, rider);
+  const v = mode === 'ride' && !showroom ? velocity() : V(0, 0, 0);
+  kit.step(dt, showroom ? on.root.parent : scene, { v: v.toArray(), floor: showroom ? null : floor(), clock, rider: rider.group.visible, gas: mode === 'ride' && !showroom ? input.throttle : 0, showroom, air: mode === 'ride' && ride.air > 0.2,
+    spark: (x, y, z) => emit(V(x, y, z), velocity().multiplyScalar(0.6), 1, 8), bang: () => { thud(0.35, 420, 0.1); thud(0.2, 900, 0.05); } });
+  if (view === EYES || showroom) { drawDash({ mph: showroom ? 0 : mph(ride.speed), unit: per(), up: showroom ? 0 : Math.max(0, ride.rel) * 57.3, limit: ride.balance * 57.3, best: score.active ? score.time : 0, charge: 0.25 + 0.75 * flow, low: 0 });
+    const next = free ? 'Downtown' : (g => `${Math.max(0, Math.round(g / UNITS / 10) * 10)} m`)(gap(d, RAMPS.map(r => r.d).filter(r => gap(d, r) > 0).sort((a, b) => gap(d, a) - gap(d, b))[0] ?? d)); kit.phone({ far: d / 60, turn: heading, song: (onNow() || [])[0], next }); }
+}
 let drawn = 0; // the time of the last picture
 const toLight = V(0, 1, 0);
 const raised = new THREE.Matrix4().makeTranslation(0, 0.03, 0);
@@ -146,24 +177,25 @@ const paint = () => {
   wClock.value = clock % 3600;
   lightUp(materials(), glow, clock, showroom ? 1 : Math.max(night.value, dusk.value * 0.5));
   grime.value = showroom ? 0 : dirt; soak.value = showroom ? 0 : storm.value || rain.value * 0.35; // washed for the garage
-  rider.group.visible = !showroom || tab >= 2;
+  rider.group.visible = !showroom || onHim(tab);
   { // the light under him, which daylight nearly washes out
     const root = (showroom && guest || bike).root, home = showroom ? root.parent : scene;
     if (pool.parent !== home) home.add(pool);
     if (showroom) pool.matrix.makeTranslation(0, 0.05, 1.6); else pool.matrix.copy(underBike.matrix).multiply(raised);
     pool.tint((showroom || mode !== 'crash') && beneath, clock, showroom ? tab === 1 ? 0.95 : 0 : (night.value || dusk.value ? 1 : 0.5) * Math.min(1, underBike.material.opacity / 0.3));
   }
-  if (showroom) return studio.draw(clock, tall, 1 - save.fender / 100, calm, tab >= 2 ? sit : null, tab === 2);
+  if (showroom) return studio.draw(clock, tall, 1 - save.fender / 100, calm, onHim(tab) ? sit : null, tab === 2, () => accessorize(Math.min(0.05, Math.max(0, clock - drawn)))), drawn = clock;
   camera.updateMatrixWorld();
-  mirror.draw(scene, camera, wheel.setFromMatrixPosition(bike.root.matrixWorld), free ? 99 : mode === 'crash' ? 0 : (ride.height - UP + 0.24) * UNITS);
+  mirror.draw(scene, camera, wheel.setFromMatrixPosition(bike.root.matrixWorld), free ? 99 : mode === 'crash' ? 0 : (ride.height - UP + 0.24) * UNITS, Math.max(rain.value, storm.value));
+  kit.behind(scene, camera, view === EYES && mode === 'ride' && !tape.on);
   const [glow_, floor_] = night.value ? [0.75, 0.62] : dusk.value ? [0.36, 0.86] : [0.26, 0.93];
-  lens.draw(scene, camera, { bike: V(0, 2.4, -1.6).applyMatrix4((mode === 'crash' || mode === 'foot') && !tape.on ? new THREE.Matrix4().setPosition(doll.now.pelvis) : bike.root.matrixWorld), sun: rooms.inside ? null : free || Math.abs(onRoad().x) > EDGE || d < TUNNEL.from || d > TUNNEL.to ? world.sun() : null, light: rooms.inside || storm.value || veil.value || !world.light.castShadow || !free && d > TUNNEL.from && d < TUNNEL.to ? null : toLight.subVectors(world.light.position, world.light.target.position).normalize(), rain: rain.value, drops: storm.value * (view === EYES || tape.on ? 0.5 : 1) * shower.uniforms.much.value, flash: bolt.value, alarm: alarm(), night: night.value, dt: paused ? 0 : clock - drawn, focus: orbit ? orbit.away : tape.on ? seenFrom : 0, rush: calm || mode !== 'ride' ? 0 : clamp((ride.speed - 60) / 90, 0, 0.6) + rush * 0.7 + (1 - bullet) * 0.6, clock, glow: glow_, floor: floor_, warm: night.value ? 0.4 : 1, neon: tape.on ? neon && 2000 : neon, past: tape.on || paused ? 0 : past, film: orbit || tape.on ? film_ : 0 });
+  lens.draw(scene, camera, { bike: V(0, 2.4, -1.6).applyMatrix4((mode === 'crash' || mode === 'foot') && !tape.on ? new THREE.Matrix4().setPosition(doll.now.pelvis) : bike.root.matrixWorld), sun: rooms.inside ? null : free || Math.abs(onRoad().x) > EDGE || d < TUNNEL.from || d > TUNNEL.to ? world.sun() : null, light: rooms.inside || storm.value || veil.value || !world.light.castShadow || !free && d > TUNNEL.from && d < TUNNEL.to ? null : toLight.subVectors(world.light.position, world.light.target.position).normalize(), rain: rain.value, around: mirror.around.value, cast: world.light, haze: hazy(), ...speeding(), grade: save.grade, shutter: [0, 1, 2.2][save.shutter ?? 1], drops: storm.value * (view === EYES || tape.on ? 0.5 : 1) * shower.uniforms.much.value, flash: bolt.value, alarm: alarm(), night: night.value, dt: paused ? 0 : clock - drawn, focus: orbit ? orbit.away : tape.on ? seenFrom : 0, rush: calm || mode !== 'ride' ? 0 : clamp((ride.speed - 60) / 90, 0, 0.6) + rush * 0.7 + (1 - bullet) * 0.6, clock, glow: glow_, floor: floor_, warm: night.value ? 0.4 : 1, neon: tape.on ? neon && 2000 : neon, past: tape.on || paused ? 0 : past, film: orbit || tape.on ? film_ : 0 });
   drawn = clock;
 };
 
 // How real it looks against how smooth it runs. Auto starts high and gives things up when a device can't keep up.
 const LOOKS = { auto: 'Auto', high: 'Best', low: 'Fast' };
-const picture = () => { lens.level = save.looks === 'low' ? 1 : save.looks === 'high' ? 3 : save.level; };
+const picture = () => { mirror.whole = save.looks === 'high' || save.looks !== 'low' && !PHONE; lens.level = save.looks === 'low' ? 1 : save.looks === 'high' ? 3 : save.level; };
 picture();
 let ratio = Math.min(devicePixelRatio, PHONE ? 1.6 : 2);
 let tall = false; // panels sit below him on a tall screen, and next to him on a wide one; same rule as in index.html
@@ -1140,6 +1172,7 @@ function step() {
   const near = free || rampNear(d, x, ride.air ? 900 : 420);
   guide();
   stepRide(ride, input, motor(), save.fender, STEP, save.help, near ? (u, o) => ground(d + u * UNITS, x, o) : undefined);
+  if (drawnIn && !ride.air) { const most = motor().top * TUNE.top * 1.12; if (ride.speed < most) ride.speed = Math.min(most, ride.speed + 9 * drawnIn * STEP); }
   if (nitro && !ride.air) { const most = motor().top * TUNE.top * 1.28; if (ride.speed < most) ride.speed = Math.min(most, ride.speed + 17 * (1 + 0.2 * step_(save, 'push')) * nitro * STEP); }
   const wasH = heading, wasYaw = here.yaw;
   if (free ? followLand() : followRoad()) return;
@@ -2161,7 +2194,7 @@ function drawPage() {
   $('menucash').textContent = $('money').textContent = $('money2').textContent = dollars(save.cash);
   { const n = levelOf(save.points), from = n && rankAt(n), to = rankAt(n + 1); $('rank').innerHTML = `<b>Level ${n}</b><span>${rank(n)}</span><i style="--done:${n < 30 ? ((save.points - from) / (to - from)).toFixed(3) : 1}"></i><small>${n < 30 ? `${Math.ceil(to - save.points).toLocaleString('en-US')} points to level ${n + 1}: ${dollars(100 * (n + 1))}` : 'As high as it goes'}</small>`; }
   $('numbers').innerHTML = [['Best wheelie', `${save.best.toFixed(1)}s`], ['Best payout', dollars(n.paid || 0)], ['Best combo', `x${n.mult || 1}`], ['Cash', dollars(save.cash)],
-    ['Ridden', miles(n.far || 0)], ['On one wheel', miles(n.up || 0)], ['Top speed', `${mph(n.fast || 0)} ${per()}`], ['Best lap', save.lap ? clockOf(save.lap) : 'None'], ['Zones cleared', n.zones || 0], ['Rings', n.rings || 0], ['Gold cars', n.golds || 0], ['Longest air', `${(n.air || 0).toFixed(1)}s`], ['Highest jump', `${n.high || 0} ft`], ['Flips landed', n.flips || 0], ['360s landed', n.spins || 0], ['Police escaped', n.escapes || 0], ['Crashes', n.crashes || 0], ['Donuts', n.donuts || 0], ['Tires popped', n.pops || 0], ['Stoppies', n.stoppies || 0], ['Drifts', n.drifts || 0]].map(([k, v]) => `<li><b>${v}</b>${k}</li>`).join('');
+    ['Ridden', miles(n.far || 0)], ['On one wheel', miles(n.up || 0)], ['Top speed', `${mph(n.fast || 0)} ${per()}`], ['Best lap', save.lap ? clockOf(save.lap) : 'None'], ['Zones cleared', n.zones || 0], ['Rings', n.rings || 0], ['Called tricks', n.calls || 0], ['Slipstreams', n.wakes || 0], ['Gold cars', n.golds || 0], ['Longest air', `${(n.air || 0).toFixed(1)}s`], ['Highest jump', `${n.high || 0} ft`], ['Flips landed', n.flips || 0], ['360s landed', n.spins || 0], ['Police escaped', n.escapes || 0], ['Crashes', n.crashes || 0], ['Donuts', n.donuts || 0], ['Tires popped', n.pops || 0], ['Stoppies', n.stoppies || 0], ['Drifts', n.drifts || 0]].map(([k, v]) => `<li><b>${v}</b>${k}</li>`).join('');
   { const won = save.won || []; $('cups').innerHTML = `<h3>Trophies <small>${won.length} of ${TROPHIES.length}</small></h3>` + TROPHIES.map(t => { const has = won.includes(t.id), part = clamp(t.has(save) / t.need, 0, 1); return `<li class="${has ? 'won' : ''}" style="--done:${has ? 1 : part.toFixed(3)}"><svg aria-hidden="true"><use href="#i-cup"/></svg><div><b>${t.name}</b><small>${t.about}</small><i></i></div><span>${has ? 'Won' : dollars(t.cash)}</span></li>`; }).join(''); }
   $('prices').innerHTML = [['Wheelie', `$${COMBO.cashPerSecond} a second`], ['Holding a trick', `+$${COMBO.trickPerSecond} a second`], ['Swerve', `from $${COMBO.swerve + 2}`], ['Close pass', `$${COMBO.close}`], ['Inches away', `$${COMBO.inches}`], ['Over a car', `$${COMBO.jumpCar}`], ['360 spin', `$${COMBO.spin}`], ['Backflip', `$${COMBO.backflip}`], ['Frontflip', `$${COMBO.frontflip}`], ['Landing on one wheel', 'pays double'], ['Burnout', `$${COMBO.burnout}, then $${COMBO.showPerSecond} a second`], ['Donut', `from $${COMBO.donut}`], ['Popping the tire', `$${COMBO.pop}`], ['Hot launch', `from $${COMBO.launch}`], ['Stoppie', `$${COMBO.stoppie}, then $${COMBO.showPerSecond} a second`], ['Drift', `$${COMBO.drift}, then $${COMBO.showPerSecond} a second`]].map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('');
   $('stake').textContent = score.cash >= 1 ? `Loses ${dollars(Math.floor(score.cash))}` : '';
@@ -2173,11 +2206,12 @@ function drawPage() {
   drawRadio();
   if (page === 'gamepad') drawPad();
   $('looks').lastElementChild.textContent = LOOKS[save.looks] || LOOKS.auto;
+  $('grade').lastElementChild.textContent = GRADES[save.grade || 0][0]; $('shutter').lastElementChild.textContent = ['Off', 'Film', 'Strong'][save.shutter ?? 1];
   $('slowmo').setAttribute('aria-checked', save.slowmo);
   $('traffic').setAttribute('aria-checked', save.traffic);
   $('police').setAttribute('aria-checked', save.police);
   $('crew').setAttribute('aria-checked', save.crew);
-  for (const [id, on] of [['ghosts', save.ghosts], ['kmh', save.kmh], ['lefty', save.lefty], ['clean', save.clean]]) $(id).setAttribute('aria-checked', !!on);
+  for (const [id, on] of [['ghosts', save.ghosts], ['kmh', save.kmh], ['lefty', save.lefty], ['clean', save.clean], ['lights', save.lights !== false], ['moving', save.moving]]) $(id).setAttribute('aria-checked', !!on);
   drawGift(); drawLab();
   $('help').setAttribute('aria-checked', save.help);
   $('hour').querySelector('span').textContent = HOURS[save.time][1];
@@ -2350,6 +2384,8 @@ $('menus').addEventListener('click', e => {
   else if (b.id === 'cam') look((view + 1) % (EYES + 1));
   else if (b.id === 'traffic') { save.traffic = !save.traffic; if (save.traffic) fillTraffic(); }
   else if (b.id === 'police') { save.police = !save.police; }
+  else if (b.id === 'grade') { save.grade = ((save.grade || 0) + 1) % GRADES.length; aside(); } else if (b.id === 'shutter') save.shutter = ((save.shutter ?? 1) + 1) % 3;
+  else if (b.id === 'lights') save.lights = save.lights === false; else if (b.id === 'moving') { save.moving = !save.moving; turning = 0; }
   else if (['ghosts', 'kmh', 'lefty', 'clean'].includes(b.id)) { save[b.id] = !save[b.id]; suit(); }
   else if (b.id === 'crew') { save.crew = !save.crew; gather(); }
   else return;
@@ -2577,6 +2613,28 @@ function told(name) { // a move
   job?.tell('move', name);
   if (name === 'Close pass' || name === 'Inches away') daily('near', 1); else if (name === 'Swerve') daily('swerves', 1); else if (TRICKS.some(t => t.ground.name === name || t.air.name === name)) daily('tricks', 1);
 }
+// thrills.js: what is out there, and what he gets for it.
+const thrills = new Thrills(), finery = new Finery(scene); let drawnIn = 0, taped = false;
+function thrill(dt) {
+  const playing = !free && !job && save.learned && mode === 'ride' && !rewind.on, got = save.word ||= [], lifted = up(ride, score), p = axle(ride.height * UNITS - 2);
+  if (round.lap && round.lap.far > TOTAL * 0.5) taped = true; if (!round.lap || free || job) taped = false;
+  const tape_ = taped && Math.abs(gap(d, 760)) < 520 && gap(d, 760) > -4;
+  if (finery.step(dt, clock, { got, on: playing || mode === 'crash' && !free && !job && save.learned, taped: tape_, me: { d, x, v: ride.speed, at: p, way: velocity().normalize(), high: (ride.height - UP) * UNITS } })) { taped = false; count('tapes'); move('Tape', 50); cheer(0.7); celebrate(2); whoosh(0.7, 1200); }
+  if (!playing) { drawnIn = 0; if (mode !== 'crash') thrills.clear(); return; }
+  const doing = tricks.find(k => k.on && !k.air && (k.i !== DRAG || input.palm)), { events, pull } = thrills.step(dt, { d, x, up: lifted, air: ride.air > 0.1, speed: ride.speed, rel: ride.rel, balance: ride.balance, got, cars: save.traffic ? cars : [], trick: doing ? doing.i : -1, skilled: save.tricked });
+  drawnIn = pull; if (lifted && x < -2 && !ride.air) count('wrong', dt);
+  for (const e of events) {
+    if (e.what === 'letter') { got.push(e.i); const all = got.length === WORD.length; save.cash += all ? 2500 : 75; earn(all ? 150 : 10); emit(axle(3), velocity(), 26, 24); chime(all ? [523, 659, 784, 1047, 1319] : [880, 1175]); kaching(all ? 0.9 : 0.3); buzz(all ? [30, 40, 60] : 20);
+      toast(all ? 'REARBOUND!  +$2,500' : `${[...WORD].map((c, i) => got.includes(i) ? c : '_').join(' ')}  +$75`, 'good', all ? 4000 : 2000); if (all) { save.word = []; count('words'); celebrate(4); cheer(1); } store(); }
+    else if (e.what === 'wake') { count('wakes'); move('Slipstream', 15); whoosh(0.5, 500); }
+    else if (e.what === 'wrong') move('Wrong way', 25 + 10 * Math.min(e.n, 5), e.n > 1 ? ` x${e.n}` : '');
+    else if (e.what === 'sweet') { top('sweet', [2, 4, 7, 11, 16][e.n - 1]); move('Perfect balance', 20 * e.n); }
+    else if (e.what === 'call') { toast(`Do this: ${TRICKS[e.i].ground.name}`, 'good', 3000); chime([659, 880]); }
+    else if (e.what === 'called') { const cash = 100 + Math.round(e.left) * 10; count('calls'); save.cash += cash; earn(15); store(); toast(`You got it  +$${cash}`, 'good', 2000); chime([784, 988, 1319]); kaching(0.5); }
+  }
+}
+let turning = 0; // seconds until the next hour, when the day moves by itself
+function passing(dt) { if (!save.moving || job || shade !== null) return; if ((turning += dt) < 150) return; turning = 0; const next = { 1: 0, 0: 2, 2: 1 }[save.time] ?? 1; save.time = next; hour(next); follow(); store(); }
 // The fun ones, which missions are played without.
 const reckon = () => { LIGHT.rubber = 1 + 0.3 * step_(save, 'rubber'); };
 function modes() {
@@ -2653,7 +2711,7 @@ function trophies() {
 }
 function watch(dt) {
   trophies();
-  along_(dt);
+  along_(dt); thrill(dt);
   const spot = rearSpot(0.9);
   if (mode === 'ride' && !ride.air) spot.y = floor() + 0.95; else spot.copy(bike.rear.getWorldPosition(V(0, 0, 0)));
   beacons.group.visible = true;
@@ -2814,7 +2872,7 @@ function tick(dt, undoing = false) {
   empower(undoing ? 0 : dt);
   if (undoing) fleet.draw(0, onRoad().d, busy_()); else drive(dt);
   tumble(dt);
-  between(() => drawBike(dt));
+  between(() => { drawBike(dt); accessorize(dt); });
   rideAlong(dt);
   watch(dt);
   if (mode === 'foot') people.update(dt, clock, rooms.inside || walker.y > 8 ? { x: walker.x, y: -99, z: walker.z, up: false } : { x: walker.x, y: walker.y, z: walker.z, up: false }); else
@@ -2824,7 +2882,7 @@ function tick(dt, undoing = false) {
   movePuffs(dt);
   blow(dt);
   between(() => { placeCamera(dt); follow(dt); });
-  weather(dt);
+  weather(dt); passing(dt);
   trace(dt);
   surroundings();
   updateAudio(ride.speed, input.throttle, ride.scraping && mode === 'ride', mode === 'ride', ride.burn > 0.4 ? 0.7 + 0.3 * ride.heat : Math.max(ride.slip, ride.skid, ride.slide * 1.6), (ride.rearSpin || 0) * UNITS, input.palm, BIKES[save.bike].whine);
@@ -2876,7 +2934,7 @@ function loop(now) {
   slow = real > 1 / 27 ? slow + (real < 0.5 ? 1 : 8) : Math.max(0, slow - 0.5);
   if (slow > 45) {
     slow = 0;
-    if (save.looks !== 'high' && lens.on && !recording()) { lens.level--; if (lens.level) save.level = lens.level; }
+    if (mirror.around.value) mirror.whole = false; else if (save.looks !== 'high' && lens.on && !recording()) { lens.level--; if (lens.level) save.level = lens.level; }
     else if (mirror.used) mirror.on = false;
     else if (ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.8); resize(); } else world.cheaper();
   }
@@ -2889,7 +2947,7 @@ world.tick(1, camera);
 furnish(FRONTS[0]); rooms.update(1, FRONTS[0].x, FRONTS[0].z, scene); footShadow.visible = prop.visible = true; // so that a shop's paint is ready too
 const looks = new Map(), batches = [];
 scene.traverse(o => { if (o.material) looks.set([[o.material].flat().map(m => m.userData.same || m.uuid), o.isInstancedMesh, !!o.instanceColor, o.isSkinnedMesh, mirror.shows(o)].join(), o); });
-for (const [target, list] of [[null, [...looks.values()]], [mirror.target, [...looks.values()].filter(o => night.value && mirror.shows(o))]]) while (list.length) batches.push([target, list.splice(0, 6)]);
+for (const [target, list] of [[null, [...looks.values()]], [mirror.target, [...looks.values()].filter(o => mirror.whole && (night.value || rain.value) || night.value && mirror.shows(o))]]) while (list.length) batches.push([target, list.splice(0, 6)]);
 for (const [i, [target, list]] of batches.entries()) {
   renderer.setRenderTarget(target); // the reflection on the road needs its own version of a material
   const done = renderer.compileAsync({ traverse: each => list.forEach(each), traverseVisible() {} }, camera, scene).catch(() => {}); // as much of a scene as it looks at
@@ -2929,7 +2987,7 @@ setTimeout(function next() {
 }, 1500);
 
 // Used by tests/browser.js
-window.game = { begin, round, kerbside, ghost, pool, suit, hour, get gold() { return goldCar; }, set goldAt(v) { goldAt = v; }, set film(n) { film_ = n; }, act, honk, flames, fireworks, puffs, trophies, get heading() { return heading; }, set heading(v) { heading = v; }, get kickoff() { return kickoff; }, rewind, remembered, launch, echoes, twister, meteors, get powers() { return { neon, past, charge }; }, paint, walker, rooms, walls, talk, people, furnish, getOff, getOn, dismount, saddle, lift, greet, knocked, FRONTS, get near() { return near; }, get hop() { return hop; }, get fallen() { return fallen; }, get park() { return park; }, fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt, back) { world.tick(dt, camera); tick(dt, back); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
+window.game = { dressAll, kit, thrills, finery, begin, round, kerbside, ghost, pool, suit, hour, get gold() { return goldCar; }, set goldAt(v) { goldAt = v; }, set film(n) { film_ = n; }, act, honk, flames, fireworks, puffs, trophies, get heading() { return heading; }, set heading(v) { heading = v; }, get kickoff() { return kickoff; }, rewind, remembered, launch, echoes, twister, meteors, get powers() { return { neon, past, charge }; }, paint, walker, rooms, walls, talk, people, furnish, getOff, getOn, dismount, saddle, lift, greet, knocked, FRONTS, get near() { return near; }, get hop() { return hop; }, get fallen() { return fallen; }, get park() { return park; }, fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt, back) { world.tick(dt, camera); tick(dt, back); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === window.top && 'serviceWorker' in navigator && location.protocol === 'https:') {

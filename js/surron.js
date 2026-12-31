@@ -176,6 +176,7 @@ export function buildSurron() {
   clamp(1153, 170, 0.1, 0.2);
   clamp(1233, 331, 0.15, 0.22);
   s.add('metal', box(0.3, 0.15, 0.15), '#24272c', at(...S(0, 1140, 132)));
+  { const m = at(...S(0, 1140, 132), 0.62).multiply(at(0, 0.115, 0)); s.add('plastic', box(0.26, 0.04, 0.18), BLACK, m).add('dash2', box(0.215, 0.012, 0.135), '#fff', m.clone().multiply(at(0, 0.02, 0))); }
   // Light and number plate
   const [, ly, lz] = S(0, 1230, 126), eye = new THREE.Matrix4().makeRotationX(-RAKE).setPosition(0, ly, lz), oval = (r, r2, deep, z) => new THREE.CylinderGeometry(r, r2, deep, 36).rotateX(-Math.PI / 2).scale(1, 0.62, 1).translate(0, 0, z);
   s.add('plastic', oval(0.185, 0.14, 0.2, 0), BLACK, eye).add('glow', oval(0.15, 0.15, 0.012, -0.1), '#f4f7fb', eye);

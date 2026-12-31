@@ -6,6 +6,7 @@ import { DEMO } from './demo.js';
 import { OPEN, PRICES, dear, short as lacking } from './ryder.js';
 
 const shades = (own, cost, list) => [{ name: own, cost: 0 }, ...list.map(([name, hex, price = cost]) => ({ name, hex, cost: price }))];
+const parts = list => [{ name: 'None', cost: 0 }, ...list.map(([name, cost, kind, hex]) => ({ name, cost, kind, hex }))];
 export const SHOP = {
   bike: BIKES, color: COLORS,
   wrap: [['None', 0], ['Stripes', 900], ['Checkers', 1400], ['Camo', 2200], ['Tiger', 3000], ['Retro', 3500], ['Carbon', 4500], ['Flames', 6000], ['Splash', 8000], ['Galaxy', 14000]].map(([name, cost]) => ({ name, cost })),
@@ -45,6 +46,20 @@ export const SHOP = {
   under: shades('Off', 1800, [['White', '#eaf1ff'], ['Red', '#ff2418'], ['Amber', '#ff9a14'], ['Green', '#2dff52'], ['Ice', '#22d6ff'], ['Blue', '#2b49ff'], ['Purple', '#9a2bff'], ['Pink', '#ff2f9f'], ['Rainbow', 'rainbow', 8000]]),
   engine: [['Electric', 0], ['Two-stroke', 1500, 'two'], ['V-twin', 2500, 'twin'], ['Superbike', 4000, 'four'], ['Jet', 6000, 'jet'], ['Hover', 7500, 'hover']].map(([name, cost, kind]) => ({ name, cost, kind })),
   horn: [['Stock', 0], ['Truck', 400, 'truck'], ['Duck', 500, 'duck'], ['Ahooga', 900, 'ahooga'], ['Laser', 1200, 'laser'], ['Tune', 1500, 'tune'], ['Train', 2500, 'train']].map(([name, cost, kind]) => ({ name, cost, kind })),
+  // Parts for any bike (mods.js), and what he wears on his back.
+  flag: parts([['Checkered', 600, 'check'], ['Rearbound', 600, 'black'], ['Sunset', 900, 'sunset'], ['Red star', 600, 'red'], ['Whip light', 2800, 'light']]),
+  guards: parts([['Black', 500, 'hand', '#17181b'], ['White', 500, 'hand', '#eceae5'], ['Red', 500, 'hand', '#c0161e'], ['Blue', 500, 'hand', '#1f5fd0'], ['Volt', 700, 'hand', '#c3ea2c']]),
+  mirrors: parts([['Chrome', 900, 'round'], ['Sport', 900, 'wing'], ['Bar end', 1200, 'end']]),
+  screen: parts([['Clear', 700, 'clear'], ['Smoked', 700, 'smoke'], ['Touring', 1100, 'tall']]),
+  lamps: parts([['Twin lamps', 1200, 'twin'], ['Light bar', 2600, 'bar'], ['Gold lamps', 3200, 'gold']]).map((o, i) => i ? { ...o, power: [0, 1, 1.7, 1.2][i] } : o),
+  phone: parts([['Live map', 800, 'map'], ['Action cam', 600, 'cam'], ['Speaker', 700, 'box']]),
+  bags: parts([['Leather', 1100, 'leather', '#5f3a1f'], ['Hard cases', 1500, 'hard', '#202226'], ['Bar roll', 600, 'front']]),
+  plate: parts([['White plate', 400, 'white'], ['Black plate', 600, 'black']]),
+  crash: parts([['Black', 700, 'bars', '#1d1f22'], ['Chrome', 1400, 'bars', '#e2e5ea'], ['Red', 900, 'bars', '#b3161c']]),
+  pegs: parts([['Chrome', 500, 'pegs', '#e2e5ea'], ['Gold', 1800, 'pegs', '#d9a62e'], ['Red', 600, 'pegs', '#c0161e']]),
+  pipe: parts([['Single', 1600, 'one', '#c9ccd1'], ['Twin', 2600, 'twin', '#c9ccd1'], ['Burnt blue', 3400, 'twin', '#4d6fb8']]),
+  charm: parts([['Dice', 300, 'dice'], ['Tassels', 300, 'tassels'], ['Rag', 200, 'rag'], ['Drag chain', 1500, 'chain']]),
+  back: parts([['Backpack', 400, 'pack', '#2a3b52'], ['Black cape', 1500, 'cape', '#141418'], ['Red cape', 1500, 'cape', '#a80f18'], ['Scarf', 500, 'scarf', '#b3161c'], ['Wings', 9000, 'wings']]),
 };
 // Only for Ryder Tokens (ryder.js), never for cash. They stand at the end of their lists, and show only where the token shop is open.
 export const shop = { open: OPEN && !DEMO };
@@ -61,10 +76,15 @@ const TABS = [
   ['Bike', [['bike', 'Bike'], ['map', 'Power'], ['engine', 'Motor sound'], ['horn', 'Horn']]],
   ['Style', [['color', 'Paint'], ['wrap', 'Wrap'], ['rim', 'Rims'], ['glow', 'Wheel lights'], ['under', 'Light underneath'], ['trail', 'Light trail'], ['smoke', 'Tire smoke']]],
   ['Rider', [['who', 'Riders'], ['skin', 'Skin'], ['hair', 'Hair'], ['dye', 'Hair color'], ['beard', 'Beard'], ['face', 'Face'], ['build', 'Build']]],
-  ['Clothes', [['head', 'Headwear'], ['shell', 'Its color'], ['top', 'Hoodie'], ['legs', 'Pants'], ['shoes', 'Shoes'], ['gloves', 'Gloves']]],
+  ['Clothes', [['head', 'Headwear'], ['shell', 'Its color'], ['top', 'Hoodie'], ['legs', 'Pants'], ['shoes', 'Shoes'], ['gloves', 'Gloves'], ['back', 'On his back']]],
   ['Looks', []],
   ['Upgrades', []],
+  ['Parts', [['flag', 'Flag and whip'], ['mirrors', 'Mirrors'], ['lamps', 'Extra lamps'], ['screen', 'Windscreen'], ['guards', 'Hand guards'], ['phone', 'On the bars'], ['pipe', 'Pipes'], ['crash', 'Crash bars'], ['pegs', 'Axle pegs'], ['bags', 'Bags'], ['plate', 'Number plate'], ['charm', 'Hang something']]],
 ];
+const ORDER = [0, 1, 6, 2, 3, 4, 5]; // as they stand along the top
+export const onHim = tab => tab >= 2 && tab < 6; // pages where he is what one looks at
+export const MODS = [...TABS[6][1].map(([k]) => k), 'back'];
+export const modsOf = (save, trying) => Object.fromEntries(MODS.map(k => [k, SHOP[k][trying?.kind === k ? trying.i : fitted(save, k)] || SHOP[k][0]]));
 const LISTS = { color: 'colors', map: 'maps', bike: 'bikes' }; // the first things there were to buy keep their own places in a save
 
 export const list = (save, kind) => kind === 'map' ? BIKES[save.bike].maps : SHOP[kind];
@@ -86,6 +106,7 @@ export function outfit(save, trying) {
 }
 
 const dollars = n => `$${n.toLocaleString('en-US')}`;
+const MOD = { sunset: '#ff8a3a', red: '#d01a24', light: '#8c5bff', gold: '#d9a62e', smoke: '#6d747c', chain: '#b9bec4', tassels: '#ff5fb8', rag: '#c0262e', wings: '#f3f1ea' };
 const WRAP = ['#e9e7e2', 'linear-gradient(115deg,#e2e0da 26%,#111 27% 50%,#e2e0da 51% 58%,#111 59% 69%,#e2e0da 70%)', 'conic-gradient(#111 25%,#e2e0da 0 50%,#111 0 75%,#e2e0da 0) 0 0/16px 16px',
   'radial-gradient(circle at 28% 30%,#2b2f2c 0 25%,#0000 27%),radial-gradient(circle at 74% 58%,#14171a 0 26%,#0000 28%),radial-gradient(circle at 30% 82%,#59625c 0 22%,#0000 24%),#939c95',
   'repeating-linear-gradient(104deg,#ef8f2f 0 6px,#111 7px 10px)', 'linear-gradient(160deg,#e9e7e2 30%,#d8501a 31% 43%,#e88a1c 44% 56%,#efbe55 57% 69%,#e9e7e2 70%)', 'conic-gradient(#15171a 25%,#33373c 0 50%,#15171a 0 75%,#33373c 0) 0 0/8px 8px',
@@ -105,6 +126,7 @@ function sample(kind, i, { hex, kind: gear }) {
   if (['hair', 'beard', 'face', 'build'].includes(kind)) return `<i class="look" style="--x:${LOOKS.indexOf(kind + i) % 6};--y:${LOOKS.indexOf(kind + i) / 6 | 0}"></i>`;
   if (kind === 'engine' || kind === 'horn') return `<svg class="wave" viewBox="0 0 44 26" aria-hidden="true"><path d="${Array.from({ length: 11 }, (_, k) => { const h = 2 + 10 * Math.abs(Math.sin((k + 1) * (1.3 + i * 0.83) + i * 2 + (kind === 'horn' ? 1 : 0))); return `M${2 + k * 4} ${(13 - h).toFixed(1)}v${(2 * h).toFixed(1)}`; }).join('')}"/></svg>`;
   if (kind === 'under') return hex ? `<i style="border-radius:50%;width:54px;height:20px;margin:7px 0;box-shadow:none;background:radial-gradient(closest-side,${two ? `#fff,${two[1]} 30%,${two[0]} 62%` : hex === 'rainbow' ? '#fff,#f3a 30%,#53f 55%,#0ff8 75%' : `#fff,${hex} 45%`},#0000)"></i>` : '<i class="none"></i>';
+  if (MODS.includes(kind)) return i ? `<svg class="mod" aria-hidden="true" style="color:${hex ? metal(hex)[0] === '#' ? hex : '#d9a62e' : MOD[gear] || '#cfd4da'}"><use href="#m-${kind === 'back' ? gear : kind === 'charm' ? gear : kind}"/></svg>` : '<i class="none"></i>';
   if (kind === 'wrap') return `<i style="background:${WRAP[i]}"></i>`;
   const own = OWN[kind], c = metal(hex || own || '#0000');
   if (!hex && !own) return '<i class="none"></i>';
@@ -118,7 +140,7 @@ function sample(kind, i, { hex, kind: gear }) {
 // tab: which of the three. trying: as above.
 export function drawGarage($, save, tab, trying) {
   const { cash } = save;
-  $('tabs').innerHTML = TABS.map(([name], i) => `<button role="tab" id="tab-${i}" data-tab="${i}" aria-selected="${tab === i}">${name}</button>`).join('');
+  $('tabs').innerHTML = ORDER.map(i => [TABS[i][0], i]).map(([name, i]) => `<button role="tab" id="tab-${i}" data-tab="${i}" aria-selected="${tab === i}">${name}</button>`).join('');
   const button = (kind, i, look, inside) => `<button class="${look}${trying?.kind === kind && trying.i === i ? ' try' : ''}" id="${kind}-${i}" data-kind="${kind}" data-i="${i}" aria-pressed="${fitted(save, kind) === i}">${inside}</button>`;
   const tag = (kind, i, item, on = 'On', off = '') => fitted(save, kind) === i ? on : shut(kind, i) ? 'Full game' : has(save, kind, i) ? off : item.ryd ? `<span class="ryds">${coin}${item.ryd}</span>` : item.cost === null ? 'Story' : `<span class="${cash >= item.cost ? 'can' : ''}">${dollars(item.cost)}</span>`;
   const all = kind => list(save, kind).map((item, i) => item.ryd && !shop.open && !has(save, kind, i) ? '' : kind === 'bike' ? button(kind, i, 'row bike', `<div><b>${item.name}</b><small>${item.about}</small></div><span>${tag(kind, i, item, 'Riding', 'Ride')}</span>`)

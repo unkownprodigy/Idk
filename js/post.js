@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { HALF, RADIUS } from './track.js';
 import { POOL } from './nature.js';
+import { LAMPLIGHT } from './night.js';
+const UNPACK = 'float unpack_(vec4 v){ return dot(v,vec4(255./256.,255./65536.,255./16777216.,1./16777216.)); }'; // how three.js keeps a shadow map's depths
 
 const VERTEX = 'varying vec2 at;void main(){at=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const pass = (uniforms, fragmentShader) => new THREE.ShaderMaterial({ uniforms: Object.fromEntries(Object.entries(uniforms).map(([k, value]) => [k, { value }])), vertexShader: VERTEX, fragmentShader: `precision highp float;precision highp sampler2D;varying vec2 at;\n${fragmentShader}`, depthTest: false, depthWrite: false, toneMapped: false });
@@ -14,6 +16,29 @@ const PLACE = `uniform sampler2D depth; uniform mat4 lens, unlens;
   float grit(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }`;
 
 const UP = new THREE.Vector3(0, 1, 0);
+// How the whole ride is coloured: each is a table of 24 x 24 x 24 colours that the finished picture is looked up in, as films are graded.
+const mix = (a, b, t) => a + (b - a) * t, sat = (c, k) => { const l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; return c.map(v => l + (v - l) * k); }, curve = (v, k) => mix(v, v * v * (3 - 2 * v), k);
+const split = (c, low, top, k) => { const l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11, d = (1 - l) ** 2 * k, h = l * l * k; return c.map((v, i) => v + (low[i] - 0.5) * d * 0.5 + (top[i] - 0.5) * h * 0.5); };
+export const GRADES = [
+  ['Natural', null],
+  ['Cinema', c => split(sat(c.map(v => curve(v, 0.35)), 1.08), [0.32, 0.52, 0.66], [0.68, 0.53, 0.36], 0.62)],
+  ['Miami', c => split(sat(c.map(v => curve(v, 0.2)), 1.28), [0.52, 0.34, 0.72], [0.74, 0.48, 0.5], 0.5)],
+  ['Golden hour', c => split(sat(c, 1.12), [0.52, 0.44, 0.42], [0.8, 0.6, 0.26], 0.6).map((v, i) => v * [1.05, 1, 0.9][i])],
+  ['Bleach', c => sat(c.map(v => curve(v, 0.85)), 0.42)],
+  ['Neon', c => split(sat(c.map(v => curve(v, 0.5)), 1.35), [0.3, 0.42, 0.86], [0.76, 0.44, 0.72], 0.6)],
+  ['Film stock', c => split(sat(c, 0.88), [0.5, 0.56, 0.5], [0.62, 0.55, 0.42], 0.5).map(v => 0.035 + v * 0.93)],
+  ['Moonlight', c => split(sat(c.map(v => curve(v, 0.3)), 0.6), [0.36, 0.46, 0.72], [0.44, 0.5, 0.62], 0.7).map((v, i) => v * [0.92, 0.98, 1.08][i])],
+  ['Vivid', c => sat(c.map(v => curve(v, 0.4)), 1.42)],
+];
+const SIDE = 24, tables = [];
+function table(i) {
+  if (tables[i]) return tables[i];
+  const data = new Uint8Array(SIDE ** 3 * 4), change = GRADES[i][1] || (c => c);
+  for (let b = 0, o = 0; b < SIDE; b++) for (let g = 0; g < SIDE; g++) for (let r = 0; r < SIDE; r++, o += 4) { change([r, g, b].map(v => v / (SIDE - 1))).forEach((v, k) => { data[o + k] = Math.round(Math.min(1, Math.max(0, v)) * 255); }); data[o + 3] = 255; }
+  const t = tables[i] = new THREE.Data3DTexture(data, SIDE, SIDE, SIDE);
+  t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  return t;
+}
 export const FILMS = ['None', 'Noir', 'Golden', 'Ice', 'Old print', 'Pop', 'Miami', 'Home video'];
 export class Lens {
   constructor(renderer) {
@@ -22,7 +47,8 @@ export class Lens {
     // Drawn just as the screen would be, tone and all, so every material looks the same with the lens or without it.
     this.shot = new THREE.WebGLRenderTarget(8, 8, { samples: 4, colorSpace: THREE.SRGBColorSpace, internalFormat: 'RGBA8', depthTexture: new THREE.DepthTexture(8, 8, THREE.UnsignedIntType) });
     this.shot.isXRRenderTarget = true;
-    [this.a, this.b, this.c, this.d, this.shade, this.shade2, this.wet, this.beams, this.beams2, this.wet2] = Array.from({ length: 10 }, soft);
+    [this.a, this.b, this.c, this.d, this.shade, this.shade2, this.wet, this.beams, this.beams2, this.wet2, this.air, this.air2] = Array.from({ length: 12 }, soft);
+    for (const t of [this.a, this.b, this.c, this.d, this.air, this.air2]) t.texture.type = THREE.HalfFloatType; // light has no top
     this.size = new THREE.Vector2();
     this.eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null);
@@ -30,7 +56,7 @@ export class Lens {
     this.stage = new THREE.Scene().add(this.quad);
     const none = null, mat = () => new THREE.Matrix4(), v2 = () => new THREE.Vector2(), v3 = () => new THREE.Vector3();
     this.bright = pass({ map: none, px: v2(), floor: 0.8 }, `uniform sampler2D map;uniform vec2 px;uniform float floor;
-      void main(){ vec3 c=vec3(0.); for(int i=0;i<4;i++){ vec3 s=texture2D(map,at+px*vec2(i<2?-1.:1.,(i==0||i==2)?-1.:1.)).rgb; float m=max(s.r,max(s.g,s.b)); c+=s*smoothstep(floor,1.,m); } gl_FragColor=vec4(c*.25,1.); }`);
+      void main(){ vec3 c=vec3(0.); for(int i=0;i<4;i++){ vec4 e=texture2D(map,at+px*vec2(i<2?-1.:1.,(i==0||i==2)?-1.:1.)); vec3 s=e.rgb; float m=max(s.r,max(s.g,s.b)), own=1.-e.a; c+=s*smoothstep(floor,1.,m)*.8+s/max(m,.2)*own*(1.2+3.4*own); } gl_FragColor=vec4(c*.25,1.); }`);
     this.blur = pass({ map: none, way: v2() }, `uniform sampler2D map;uniform vec2 way;
       void main(){ vec3 c=texture2D(map,at).rgb*.227; c+=(texture2D(map,at+way*1.385).rgb+texture2D(map,at-way*1.385).rgb)*.316; c+=(texture2D(map,at+way*3.231).rgb+texture2D(map,at-way*3.231).rgb)*.0703; gl_FragColor=vec4(c,1.); }`);
     // How boxed in each place is by what stands near it: under a car, between his arms and the tank, where a wall meets the ground.
@@ -92,13 +118,27 @@ export class Lens {
       void main(){ float z=seen(at).z; vec4 sum=texture2D(map,at); float all=1.;
         for(int i=-5;i<=5;i++){ if(i==0) continue; vec2 q=at+way*float(i); float k=float(i)/5.; float w=(1.-k*k*.7)*max(0.,1.-abs(seen(q).z-z)/(1.-z*.12)); sum+=texture2D(map,q)*w; all+=w; }
         gl_FragColor=sum/all; }`);
+    // The air itself. A walk along every line of sight, asking at each step how much light gets there: by day whether the sun reaches it, from the same
+    // map the shadows come from; by night how near a street light it is, and whether it is in the beam of his lamp. What the dust there throws back adds up.
+    this.haze = pass({ depth: none, unlens: mat(), lens: mat(), world: mat(), shades: none, toCast: mat(), sunny: 0, tint: v3(), toSun: v3(), night: 0, thick: 1, lamp: v3(), aim: v3(), lit: 0, turn: 0 }, `${PLACE} ${UNPACK} uniform sampler2D shades; uniform mat4 world, toCast; uniform vec3 tint, toSun, lamp, aim; uniform float sunny, thick, lit, turn;${LAMPLIGHT}
+      void main(){
+        vec3 eye=world[3].xyz, end=(world*vec4(seen(at),1.)).xyz, way=end-eye; float far=min(length(way),night>.5?150.:110.); way=normalize(way);
+        float j=grit(gl_FragCoord.xy+turn), step_=far/14., g=dot(way,toSun), phase=.12+.88*pow(max(0.,.5+.5*g),7.); vec3 sum=vec3(0.);
+        for(int i=0;i<14;i++){
+          float t=(float(i)+j)*step_; vec3 p=eye+way*t; float dust=exp(-max(p.y,0.)*.03)*exp(-t*.006);
+          if(sunny>0.){ vec4 q=toCast*vec4(p,1.); vec3 s=q.xyz/q.w; float open_=1.; if(s.x>0.&&s.x<1.&&s.y>0.&&s.y<1.&&s.z<1.) open_=step(s.z-.0006,unpack_(texture2D(shades,s.xy))); sum+=tint*open_*phase*sunny*dust*step_*.011; }
+          if(night>.5){ float l=lamplight(p,1.); sum+=vec3(1.,.78,.52)*min(l,2.2)*dust*step_*.0034; }
+          if(lit>0.){ vec3 v=p-lamp; float d=length(v), c=dot(v/max(d,.01),aim); sum+=vec3(.95,.97,1.)*lit*smoothstep(.88,.985,c)/(1.+d*d*.006)*dust*step_*.0017*smoothstep(1.2,3.,d); }
+        }
+        gl_FragColor=vec4(sum*thick,1.);
+      }`);
     // Light from the open sky round the sun, dragged outwards past whatever stands in front of it.
     this.shine = pass({ map: none, depth: none, sun: v2(), aspect: 1 }, `uniform sampler2D map, depth; uniform vec2 sun; uniform float aspect;
       void main(){ vec2 o=(at-sun)*vec2(aspect,1.); vec3 c=texture2D(map,at).rgb; gl_FragColor=vec4(step(.99999,texture2D(depth,at).r)*c*c*exp(-dot(o,o)*7.),1.); }`);
     this.stream = pass({ map: none, sun: v2(), far: 1 }, `uniform sampler2D map; uniform vec2 sun; uniform float far;
       void main(){ vec2 s=(sun-at)*far/10.; vec3 c=vec3(0.); float k=1.; for(int i=0;i<10;i++){ c+=texture2D(map,at+s*float(i)).rgb*k; k*=.9; } gl_FragColor=vec4(c/6.5,1.); }`);
-    this.last = pass({ map: none, meter: none, night_: 0, depth: none, near: none, wide: none, shade: none, wet: none, beams: none, lens: mat(), unlens: mat(), world: mat(), before: mat(), bike: v3(), sun: v3(), px: v2(), glow: 0.5, rush: 0, clock: 0, warm: 0, blur: 0, drops: 0, flash: 0, alarm: v2(), level: 0, focus: 0, aspect: 1, streaming: 0, neon: 0, past: 0, film: 0 }, `
-      ${PLACE} uniform sampler2D meter,map,near,wide,shade,wet,beams; uniform mat4 world,before; uniform vec3 bike,sun; uniform vec2 px; uniform vec2 alarm; uniform float night_,glow,rush,clock,warm,blur,drops,flash,level,focus,aspect,streaming,neon,past,film;
+    this.last = pass({ map: none, meter: none, night_: 0, depth: none, near: none, wide: none, shade: none, wet: none, beams: none, lens: mat(), unlens: mat(), world: mat(), before: mat(), bike: v3(), sun: v3(), px: v2(), glow: 0.5, rush: 0, clock: 0, warm: 0, blur: 0, drops: 0, flash: 0, alarm: v2(), level: 0, focus: 0, aspect: 1, streaming: 0, neon: 0, past: 0, film: 0, air: none, now: mat(), went: Array.from({ length: 6 }, v3), movers: Array.from({ length: 6 }, () => new THREE.Vector4()), wheels: Array.from({ length: 2 }, () => new THREE.Vector4()), axle: v3(), rolled: 0, table: none, graded: 0, lamp: v3(), aim: v3(), lit: 0 }, `precision highp sampler3D;
+      ${PLACE} uniform sampler2D meter,map,near,wide,shade,wet,beams,air; uniform sampler3D table; uniform mat4 now; uniform vec4 movers[6], wheels[2]; uniform vec3 went[6], axle, lamp, aim; uniform float rolled, graded, lit; uniform mat4 world,before; uniform vec3 bike,sun; uniform vec2 px; uniform vec2 alarm; uniform float night_,glow,rush,clock,warm,blur,drops,flash,level,focus,aspect,streaming,neon,past,film;
       // A world of light: every edge in the picture glows, the ground is a grid, and the sky an old arcade's. It spreads out from him.
       vec3 neons(vec3 c){
         float d=texture2D(depth,at).r; vec3 v=seen(at), w=(world*vec4(v,1.)).xyz, eye=world[3].xyz, way=normalize(w-eye); float far=-v.z, off=distance(w.xz,bike.xz);
@@ -153,7 +193,10 @@ export class Lens {
           }
           vec3 w=(world*vec4(v.xyz,1.)).xyz;
           if(blur>0.){ // where this piece of the world was a moment ago. He and his bike move along with the camera, so they stay sharp
-            vec4 was=before*vec4(w,1.); vec2 go=(at-(was.xy/was.w*.5+.5))*blur;
+            vec3 old=w; for(int i=0;i<6;i++) if(movers[i].w>0.&&distance(w,movers[i].xyz)<movers[i].w&&w.y>.12){ old=w-went[i]; break; } // cars have a way of their own to go
+            for(int i=0;i<2;i++){ vec3 o=w-wheels[i].xyz; float side=dot(o,axle), r_=length(o-axle*side); if(wheels[i].w>0.&&abs(side)<.36&&r_<wheels[i].w&&r_>.16){ // and wheels turn: along the arc each spoke and knob has just swept
+              float all=1., sweep_=rolled*blur; for(int k=0;k<9;k++){ float a=-sweep_*(float(k)+j)/9., ca=cos(a), sa=sin(a); vec3 e=wheels[i].xyz+o*ca+cross(axle,o)*sa+axle*side*(1.-ca); vec4 f=now*vec4(e,1.); vec2 q=f.xy/f.w*.5+.5; vec3 x=(world*vec4(seen(q),1.)).xyz-wheels[i].xyz; float in_=step(abs(dot(x,axle)),.42)*step(length(x),wheels[i].w+.1)+.02; c+=texture2D(map,q).rgb*in_; all+=in_; } c/=all; } }
+            vec4 was=before*vec4(old,1.); vec2 go=(at-(was.xy/was.w*.5+.5))*blur;
             float keep=w.y>bike.y-.9||distance(w.xz,bike.xz)<1.?smoothstep(4.,6.5,distance(w,bike)):1.;
             go*=keep; float fast=length(go); if(fast>.045) go*=.045/fast;
             if(fast>.0008&&was.w>0.){ float all=1.; for(int i=0;i<8;i++){ vec2 q=here-go*((float(i)+j)/8.); vec3 x=(world*vec4(seen(q),1.)).xyz; float k=smoothstep(3.5,5.,distance(x,bike))+step(x.y,bike.y-.95); k=clamp(k,0.,1.); c+=texture2D(map,q).rgb*k; all+=k; } c/=all; }
@@ -162,6 +205,7 @@ export class Lens {
           // Corners are dark, but a pale thing lights its own corners: white walls less so, black cloth more.
           vec3 own=clamp(c*1.1,0.,.9), deep=max(vec3(dark),((dark*(2.0404*own-.3324)+(-4.7951*own+.6417))*dark+(2.7552*own+.6903))*dark);
           c*=mix(vec3(1.),deep*mix(vec3(.93,.96,1.),vec3(1.),dark),1.-smoothstep(.6,1.,lum)*.65);
+          if(lit>0.){ vec3 o=w-lamp; float d_=length(o), cone=smoothstep(.87,.985,dot(o/max(d_,.01),aim)); c+=(c*.95+.02)*cone*lit*smoothstep(1.4,4.,d_)/(1.+d_*d_*.0016)*(1.-.6*c); }
           if(level>2.5){ vec4 s=texture2D(wet,at); c=c*(1.-s.a)+s.rgb; }
         } else if(rush>.01){ vec3 z=c; vec2 s=off*rush*r*.05; for(int i=1;i<6;i++) z+=texture2D(map,at-s*float(i)).rgb; c=z/6.; }
         vec3 g=(texture2D(near,at).rgb*.5+texture2D(wide,at).rgb*.75)*glow;
@@ -173,10 +217,11 @@ export class Lens {
             vec2 o=(at-sun.xy)*vec2(aspect,1.); g+=vec3(1.,.72,.42)*in_*2.*exp(-abs(o.y)*90.)*exp(-abs(o.x)*2.6);
           }
         }
+        if(level>1.5) g+=texture2D(air,at).rgb;
         if(neon>0.){ c=neons(c); g*=.45; }
         g*=vec3(1.08,.97,.9); // light scattered inside the camera comes back warm
         c=1.-(1.-min(c,1.))*(1.-min(g,1.));
-        if(level>1.5){ float e=clamp(pow(mix(.52,.2,night_)/max(texture2D(meter,vec2(.5)).r,.03),.42),.78,1.34); vec3 n=c*c; n*=e*e; n=n/(1.+n*max(0.,e*e-1.)); c=sqrt(clamp(n,0.,1.)); }
+        if(level>1.5){ float e=clamp(pow(mix(.52,.125,night_)/max(texture2D(meter,vec2(.5)).r,.03),.42),.78,1.34); vec3 n=c*c; n*=e*e; n=n/(1.+n*max(0.,e*e-1.)); c=sqrt(clamp(n,0.,1.)); }
         if(alarm.x+alarm.y>.003){ float foot=pow(1.-at.y,1.7)*.8+.2; // their lights, on the wet road and on everything near
           vec3 shone=vec3(1.,.05,.07)*alarm.x*smoothstep(.75,0.,at.x)+vec3(.08,.2,1.)*alarm.y*smoothstep(.25,1.,at.x); c+=shone*foot*(.1+c*1.25); }
         c*=1.+drop.z*(.25-length(drop.xy)*.45); c+=flash*vec3(.1,.12,.16)*(1.-c);
@@ -187,6 +232,7 @@ export class Lens {
           float grey=dot(c,vec3(.3,.59,.11)); c=mix(c,vec3(grey),(.1+.3*smoothstep(.25,.85,full)+.16*blue)*(1.-.45*night_));
           c=mix(c,vec3(1.)-exp(-c*1.62)*vec3(1.),.28); c=c*.985+.008; }
         c*=mix(vec3(1.),mix(vec3(.965,.99,1.045),vec3(1.025,1.,.965),smoothstep(.15,.75,l)),warm);
+        if(graded>.01) c=mix(c,texture(table,clamp(c,0.,1.)*(23./24.)+.5/24.).rgb,graded);
         if(past>.01){ // time running backwards: colder, and torn like an old tape
           float line=fract(at.y*3.-clock*.021), tear=smoothstep(.06,0.,abs(line-.5))*past; vec2 q=at+vec2(tear*.03+(grit(vec2(floor(at.y*240.),clock))-.5)*.006*past,0.);
           vec3 old=vec3(texture2D(map,q+vec2(.004*past,0.)).r,texture2D(map,q).g,texture2D(map,q-vec2(.004*past,0.)).b); float grey=dot(old,vec3(.3,.59,.11));
@@ -213,7 +259,7 @@ export class Lens {
         gl_FragColor=vec4(mix(texture2D(was,vec2(.5)).r,exp(s/all),speed),0.,0.,1.); }`);
     this.metered = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })); this.fresh = true;
     this.before = new THREE.Matrix4(); this.now = new THREE.Matrix4(); this.was = new THREE.Vector3(1e9, 0, 0);
-    this.spot = new THREE.Vector3(); this.toward = new THREE.Vector3(); this.count = 0;
+    this.none = new THREE.Matrix4(); this.hue = new THREE.Vector3(); this.spot = new THREE.Vector3(); this.toward = new THREE.Vector3(); this.count = 0;
   }
   get on() { return this.level > 0; }
   #pass(material, to, set) { for (const k in set) material.uniforms[k].value = set[k]; this.quad.material = material; this.renderer.setRenderTarget(to); this.renderer.render(this.stage, this.eye); }
@@ -224,7 +270,7 @@ export class Lens {
     const { x: w, y: h } = renderer.getDrawingBufferSize(this.size);
     if (shot.width !== w || shot.height !== h) {
       shot.setSize(w, h);
-      for (const [t, n] of [[this.a, 4], [this.b, 4], [this.c, 12], [this.d, 12], [this.shade, 2], [this.shade2, 2], [this.wet, 2], [this.wet2, 2], [this.beams, 4], [this.beams2, 4]]) t.setSize(Math.max(1, w / n | 0), Math.max(1, h / n | 0));
+      for (const [t, n] of [[this.a, 4], [this.b, 4], [this.c, 12], [this.d, 12], [this.shade, 2], [this.shade2, 2], [this.wet, 2], [this.wet2, 2], [this.beams, 4], [this.beams2, 4], [this.air, 3], [this.air2, 3]]) t.setSize(Math.max(1, w / n | 0), Math.max(1, h / n | 0));
     }
     renderer.setRenderTarget(shot);
     renderer.render(scene, camera);
@@ -237,7 +283,7 @@ export class Lens {
     const soften = (from, x, y, to) => this.#pass(this.blur, to, { map: from.texture, way: new THREE.Vector2(x / from.width, y / from.height) });
     soften(a, 1, 0, b); soften(b, 0, 1, a);
     soften(a, 1, 0, c); soften(c, 0, 1, d); soften(d, 1.6, 0, c); soften(c, 0, 1.6, d);
-    let streaming = 0, flare = 0;
+    let streaming = 0, flare = 0, hazy = 0;
     const sun = this.spot.set(0, 0, 0);
     this.now.multiplyMatrices(lens, view);
     if (level > 1) {
@@ -245,13 +291,21 @@ export class Lens {
       this.#pass(this.occlude, shade, { depth, lens, unlens, px: half, turn, sun: this.toward.copy(o.light || UP).transformDirection(view), touch: o.light && level > 2 ? 0.55 : 0 });
       this.#pass(this.even, shade2, { map: shade.texture, depth, lens, unlens, way: new THREE.Vector2(half.x, 0) });
       this.#pass(this.even, shade, { map: shade2.texture, way: new THREE.Vector2(0, half.y) });
-      if (level > 2 && (o.rain || o.night)) {
+      if (level > 2 && (o.rain || o.night) && !o.around) {
         this.#pass(this.reflect, wet2, { depth, map, lens, unlens, world, view, bike: o.bike, rain: o.rain, night: o.night, turn });
         this.#pass(this.smear, wet, { map: wet2.texture, depth, lens, unlens, way: new THREE.Vector2(0, half.y * 1.5) });
         this.#pass(this.smear, wet2, { map: wet.texture, way: new THREE.Vector2(half.x, 0) });
         this.#pass(this.smear, wet, { map: wet2.texture, way: new THREE.Vector2(0, half.y * 1.1) });
       }
       else { renderer.setRenderTarget(wet); renderer.setClearColor(0, 0); renderer.clear(); renderer.setClearColor(0, 1); }
+      const cast = o.light && o.cast?.shadow.map?.texture;
+      hazy = (cast || o.night || o.lit) && !o.focus ? o.haze : 0;
+      if (hazy > 0) {
+        this.#pass(this.haze, this.air, { depth, lens, unlens, world, shades: cast || null, toCast: o.cast?.shadow.matrix || this.none, sunny: cast ? 1 : 0, tint: this.hue.set(o.cast?.color.r || 1, o.cast?.color.g || 1, o.cast?.color.b || 1), toSun: o.light || UP, night: o.night, thick: hazy, lamp: o.lamp, aim: o.aim, lit: o.lit * 1.6, turn });
+        const third = new THREE.Vector2(1 / this.air.width, 1 / this.air.height);
+        this.#pass(this.smear, this.air2, { map: this.air.texture, depth, lens, unlens, way: new THREE.Vector2(third.x * 1.3, 0) });
+        this.#pass(this.smear, this.air, { map: this.air2.texture, way: new THREE.Vector2(0, third.y * 1.3) });
+      }
       if (o.sun) {
         sun.copy(o.sun).multiplyScalar(1000).add(camera.position).applyMatrix4(view);
         const ahead = -sun.z / 1000;
@@ -267,13 +321,15 @@ export class Lens {
         }
       }
     }
-    const moved = this.was.distanceTo(camera.position), blur = level > 1 && !o.focus && o.dt > 0 && moved < 12 ? Math.min(1, 0.0135 / o.dt) : 0;
+    const moved = this.was.distanceTo(camera.position), blur = level > 1 && !o.focus && o.dt > 0 && moved < 12 ? Math.min(1, 0.0135 / o.dt) * (o.shutter ?? 1) : 0;
+    if (level > 1 && !(hazy > 0)) { renderer.setRenderTarget(this.air); renderer.setClearColor(0, 1); renderer.clear(); }
     if (level > 1) {
       this.#pass(this.meter, this.metered[1], { map: map, was: this.metered[0].texture, speed: this.fresh || moved > 40 ? 1 : 1 - Math.exp(-Math.max(0, o.dt) * 2.2) });
       this.metered.reverse(); this.fresh = false;
     }
     this.#pass(last, null, { map, depth, meter: this.metered[0].texture, night_: o.night, near: a.texture, wide: d.texture, shade: shade.texture, wet: wet.texture, beams: beams2.texture, lens, unlens, world, before: this.before, bike: o.bike, sun: new THREE.Vector3(sun.x, sun.y, flare * (o.sun ? 1 : 0)),
-      px, glow: o.glow, rush: o.rush, clock: o.clock % 97 * 60 | 0, warm: o.warm, blur, drops: o.drops || 0, flash: o.flash || 0, alarm: o.alarm || new THREE.Vector2(), level, focus: o.focus || 0, aspect: w / h, streaming, neon: o.neon || 0, past: o.past || 0, film: o.film || 0 });
+      px, glow: o.glow, rush: o.rush, clock: o.clock % 97 * 60 | 0, warm: o.warm, blur, drops: o.drops || 0, flash: o.flash || 0, alarm: o.alarm || new THREE.Vector2(), level, focus: o.focus || 0, aspect: w / h, streaming, neon: o.neon || 0, past: o.past || 0, film: o.film || 0,
+      air: this.air.texture, now: this.now, movers: o.movers, went: o.went, wheels: o.wheels, axle: o.axle, rolled: Math.max(-0.75, Math.min(0.75, o.rolled || 0)), table: table(o.grade || 0), graded: o.grade ? 1 : 0, lamp: o.lamp, aim: o.aim, lit: o.night || o.lit > 1.5 ? o.lit : 0 });
     this.before.copy(this.now); this.was.copy(camera.position);
     renderer.shadowMap.autoUpdate = shadows;
   }

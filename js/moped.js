@@ -211,7 +211,7 @@ export function buildMoped(kind) {
     for (const k of [1, -1]) s.add('metal', box(0.05, 0.08, 0.2), DARK, at(0.3 * k, -0.2, -0.13));
   }
   // Screen, cables
-  s.add('plastic', box(0.24, 0.05, 0.17), BLACK, at(0, up + 0.04, bars, 0.5)).add('glow', box(0.19, 0.012, 0.125), '#7fd3ee', at(0, up + 0.066, bars + 0.013, 0.5));
+  s.add('plastic', box(0.24, 0.05, 0.17), BLACK, at(0, up + 0.04, bars, 0.5)).add('dash2', box(0.19, 0.012, 0.125), '#fff', at(0, up + 0.066, bars + 0.013, 0.5));
   for (const k of [1, -1]) hose(s, [[0.62 * k, up + 0.02, bars - 0.06], [0.42 * k, up - 0.1, bars - 0.2], [0.26 * k, 0.12, -0.2], [0.18 * k, -0.2, -0.06], [0.1 * k, -0.42, 0.08]], 0.014);
   hose(s, [[0.6, up + 0.02, bars - 0.08], [0.52, up - 0.2, -0.24], [LEG + 0.1, -0.3, -0.12], [LEG + 0.09, -1, -0.03]], 0.014); hose(low, [[LEG + 0.09, -1, -0.03], [LEG + 0.11, -1.4, 0.03], [LEG + 0.02, -FORK + 0.32, 0.14]], 0.014);
   // Front mudguard: close over the tyre, and it goes up and down with it

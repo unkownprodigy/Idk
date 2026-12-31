@@ -1,7 +1,7 @@
 // The electric motocross bike and its rider, built in code.
 // Bike space: origin at the rear axle, forward is -z, right is +x.
 import * as THREE from 'three';
-import { Mesher, at, box, tube, panel } from './mesher.js';
+import { Mesher, at, box, tube, panel, loft } from './mesher.js';
 import { BLACK, METAL, GOLD, plan, slope, flare, guard, wheel, materials, links, bolt, hose } from './parts.js';
 import { lit } from './night.js';
 
@@ -85,6 +85,15 @@ export function buildBike(road = false, max = false) {
   }
   b.add('plastic', panel(outline('327,362 420,378 540,396 700,410 840,412 900,404 970,378 1060,344 1120,334 1132,340 1085,380 1010,406 960,434 905,464 850,468 760,460 640,440 525,418'), 0.24, 0, 0.075), '#1f2022');
   b.add('plastic', panel(outline('632,690 662,690 646,785 632,802'), 0.34, 0, 0.01), BLACK);
+  // What is inside: the case the battery and the electronics sit in, so that nobody riding it looks down between its panels at the road.
+  { const cover = [[540, 424, 452], [640, 440, 478], [760, 458, 494], [850, 464, 502], [905, 458, 514], [960, 428, 534], [1010, 405, 548], [1065, 380, 520], [1120, 402, 520], [1200, 406, 606], [1255, 400, 540], [1330, 404, 446]], tail_ = [[330, 366, 384], [430, 388, 424], [520, 430, 470], [560, 450, 520]], half = x => 0.2 + 0.22 * (x - 525) / 775 - 0.012;
+    const inside = (list, out) => loft(list.map(([x, up, low]) => { const [z, y] = px(x, up + 7), low_ = px(x, low - 5)[1], w = out(x); return [[-w, y, z], [-w * 0.62, y + 0.05, z], [w * 0.62, y + 0.05, z], [w, y, z], [w, low_, z], [w * 0.7, low_ - 0.03, z], [-w * 0.7, low_ - 0.03, z], [-w, low_, z]]; }));
+    b.add('plastic', inside(cover, half), '#1a1b1d').add('plastic', inside(tail_, x => 0.17 + 0.13 * (x - 325) / 455 - 0.012), '#1a1b1d');
+    for (const s of [1, -1]) { // ribs and screws on the part of it that shows, and the breather hoses
+      for (let i = 0; i < 6; i++) { const x = 985 + i * 46, [z, y] = px(x, x < 1065 ? 402 - (x - 985) * 0.18 : 396); b.add('plastic', box(0.13, 0.014, 0.03), '#26282b', at((half(x) - 0.09) * s, y + 0.022, z)); }
+      for (const x of [940, 1150, 1290]) { const [z, y] = px(x, x < 1000 ? 434 : 398); b.add('metal', tube([(half(x) - 0.05) * s, y - 0.02, z], [(half(x) - 0.05) * s, y + 0.045, z], 0.018, 0.018, 6), '#8f9398'); }
+      hose(b, [[0.13 * s, px(0, 372)[1], px(1140, 0)[0]], [0.24 * s, px(0, 360)[1], px(1190, 0)[0]], [0.25 * s, px(0, 372)[1], px(1240, 0)[0]], [0.17 * s, px(0, 386)[1], px(1300, 0)[0]]], 0.02);
+    } }
   // Shock: gold reservoir, black spring
   pipe(b, 0.14, '766,515 764,578', 0.075, max ? RED : GOLD);
   pipe(b, 0, '790,520 750,760', 0.05, METAL);
@@ -170,7 +179,7 @@ export function buildBike(road = false, max = false) {
   s.add('plastic', panel(steerOutline('1292,216 1300,228 1392,346 1398,348'), 0.36, 0, 0.056), '#26282b');
   for (const [x, y] of [[1318, 236], [1372, 306]]) { const [z, yy] = S(x, y); for (const k of [1, -1]) s.add('metal', tube([0.15 * k, yy, z - 0.02], [0.15 * k, yy + 0.008, z - 0.045], 0.02, 0.018, 8), '#34373b'); }
   const screen = S(1222, 190);
-  s.add('plastic', box(0.26, 0.34, 0.05), BLACK, at(0, screen[1] - 0.02, screen[0] - 0.02, -0.75)).add('glow', box(0.21, 0.28, 0.01), '#7fd3ee', at(0, screen[1], screen[0] + 0.002, -0.75));
+  s.add('plastic', box(0.26, 0.34, 0.05), BLACK, at(0, screen[1] - 0.02, screen[0] - 0.02, -0.75)).add('dash', box(0.21, 0.28, 0.01), '#fff', at(0, screen[1], screen[0] + 0.002, -0.75));
   s.add(skin[0], panel(steerOutline('1272,195 1292,216 1398,348 1400,366 1348,372 1322,318 1284,235'), 0.42, 0, 0.05), skin[1]);
   const beak = [[1350, 380, 436, 0.13], [1400, 367, 432, 0.18], [1500, 375, 426, 0.235], [1600, 382, 424, 0.24], [1680, 405, 430, 0.2], [1740, 434, 447, 0.13], [1785, 461, 464, 0.03]];
   s.add(skin[0], guard(beak, S), skin[1]);

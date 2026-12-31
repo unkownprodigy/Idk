@@ -507,7 +507,7 @@ export class Fleet {
     this.clock = 0;
   }
   draw(dt, d, show, heading) {
-    this.clock += dt;
+    this.clock += dt; this.held ||= new Map(); this.moving = [];
     const all = Object.values(this.sets).flat();
     for (const m of all) m.count = 0;
     this.shade.count = this.beam.count = 0;
@@ -535,6 +535,7 @@ export class Fleet {
         this.put('trailer', look, lamps, motion, c, d, pin, c.xr, end, c.xt, -(pin - (22 - c.len)), c.wide, 23);
       }
     });
+    this.moving.sort((a, b) => a.away - b.away); this.moving.length = Math.min(6, this.moving.length);
     this.glows.done();
     for (const m of [...all, this.shade, this.beam]) {
       m.visible = m.count > 0;
@@ -551,6 +552,10 @@ export class Fleet {
     const middle = c.d + c.dir * (front + frontZ), far = c.street ? Math.hypot(ax - this.eye.x, az - this.eye.z) : Math.abs(((middle - d) % TOTAL + TOTAL * 1.5) % TOTAL - TOTAL / 2);
     const m = this.sets[kind][far < this.near + len ? 0 : 1], i = m.count++, a = m.geometry.attributes;
     m.setMatrixAt(i, M);
+    { // how far each has come since the last picture, for the blur
+      const px = M.elements[12], pz = M.elements[14], key = c.id * 2 + (kind === 'trailer' ? 1 : 0), was = this.held.get(key), away = Math.hypot(px - this.eye.x, pz - this.eye.z);
+      if (away < 130) this.moving.push({ x: px, z: pz, r: len + 1.4, away, went: new THREE.Vector3(was && Math.hypot(px - was[0], pz - was[1]) < 12 ? px - was[0] : 0, 0, was && Math.hypot(px - was[0], pz - was[1]) < 12 ? pz - was[1] : 0) });
+      this.held.set(key, [px, pz]); }
     (c.gold ? GOLD : look.paint).toArray(a.paint.array, i * 3);
     a.lamps.array.set(lamps, i * 4);
     a.motion.array.set(motion, i * 4);

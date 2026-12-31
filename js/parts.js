@@ -5,6 +5,8 @@ import { Mesher, at, box, tube } from './mesher.js';
 import { lit } from './night.js';
 import { wrapped, tinted, halo } from './livery.js';
 import { worn } from './nature.js';
+import { photo } from './kit.js';
+import { dashes, dashFlat } from './dash.js';
 
 export const BLACK = '#17181a', METAL = '#a9adb2', GOLD = '#94701a';
 
@@ -126,15 +128,19 @@ export function wheel({ radius, width, wall = 0.155, rim = radius - 0.315, rimCo
 }
 
 // What the bikes are made from. One set for all of them, so a colour is picked once.
+const flatly = () => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); t.needsUpdate = true; return t; }; // until a scan has loaded
+const scan = (name, scale, bump, rough) => { const map = scans[name] ||= { value: flatly() }; return { map, scale, bump, rough }; }, scans = {};
+export const scanned = Promise.resolve().then(() => Promise.all(['metal', 'rubber', 'plastic'].map(async k => { try { const t = await photo(`pbr-${k}`, false, false); (scans[k] ||= {}).value = t; } catch {} })));
 let set;
 export const materials = () => set ||= {
-  paint: worn(lit(wrapped(new THREE.MeshPhysicalMaterial({ color: '#eceae6', roughness: 0.38, clearcoat: 0.4, side: THREE.DoubleSide })), 0, 0.3)),
-  rim: worn(lit(tinted(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.7 })), 0, 0.3)),
+  paint: worn(lit(wrapped(new THREE.MeshPhysicalMaterial({ color: '#eceae6', roughness: 0.38, clearcoat: 0.4, side: THREE.DoubleSide })), 0, 0.3), false, scan('plastic', 1.7, 0.1, 0.5)),
+  rim: worn(lit(tinted(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.7 })), 0, 0.3), false, scan('metal', 1.1, 0.2, 1)),
   led: new THREE.MeshBasicMaterial({ color: '#fff', visible: false, toneMapped: false }),
-  plastic: worn(lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), 0, 0.3)),
-  metal: worn(lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.7 }), 0, 0.3)),
-  rubber: worn(lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), 0, 0.22)),
-  chrome: worn(lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.72, envMapIntensity: 1.3 }), 0, 0.3)),
-  gloss: worn(lit(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.08, side: THREE.DoubleSide }), 0, 0.3)),
+  plastic: worn(lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), 0, 0.3), false, scan('plastic', 2.2, 0.5, 0.9)),
+  metal: worn(lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.7 }), 0, 0.3), false, scan('metal', 1.3, 0.3, 1.2)),
+  rubber: worn(lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), 0, 0.22), false, scan('rubber', 1.6, 0.6, 0.6)),
+  chrome: worn(lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.72, envMapIntensity: 1.3 }), 0, 0.3), false, scan('metal', 0.9, 0.12, 1.1)),
+  gloss: worn(lit(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.08, side: THREE.DoubleSide }), 0, 0.3), false, scan('plastic', 1.7, 0.08, 0.5)),
+  dash: dashes(), dash2: dashFlat(),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
 };

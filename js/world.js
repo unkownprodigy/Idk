@@ -23,7 +23,7 @@ const TIMES = {
   day: { bearing: 0.95, height: 0.836, fog: colour(0.6, 0.69, 0.78), near: 60, far: 3300, sun: '#ffeed4', power: 7.4, bulb: ['#ffe2b0', 1], windows: 0 },
   snow: { bearing: 0.24, height: 0.7, fog: colour(0.71, 0.75, 0.8), near: 7, far: 1250, sun: '#dfe8f4', power: 2.1, bulb: ['#ffd9a0', 2.4], windows: 1, veil: 1 },
   fog: { bearing: 0.24, height: 0.6, fog: colour(0.62, 0.64, 0.66), near: 4, far: 430, sun: '#d8dde2', power: 1.6, bulb: ['#ffd9a0', 2.4], windows: 1, veil: 1 },
-  night: { bearing: 0, height: 0.34, fog: colour(0.03, 0.032, 0.036), near: 60, far: 1900, sun: '#e9f0ff', power: 2.2, bulb: ['#ffffff', 3], windows: 0 },
+  night: { bearing: 0, height: 0.34, fog: colour(0.034, 0.03, 0.036), near: 90, far: 2600, sun: '#c6d6ff', power: 1.9, bulb: ['#ffc987', 4], windows: 0 },
 };
 let now = TIMES.dusk;
 const SKY_SUN = { day: 0.595, dusk: 0.6047 }, SKY_PEAK = '8.'; // where the sun is in assets/sky.jpg and sunset.jpg, and their brightest value
@@ -57,24 +57,28 @@ Object.assign(THREE.ShaderChunk, {
   THREE.ShaderChunk.lights_lambert_fragment = lie(false) + THREE.ShaderChunk.lights_lambert_fragment;
 }
 
-// The sky: a photograph by day, and at night the silver light of the main menu. It is the backdrop, and the light
+// The sky: a photograph by day, and at night a moon, stars, cloud and the light of the city on the haze. It is the backdrop, and the light
 // that falls on everything. Gives back a function that hangs up the right one.
 const SILVER = `
-  // A sheet of light with one crisp edge, fading away above it.
-  float sheet(float y,float soft){ return y>0.?exp(-y*soft)*.7+exp(-y*70.)*.5:exp(y*170.); }
-  float bend(float x){ return .5+.5*x/sqrt(1.+x*x); } // 0 on the left, 1 on the right, smooth between
+  float speck(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); }
+  float puffs(vec2 q){ vec2 j=floor(q), f=fract(q); f=f*f*(3.-2.*f); return mix(mix(speck(vec3(j,1.)),speck(vec3(j+vec2(1.,0.),1.)),f.x),mix(speck(vec3(j+vec2(0.,1.),1.)),speck(vec3(j+1.,1.)),f.x),f.y); }
   vec3 silver(vec3 d){
-    float a=mod(atan(d.x,-d.z)-face+3.14159265,6.2831853)-3.14159265, e=asin(clamp(d.y,-1.,1.)), ahead=.5+.5*cos(a), glow=pow(ahead,9.);
-    float c=.004+.03*exp(-max(e,0.)*7.)+(glow*.72+.02)*exp(-abs(e)*(16.-8.*glow));
-    c+=sheet(e-.015-.34*bend((a-.42)*4.2),7.)*.3*exp(-pow(a-.3,2.)*2.6);
-    c+=sheet(e-.05-.56*bend((a-.02)*2.9),5.)*.12*exp(-pow(a-.1,2.)*1.5);
-    c+=sheet(e-.3-.55*bend((a+.2)*2.4),4.)*.05*exp(-pow(a-.1,2.)*.9);
-    c+=sheet(e-.02-.2*bend((a+.95)*4.),9.)*.09*exp(-pow(a+.75,2.)*3.);
-    c+=sheet(e-.06-.3*bend((abs(a)-2.3)*3.),7.)*.05*exp(-pow(abs(a)-2.3,2.)*2.); // and behind him
+    float a=mod(atan(d.x,-d.z)-face+3.14159265,6.2831853)-3.14159265, e=asin(clamp(d.y,-1.,1.)), up=max(e,0.), ahead=.5+.5*cos(a);
+    // Dark blue overhead, and low down what a city throws up into the haze: amber, going to violet.
+    vec3 c=vec3(.0035,.006,.0155)+vec3(.012,.021,.05)*exp(-up*3.2)+vec3(.13,.066,.03)*exp(-up*8.)*(.45+.55*ahead)+vec3(.016,.012,.024)*exp(-up*4.)*(.4+.6*ahead);
+    // The moon, where the light comes from
+    float ma=a-.1, me=e-.34, r=length(vec2(ma*cos(e),me));
+    vec2 q=d.xz/max(d.y+.1,.06); float cloud=0., k=.5; vec2 w=q*.7+4.; for(int i=0;i<4;i++){ cloud+=k*puffs(w); w=mat2(1.6,1.2,-1.2,1.6)*w; k*=.5; }
+    cloud=smoothstep(.44,.78,cloud)*smoothstep(.02,.2,e);
+    if(box<.5){ // points of light, a few of them bright, and none through the clouds or the haze
+      vec3 s=d*190., j=floor(s); float h=speck(j); vec3 at_=fract(s)-.5; c+=vec3(.8,.9,1.15)*step(.9965,h)*smoothstep(.42,.05,length(at_))*(.1+.9*fract(h*7919.))*.5*smoothstep(.08,.4,e)*(1.-cloud);
+      float disc=smoothstep(.0205,.0192,r); c+=disc*vec3(1.,.96,.86)*(1.5+.9*puffs(vec2(ma,me)*190.))*(1.-.6*cloud); }
+    c+=vec3(.42,.52,.7)*(exp(-r*26.)*.16+exp(-r*6.)*.05);
+    c=mix(c,c*.55+vec3(.03,.034,.045)*(.35+2.6*exp(-r*3.4))+vec3(.05,.026,.014)*exp(-up*5.)*ahead,cloud*.85);
     // For the reflections only: a long soft light overhead, as in the garage.
-    c+=box*(.5*smoothstep(.5,.95,d.y)+.015);
-    if(d.y<0.) c=mix(c,.008,smoothstep(0.,-.1,d.y));
-    return vec3(.94,.97,1.)*c;
+    c+=box*vec3(.94,.97,1.)*(.42*smoothstep(.5,.95,d.y)+.012);
+    if(d.y<0.) c=mix(c,vec3(.006,.007,.01),smoothstep(0.,-.1,d.y));
+    return c;
   }`;
 function sky(renderer, scene, map, evening) {
   for (const t of [map, evening]) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapT = THREE.ClampToEdgeWrapping; }
@@ -147,8 +151,8 @@ function sky(renderer, scene, map, evening) {
   };
 }
 export async function buildWorld(renderer, scene, phone, mirror) {
-  const [skyMap, asphalt, asphaltN, straw, strawN, green, bark, barkN, fronts, panes, slabs, pavers, planks, sandMap, sandN, rockMap, eveningMap, foliage, frond] = await Promise.all(
-    [['sky'], ['asphalt', 1], ['asphalt-n'], ['grass', 1], ['grass-n'], ['green', 1], ['palmbark', 1], ['palmbark-n'], ['facades', 1], ['panes', 0, 'png'], ['slabs', 1], ['pavers', 1], ['planks', 1], ['sand', 1], ['sand-n'], ['rock', 1], ['sunset'], ['foliage', 1, 'webp'], ['frond', 1, 'webp']].map(([n, c, kind]) => photo(n, c, phone, kind)));
+  const [skyMap, asphalt, asphaltN, straw, strawN, green, bark, barkN, fronts, panes, slabs, pavers, planks, sandMap, sandN, rockMap, eveningMap, foliage, frond, stones] = await Promise.all(
+    [['sky'], ['asphalt', 1], ['asphalt-n'], ['grass', 1], ['grass-n'], ['green', 1], ['palmbark', 1], ['palmbark-n'], ['facades', 1], ['panes', 0, 'png'], ['slabs', 1], ['pavers', 1], ['planks', 1], ['sand', 1], ['sand-n'], ['rock', 1], ['sunset'], ['foliage', 1, 'webp'], ['frond', 1, 'webp'], ['pbr-road']].map(([n, c, kind]) => photo(n, c, phone, kind)));
   greens.map = foliage;
   for (const t of [foliage, frond]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   const air = sky(renderer, scene, skyMap, eveningMap);
@@ -166,7 +170,8 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   // Road: photographed asphalt, with paint, wheel tracks and patches mixed in the shader.
   const wide = ROAD + 10;
   for (const t of [asphalt, asphaltN]) t.repeat.set(wide / 11, 1 / 11);
-  const road = patch(new THREE.MeshStandardMaterial({ map: asphalt, normalMap: asphaltN, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.86 }), { night, mirror: { value: mirror.target.texture }, lay: { value: mirror.lay }, mirrored: { value: mirror.at }, rain, dusk, snow }, `#define BARE
+  const road = patch(new THREE.MeshStandardMaterial({ map: asphalt, normalMap: asphaltN, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.86 }), { night, mirror: { value: mirror.target.texture }, lay: { value: mirror.lay }, mirrored: { value: mirror.at }, rain, dusk, snow, stones: { value: stones }, around: mirror.around }, `#define BARE
+    uniform sampler2D stones; uniform float around; vec3 stone=vec3(.5);
     ${LAMPLIGHT}${POOL}uniform float rain, dusk, snow;
     uniform sampler2D mirror; uniform mat4 lay; uniform vec3 mirrored;${CAVE}
     float band(float x,float at,float half_,float soft){return 1.-smoothstep(half_-soft,half_+soft,abs(x-at));}
@@ -197,7 +202,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       c=mix(c,mix(vec3(.62,.6,.55),vec3(.6,.33,.05),step(white,yellow))*(.75+grain*.08),paintAmount);
       // At night it has been raining: dark and shiny, more so where the water stands.
       wet=night*(.55+.45*smoothstep(.34,.12,broad.r+texture2D(map,m/37.).r*.35-.06))*(1.-.6*paintAmount);
-      c=mix(c,vec3(mix(dot(c,vec3(.3,.59,.11)),.055,.45*(1.-paintAmount)))*mix(.42,1.,paintAmount),night);
+      c=mix(c,mix(vec3(mix(dot(c,vec3(.3,.59,.11)),.055,.45*(1.-paintAmount))),c,.25+.6*paintAmount)*mix(.42,1.,paintAmount),night);
       // Up close the stones show, each its own shade, and the tar that cracks are filled with.
       float close_=1.-smoothstep(.02,.16,soft); if(close_>0.){ float fine=.22+texture2D(map,vMapUv*3.7).r-texture2D(map,vMapUv*3.7,4.5).r; c*=mix(1.,.252+fine*3.4,close_*.55); }
       // Mended places, each cut square and sealed round with tar; iron covers in town; drains by the kerb.
@@ -215,13 +220,22 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       if(snow>0.){ // it lies between the wheel tracks, and deepest at the sides; the tunnel keeps dry
         float lies=1.-.9*band(abs(lane),2.7,1.2,1.5); lies*=.45+.55*smoothstep(.25,.6,dew(m*vec2(.42,.2))*.65+dew(m*vec2(1.7,.6))*.35); lies=max(lies,smoothstep(26.,30.,abs(m.x)))*smoothstep(-1640.,-1590.,vSpot.z);
         c=mix(c*.8,vec3(.7,.74,.8)*(.86+grain*.1),clamp(lies,0.,1.)*.93); stand=0.; }
+      { // the stones themselves, scanned: how deep the light gets between them, and how polished each is
+        vec2 q=vSpot.xz/7.3; stone=texture2D(stones,q).rgb; vec3 other=texture2D(stones,q.yx*.37+.31).rgb; stone=mix(stone,other,.4); c*=mix(1.,.62+.76*stone.r,(1.-.55*wet)*(1.-.4*paintAmount)); }
       diffuseColor.rgb=c;
     }`,
-    roughnessmap_fragment: 'roughnessFactor=mix(mix(roughnessFactor-.16*(1.-smoothstep(.02,.12,diffuseColor.r)),.6,paintAmount),.17,wet); roughnessFactor=mix(roughnessFactor,mix(.3,.045,stand),rain*(1.-.4*paintAmount));',
+    roughnessmap_fragment: 'roughnessFactor*=.72+.56*stone.g; roughnessFactor=mix(mix(roughnessFactor-.16*(1.-smoothstep(.02,.12,diffuseColor.r)),.6,paintAmount),.17,wet); roughnessFactor=mix(roughnessFactor,mix(.3,.045,stand),rain*(1.-.4*paintAmount));',
     normal_fragment_maps: 'normal=normalize(mix(normal,nonPerturbedNormal,wet*.92));',
-    emissivemap_fragment: 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(.94,.97,1.)*5.5*lamplight(vSpot,1.); totalEmissiveRadiance+=studs*diffuseColor.rgb*(night*3.+dusk*1.4)*(1.-smoothstep(90.,220.,length(vViewPosition)));',
+    emissivemap_fragment: 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.8,.55)*5.5*lamplight(vSpot,1.); totalEmissiveRadiance+=studs*diffuseColor.rgb*(night*3.+dusk*1.4)*(1.-smoothstep(90.,220.,length(vViewPosition)));',
     lights_fragment_end: `${DEEP('vSpot', 'normal')} reflectedLight.directSpecular*=1.-.72*night;
-      if(night>.5){ // the bike and rider in the wet road
+      if(around>.5){ // the whole street, the right way up in the road: a true reflection, seen from under it
+        float stands=max(rain*(.38+.62*stand),night*.62*wet)*(1.-.35*paintAmount), level_=clamp(dot(nonPerturbedNormal,normalize(vViewPosition)),0.,1.), much=clamp(stands*(.07+.93*pow(1.-level_,3.2))*1.25,0.,.9);
+        if(much>.004){
+          vec4 q=lay*vec4(vSpot,1.); vec2 at=q.xy/q.w+(stone.xy-.5)*mix(.03,.004,max(stand*rain,night*.4))*vec2(.5,1.); float grit=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))), long_=mix(.085,.018,max(stand,night*.35)); vec3 t=vec3(0.);
+          for(int i=0;i<7;i++){ float k=(float(i)+grit)/7.-.5; t+=min(texture2D(mirror,at+vec2(k*.004*sin(float(i)*2.4),k*long_)).rgb,vec3(3.)); }
+          reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,t/7.,much); reflectedLight.directDiffuse*=1.-much*.7; reflectedLight.indirectDiffuse*=1.-much*.7;
+        }
+      } else if(night>.5){ // the bike and rider in the wet road
         vec4 q=lay*vec4(vSpot,1.); vec2 at=q.xy/q.w; float close=1.-smoothstep(9.,15.,distance(vSpot,mirrored));
         if(close>0.){
           vec4 t=vec4(0.); float grit=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
@@ -233,7 +247,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   });
   const strip = sweep([[-wide / 2, 0], [wide / 2, 0]], 9, road, 1);
   strip.children.forEach(m => { m.renderOrder = -5; }); // first of all, for the reflections (night.js)
-  scene.add(strip);
+  scene.add(strip); mirror.hide = strip;
 
   // Ground: dry and green grass mixed by large soft patches, bare earth beside the road.
   const land = new THREE.PlaneGeometry(6400, 8400, 16, 20).rotateX(-Math.PI / 2).translate(0, -0.35, 0), corner = land.attributes.position;
@@ -254,9 +268,9 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       float worn=0.;
       ${dirt ? 'worn=smoothstep(.25,.75,vDirt+(diffuseColor.g-.35)*.9); c=mix(c,(diffuseColor.rgb*.45+vec3(.13,.1,.07))*vec3(1.,.8,.6)*(.75+.35*vDirt),worn);' : ''}
       c*=.8+big*.4;
-      diffuseColor.rgb=mix(c,vec3(dot(c,vec3(.3,.59,.11)))*mix(.44,1.5,worn),night*.93); // at night the trail is the paler part
+      diffuseColor.rgb=mix(c,mix(c,vec3(dot(c,vec3(.3,.59,.11))),.35)*mix(.44,1.5,worn),night*.93); // at night the trail is the paler part
     }`,
-    emissivemap_fragment: `totalEmissiveRadiance+=diffuseColor.rgb*vec3(.94,.97,1.)*3.*lamplight(vSpot,1.);
+    emissivemap_fragment: `totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.8,.55)*3.*lamplight(vSpot,1.);
       #if NUM_DIR_LIGHTS>0
       { // silver where the light comes over it
         float side=1.-abs(dot(nonPerturbedNormal,normalize(vViewPosition))), over=max(0.,-dot(normalize(vViewPosition),directionalLights[0].direction));
@@ -574,7 +588,7 @@ function buildRamps(list, where) {
   deck.setIndex(idx);
   deck.computeVertexNormals();
   const group = new THREE.Group(), top = lit(patch(new THREE.MeshStandardMaterial({ map: ply, emissiveMap: marks, roughness: 0.8, side: THREE.DoubleSide }), { dash }, 'uniform float dash;', {
-    emissivemap_fragment: 'vec3 lamps=texture2D(emissiveMap,vEmissiveMapUv).rgb; totalEmissiveRadiance+=mix(lamps,vec3(dot(lamps,vec3(.3,.59,.11))),night)*(night*.45+1.8*pow(1.-fract(dash-vEmissiveMapUv.y*.5),3.));',
+    emissivemap_fragment: 'vec3 lamps=texture2D(emissiveMap,vEmissiveMapUv).rgb; totalEmissiveRadiance+=lamps*(night*.45+1.8*pow(1.-fract(dash-vEmissiveMapUv.y*.5),3.));',
   }), 1, 0, 0.12);
   for (const mesh of [new THREE.Mesh(deck, top), new THREE.Mesh(steel.geometry('steel'), lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide }), 1, 0, 2.4))]) {
     mesh.castShadow = mesh.receiveShadow = true;

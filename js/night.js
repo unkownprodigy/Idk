@@ -83,6 +83,14 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
   }
   vec3 ACESFilmicToneMapping( vec3 color ) { return sensor(color);`);
 
+// What shines by itself says how strongly, in the part of the picture's colours that nothing solid needs (its alpha: 1 is no light of its own), before it
+// is pressed into what a screen can show. The glow in post.js is made from that, so a lamp blooms and a white wall does not.
+THREE.ShaderChunk.tonemapping_fragment = `
+  #if defined( TONE_MAPPING ) && defined( STANDARD ) && defined( OPAQUE )
+  { vec3 own_=totalEmissiveRadiance; float shines=max(own_.r,max(own_.g,own_.b))-.55, over=max(gl_FragColor.r,max(gl_FragColor.g,gl_FragColor.b))-3.2; gl_FragColor.a=1.-clamp(max(shines*.34,over*.09),0.,1.); }
+  #endif
+` + THREE.ShaderChunk.tonemapping_fragment;
+
 // Sunlight does not stop where it lands: it comes back up off the road and the ground, warm and soft, on to everything that faces down or
 // sideways. And light from behind catches edges. Both for every material there is.
 THREE.ShaderChunk.lights_fragment_end += `
@@ -131,8 +139,8 @@ export function lit(material, grey = 0, rim = 0, dim = 0.7) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;${rim ? 'uniform float flash;' : WEATHER}${LAMPLIGHT}${CAVE}${ROOM}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${DEEP('vWorld', 'normal')}\n${INDOORS}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>${rim ? '' : '\nroughnessFactor=clamp(roughnessFactor+marks.y*.7,.05,1.);'}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>${rim ? '' : '\nvec2 marks=weather(vWorld,normalize(cross(dFdx(vWorld),dFdy(vWorld))),length(vViewPosition)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11)))*vec3(1.05,1.,.92),.1+marks.y*.75)*marks.x;'}${grey ? `\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11)))*${n(dim)},night*${n(grey)});` : ''}`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(.94,.97,1.)*1.5*lamplight(vWorld,inverseTransformDirection(normal,viewMatrix).y);'
+      .replace('#include <color_fragment>', `#include <color_fragment>${rim ? '' : '\nvec2 marks=weather(vWorld,normalize(cross(dFdx(vWorld),dFdy(vWorld))),length(vViewPosition)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11)))*vec3(1.05,1.,.92),.1+marks.y*.75)*marks.x;'}${grey ? `\ndiffuseColor.rgb=mix(diffuseColor.rgb,mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),.35)*${n(dim)},night*${n(grey)});` : ''}`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.8,.55)*1.5*lamplight(vWorld,inverseTransformDirection(normal,viewMatrix).y);'
         + (rim ? `\n{ float side=1.-abs(dot(normal,normalize(vViewPosition))); totalEmissiveRadiance+=night*${n(rim)}*vec3(.94,.97,1.)*side*side*side*(.35+.65*clamp(inverseTransformDirection(normal,viewMatrix).y+.3,0.,1.));
         vec3 from=vec3(.47,.52,.71), tone=mix(vec3(1.,.8,.66),vec3(.94,.97,1.),night); float shine=max(0.,dot(normal,normalize(from+normalize(vViewPosition))));
         totalEmissiveRadiance+=flash*tone*(diffuseColor.rgb*max(0.,dot(normal,from))*1.5+.1*pow(shine,20.)); }` : ''));
@@ -152,14 +160,20 @@ export class Mirror {
     this.camera.matrixWorldAutoUpdate = false;
     this.camera.layers.set(MIRROR);
     this.on = true;
+    this.around = { value: 0 }; // 1 while the whole street is in it, not only him
+    this.whole = false; // whether it may be: main.js decides
   }
   show(...things) { for (const o of things) o.traverse(m => m.layers.enable(MIRROR)); }
   shows(o) { return o.layers.isEnabled(MIRROR); }
   // at: where the bike is. Nothing to see once it is well off the ground.
-  draw(scene, eye, at, high) {
-    this.used = this.on && night.value > 0 && high <= 9;
+  draw(scene, eye, at, high, wet = 0) {
+    const all = this.on && this.whole && (night.value > 0 || wet > 0.05);
+    this.around.value = all ? 1 : 0;
+    this.used = all || this.on && night.value > 0 && high <= 9;
     if (!this.used) { this.at.y = -999; return; }
-    const { renderer, target, camera } = this, w = 300 * Math.min(1.4, eye.aspect) | 0, h = w / eye.aspect | 0;
+    const { renderer, target, camera } = this, w = all ? Math.min(960, renderer.domElement.width * 0.5) | 0 : 300 * Math.min(1.4, eye.aspect) | 0, h = w / eye.aspect | 0;
+    if (all) camera.layers.enable(0); else camera.layers.set(MIRROR);
+    this.hide.visible = !all;
     if (target.width !== w || target.height !== h) target.setSize(w, h);
     this.at.set(at.x, 0, at.z);
     // The same view upside down. Turned over once more, so that front faces stay front faces.
@@ -176,6 +190,7 @@ export class Mirror {
     renderer.setClearColor(0, 1);
     renderer.setRenderTarget(null);
     renderer.shadowMap.autoUpdate = autoUpdate;
+    this.hide.visible = true;
   }
 }
 const MIRROR = 3, OVER = new THREE.Matrix4().makeScale(1, -1, 1), FLIP = new THREE.Matrix4().makeScale(1, -1, 1);
@@ -200,7 +215,7 @@ export class Glows {
             vec4 m=viewMatrix*vec4(p,1.);
             gl_Position=face>0.?projectionMatrix*m:vec4(2.,2.,2.,1.);
             gl_PointSize=clamp(size*(side>0.?1.:2.2)*high*projectionMatrix[1][1]*.5/max(-m.z,.1),2.,420.);
-            vTint=tint*face*exp(-far*.0012)*mix(vec3(.8,.58,.38),vec3(1.),night); // warmer and fainter while it is still light
+            vTint=tint*face*exp(-far*.0012)*mix(vec3(.8,.58,.38),vec3(1.,.86,.66),night); // warmer and fainter while it is still light
           }`,
         fragmentShader: side > 0
           ? 'varying vec3 vTint;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vTint*(exp(-r*r*70.)+pow(max(0.,1.-r),3.)*.3),1.);}'

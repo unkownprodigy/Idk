@@ -37,6 +37,13 @@ export const TROPHIES = [
   ['laps', 'Round and round', 'Finish 10 laps', stat('laps'), 10, 2000],
   ['snap', 'Say cheese', 'Get flashed by 20 speed cameras', stat('flashed'), 20, 800],
   ['level', 'City legend', 'Reach level 15', s => levelOf(s.points || 0), 15, 3000],
+  ['spell', 'Spelling bee', 'Collect all the letters of REARBOUND', stat('words'), 1, 1000],
+  ['wake', 'Slipstreamer', 'Ride in the wake of 20 cars', stat('wakes'), 20, 900],
+  ['wrong', 'Against the grain', 'Hold a wheelie on the wrong side for 60 seconds', stat('wrong'), 60, 1500],
+  ['calls', 'On demand', 'Do 15 tricks that are called out', stat('calls'), 15, 1500],
+  ['sweet', 'Spirit level', 'Hold the perfect balance for 11 seconds', stat('sweet'), 11, 2000],
+  ['tape', 'Finisher', 'Break the tape 5 times', stat('tapes'), 5, 1000],
+  ['kit', 'Fully loaded', 'Fit 6 parts to one bike', stat('parts'), 6, 1200],
 ].map(([id, name, about, has, need, cash]) => ({ id, name, about, has, need, cash }));
 // Those he has just earned. Marks them as his.
 export function earned(save) {

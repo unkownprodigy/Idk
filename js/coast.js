@@ -58,7 +58,7 @@ export function buildCoast({ scene, sandMap, sandN, rock, green, asphalt, square
       vec3 c=diffuseColor.rgb*(.62+.5*far.g)*vec3(.98,.9,.8);
       c*=1.-.1*smoothstep(.4,.6,sin(vSpot.z*.9+sin(vSpot.x*.35)*2.)*sin(vSpot.x*.8+vSpot.z*.11));
       c=mix(c,c*vec3(.42,.38,.36),damp);
-      diffuseColor.rgb=mix(c,vec3(dot(c,vec3(.3,.59,.11)))*.5,night*.85);
+      diffuseColor.rgb=mix(c,mix(c,vec3(dot(c,vec3(.3,.59,.11))),.35)*.5,night*.85);
     }`,
     roughnessmap_fragment: 'roughnessFactor=mix(roughnessFactor,.16,damp*.95);',
     normal_fragment_maps: 'normal=normalize(mix(normal,nonPerturbedNormal,damp*.85));',

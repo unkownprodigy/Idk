@@ -303,7 +303,7 @@ export class Figure {
     m.onAfterShadow = () => geometry.setDrawRange(0, 0);
     return m;
   }
-  showHead(on) { for (const m of this.above) m.visible = on && !m.userData.off; }
+  showHead(on) { for (const m of this.above) m.visible = on && !m.userData.off; for (const m of this.meshes) if (m.name === 'tee' || m.name === 'strings') { if (!on) m.userData.shown ??= m.visible; m.visible = on ? m.userData.shown ?? m.visible : false; if (on) delete m.userData.shown; } } // from his own eyes the neck of his shirt would be a ring in front of him
   // Puts a bone at a joint: y points back up the limb, x along its hinge.
   set(name, at, up, right) {
     const y = up.clone().normalize(), z = right.clone().cross(y).normalize(), x = y.clone().cross(z), bone = this.bones[name];

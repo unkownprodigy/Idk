@@ -73,7 +73,7 @@ export function wallMaterial(texture) {
         diffuseColor.rgb=mix(wallC,mix(shot.rgb*.42,shot.rgb*.07,near_),shot.a);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.32,.3)*vTint,reveal);
         diffuseColor.rgb*=.82+.36*texture(walls,vec3(vCell*sheet/7.3,vLook.x)).g; // rain and soot, unevenly
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11)))*.7,night*.6);`)
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),.35)*.7,night*.6);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.9,.05,glass);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=mix(.62,.0,near_)*glass;')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor=mix(material.specularColor,vec3(.13,.15,.16),glass*near_);')
@@ -85,7 +85,7 @@ export function wallMaterial(texture) {
       .replace('#include <emissivemap_fragment>', `
         { float blur=smoothstep(.3,1.,max(fine.x,fine.y)), up=fract(at_.y);
           float some=lamps*(vLook.x>1.5&&vLook.x<5.5?.4:1.), on=mix(step(dice.z,some)*(.35+.65*dice.x),some*.42,blur); // offices: most have gone home
-          vec3 glow=mix(mix(vec3(1.,.5,.2),vec3(1.,.78,.5),dice.y),vec3(.94,.97,1.),night*.45), flat_=shot.a*on*(.35+.75*up)*glow*(.5*dusk+.75*night)*(.4+shot.g*1.2), room=vec3(0.);
+          vec3 glow=mix(mix(vec3(1.,.5,.2),vec3(1.,.78,.5),dice.y),vec3(.94,.97,1.),night*.12), flat_=shot.a*on*(.35+.75*up)*glow*(.5*dusk+1.7*night)*(.4+shot.g*1.2), room=vec3(0.);
           if(near_>0.&&glass>.01){ // behind the glass is a room: follow his eye to the wall, floor or ceiling it meets
             vec3 p=vec3(fract(at_),0.), d=vec3(into.xy,into.z/14.), t=(step(0.,d)-p)/(d+vec3(1e-5)); float far=min(t.x,min(t.y,t.z)); vec3 h=p+d*far;
             vec3 paint=mix(vec3(.62,.55,.46),vec3(.42,.5,.54),dice.y)*(.7+.5*dice.x);
@@ -182,9 +182,9 @@ export function buildCity({ scene, phone, asphalt, asphaltN, slabs, pavers, soil
       white+=(onA*step(33.,cz)*(band(ax,10.3,.14,soft)+step(10.3,ax)*band(mod(p.y+9.7,19.5),9.7,.14,soft))+onC*step(33.,ax)*inner*(band(cz,10.3,.14,soft)+step(10.3,cz)*band(mod(p.x,19.5),9.7,.14,soft)))*.8;
       float worn=smoothstep(.16,.3,near.r+broad.r*.5)*.6+.34, paint=clamp(white+yellow,0.,1.)*worn;
       c=mix(c,mix(vec3(.6,.58,.54),vec3(.58,.33,.06),step(white,yellow)),paint);
-      diffuseColor.rgb=mix(c,vec3(dot(c,vec3(.3,.59,.11)))*.5,night*.8);
+      diffuseColor.rgb=mix(c,mix(c,vec3(dot(c,vec3(.3,.59,.11))),.35)*.5,night*.8);
     }`,
-    emissivemap_fragment: 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(.94,.97,1.)*3.*lamplight(vSpot,1.);',
+    emissivemap_fragment: 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.8,.55)*3.*lamplight(vSpot,1.);',
   });
   const plane = (x0, x1, z0, z1, y, material) => {
     const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, y, (z0 + z1) / 2), p = g.attributes.position, uv = g.attributes.uv;
@@ -203,9 +203,9 @@ export function buildCity({ scene, phone, asphalt, asphaltN, slabs, pavers, soil
       vec3 slab=texture2D(map,vSpot.xz/${scale}.).rgb; float grey=dot(slab,vec3(.3,.59,.11));
       vec3 c=mix(vec3(grey),slab,.35)*vec3(${tone})*(.72+.5*texture2D(map,vSpot.zx/${scale * 9}.).g);
       c=mix(vec3(.42,.41,.39)*(.8+grey*.5),c,smoothstep(.55,.7,vDirt));
-      diffuseColor.rgb=mix(c,vec3(dot(c,vec3(.3,.59,.11)))*.55,night*.8);
+      diffuseColor.rgb=mix(c,mix(c,vec3(dot(c,vec3(.3,.59,.11))),.35)*.55,night*.8);
     }`,
-    emissivemap_fragment: 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(.94,.97,1.)*3.*lamplight(vSpot,1.);',
+    emissivemap_fragment: 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.8,.55)*3.*lamplight(vSpot,1.);',
   }, true);
   const slab = paving(slabs, 18, '1.18,1.12,1.04'), square = paving(pavers, 15, '1.1,1.05,.98');
   // A slab with round corners: rings of points from the street up over the kerb and in.
