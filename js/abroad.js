@@ -77,7 +77,8 @@ export class Abroad {
           .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,max(rain,night*.6)*.9));')
           .replace('#include <emissivemap_fragment>', 'if(vLook.y>.25||vRoad.z>30.) totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.8,.55)*(night*3.1+dusk*.5)*pools(vRoad);')
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-            if(around>.5){ float level_=clamp(dot(nonPerturbedNormal,normalize(vViewPosition)),0.,1.), flat_=smoothstep(.9985,.99985,inverseTransformDirection(nonPerturbedNormal,viewMatrix).y), stands=max(rain*(.38+.62*stand),night*.4)*(1.-.35*painted), much=clamp(stands*flat_*(.07+.93*pow(1.-level_,3.2))*1.2,0.,.85)*(1.-smoothstep(300.,900.,length(vViewPosition)));
+            reflectedLight.directSpecular*=1.-.8*night;
+            if(around>.5){ float level_=clamp(dot(nonPerturbedNormal,normalize(vViewPosition)),0.,1.), flat_=smoothstep(.995,.9995,inverseTransformDirection(nonPerturbedNormal,viewMatrix).y), stands=max(rain*(.38+.62*stand),night*.4)*(1.-.35*painted), much=clamp(stands*flat_*(.07+.93*pow(1.-level_,3.2))*1.2,0.,.85)*(1.-smoothstep(300.,900.,length(vViewPosition)));
               if(much>.004){ vec4 q=lay*vec4(vSpot,1.); vec2 at=q.xy/q.w+(stone.xy-.5)*mix(.03,.004,stand)*vec2(.5,1.); float grit=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))), long_=mix(.085,.018,stand); vec3 t=vec3(0.);
                 for(int i=0;i<6;i++){ float k=(float(i)+grit)/6.-.5; t+=min(texture2D(mirror,at+vec2(k*.004*sin(float(i)*2.4),k*long_)).rgb,vec3(3.)); }
                 reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,t/6.,much); reflectedLight.directDiffuse*=1.-much*.7; reflectedLight.indirectDiffuse*=1.-much*.7; } }`);
@@ -169,6 +170,7 @@ export class Abroad {
             diffuseColor.rgb=mix(c,mix(c,vec3(dot(c,vec3(.3,.59,.11))),.35)*.55,night*.8);
           }`)
           .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rough_;')
+          .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular*=1.-.8*night*(1.-water);')
           .replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(normalize(vUpward+lean),0.)).xyz);');
       };
       m.customProgramCacheKey = () => 'ground of a real place';
