@@ -152,7 +152,7 @@ function sky(renderer, scene, map, evening) {
 }
 export async function buildWorld(renderer, scene, phone, mirror) {
   const [skyMap, asphalt, asphaltN, straw, strawN, green, bark, barkN, fronts, panes, slabs, pavers, planks, sandMap, sandN, rockMap, eveningMap, foliage, frond, stones] = await Promise.all(
-    [['sky'], ['asphalt', 1], ['asphalt-n'], ['grass', 1], ['grass-n'], ['green', 1], ['palmbark', 1], ['palmbark-n'], ['facades', 1], ['panes', 0, 'png'], ['slabs', 1], ['pavers', 1], ['planks', 1], ['sand', 1], ['sand-n'], ['rock', 1], ['sunset'], ['foliage', 1, 'webp'], ['frond', 1, 'webp'], ['pbr-road']].map(([n, c, kind]) => photo(n, c, phone, kind)));
+    [['sky'], ['asphalt', 1], ['asphalt-n'], ['grass', 1], ['grass-n'], ['green', 1], ['palmbark', 1], ['palmbark-n'], ['facades', 1, 'webp'], ['panes', 0, 'png'], ['slabs', 1], ['pavers', 1], ['planks', 1], ['sand', 1], ['sand-n'], ['rock', 1], ['sunset'], ['foliage', 1, 'webp'], ['frond', 1, 'webp'], ['pbr-road']].map(([n, c, kind]) => photo(n, c, phone, kind)));
   greens.map = foliage;
   for (const t of [foliage, frond]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   const air = sky(renderer, scene, skyMap, eveningMap);

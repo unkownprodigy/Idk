@@ -80,7 +80,7 @@ function join(shapes, level, keep) {
 
 // What everything is made of: how rough, and its pictures.
 async function wardrobe(phone) {
-  const [skin, knit, twill, print, jeans, shoes, hoodie] = await Promise.all([photo('skin', true, phone), photo('knit-n', false, phone), photo('twill-n', false, phone), photo('print', true, phone, 'png'), photo('jeans', true, phone), photo('shoes', true, phone), photo('hoodie', true, phone)]);
+  const [skin, knit, twill, print, jeans, shoes, hoodie] = await Promise.all([photo('skin', true, phone, 'webp'), photo('knit-n', false, phone), photo('twill-n', false, phone), photo('print', true, phone, 'png'), photo('jeans', true, phone, 'webp'), photo('shoes', true, phone, 'webp'), photo('hoodie', true, phone, 'webp')]);
   for (const t of [skin, knit, twill, print, jeans, shoes, hoodie]) t.flipY = false;
   knit.repeat.set(14, 8); twill.repeat.set(14, 10);
   const made = {}, make = (name, roughness, more) => { made[name] = worn(lit(new THREE.MeshStandardMaterial({ name, roughness, metalness: 0, vertexColors: true, ...more }), 0, 0.3), true); };

@@ -10,7 +10,7 @@ function read(i) {
   for (let k = 0; k < a.count; k++) out.set(new T(glb.buffer.slice(glb.byteOffset + from + k * step, glb.byteOffset + from + k * step + w * T.BYTES_PER_ELEMENT)), k * w);
   return out;
 }
-const PICTURES = ['skin.jpg', 'knit-n.jpg', 'twill-n.jpg', 'print.png', 'jeans.jpg', 'shoes.jpg', 'hoodie.jpg'];
+const PICTURES = ['skin.jpg', 'knit-n.jpg', 'twill-n.jpg', 'print.png', 'jeans.jpg', 'shoes.jpg', 'hoodie.jpg']; // the game has skin, jeans, shoes and hoodie as .webp, a fifth the size: convert them afterwards
 g.images.forEach((im, i) => { const v = g.bufferViews[im.bufferView]; fs.writeFileSync('assets/' + PICTURES[i], glb.subarray(base + (v.byteOffset || 0), base + (v.byteOffset || 0) + v.byteLength)); });
 
 const bytes = [], round = (v, to) => +v.toFixed(to), byte = v => bytes.push(v & 255), pair = v => bytes.push(v & 255, v >> 8), clamp = (v, a, b) => Math.min(b, Math.max(a, v));

@@ -25,6 +25,7 @@ export const RULES = [
   { id: 'drag', who: 'Rico', on: 'menu', wait: 400, if: e => e.level >= 3, text: ['Quarter mile, right now. Loser buys tacos.'], act: ['Drag race', 'game:drag'] },
   { id: 'taxi', who: 'Dex from the shop', on: 'menu', wait: 500, if: e => e.cash < 400, text: ['Short on cash? I know people who need a ride.'], act: ['Drive the taxi', 'game:taxi'] },
   { id: 'police', who: 'Unknown', on: 'menu', wait: 700, if: e => e.level >= 4, call: true, text: ['They know your bike.', 'Five cars are looking for you in Coast City.', 'Run.'], act: ['Run', 'game:chase'] },
+  { id: 'battle', who: 'Ace', on: 'menu', wait: 2880, if: e => e.battle && e.level >= 2, text: ['Weekend battle is on. Four crews, one winner.', 'Every wheelie you land is points for us.'], act: ['See the battle', 'battle'] },
   { id: 'attack', who: 'Ace', on: 'attack', wait: 0, text: e => [`${e.crew} took ${e.block} from us last night.`, 'We\'re getting it back.'], act: ['See the blocks', 'blocks'] },
 ];
 
@@ -90,8 +91,9 @@ export class Phone {
   }
   // ---- The page
   html() {
-    const { s, tab, M } = this, tabs = `<div class="tabs" id="phonetabs">${[['messages', `Messages${this.unread ? ` ${this.unread}` : ''}`], ['feed', 'Videos'], ['blocks', 'Blocks']].map(([k, n]) => `<button data-phone="tab:${k}" role="tab" aria-selected="${tab === k}">${n}</button>`).join('')}</div>`;
+    const { s, tab, M } = this, tabs = `<div class="tabs" id="phonetabs">${[['messages', `Messages${this.unread ? ` ${this.unread}` : ''}`], ['feed', 'Videos'], ['blocks', 'Blocks'], ['battle', 'Battle']].map(([k, n]) => `<button data-phone="tab:${k}" role="tab" aria-selected="${tab === k}">${n}</button>`).join('')}</div>`;
     const ago = at => { const m = Math.round((M.now() - at) / 6e4); return m < 1 ? 'now' : m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
+    if (tab === 'battle') return tabs + M.battle.html();
     if (tab === 'feed') return tabs + `<div id="fans"><b>${s.fans.toLocaleString('en-US')}</b><span>followers</span>${s.mark < MARKS.length ? `<i style="--done:${Math.min(1, s.fans / MARKS[s.mark][0])}"></i><small>Sponsor pays ${money(MARKS[s.mark][1])} at ${short(MARKS[s.mark][0])}</small>` : '<small>Everybody knows you</small>'}</div>` + (s.posts.length ? s.posts.map(p => `<article class="post"><b>${clean(p.n)}</b><small>${ago(p.at)}</small><p>${short(p.likes)} likes, ${short(p.plus)} new followers</p><p><u>${p.by}</u> ${clean(p.says)}</p></article>`).join('') : '<p class="small">Land something big. Somebody is always filming.</p>');
     if (tab === 'blocks') { const due = this.due(); return tabs + `<p class="small">${this.mine ? `You run ${this.mine} of 12. Each pays ${money(PAYS)} a day.` : 'Win a block\'s game to take it from the crew that runs it.'}</p><div id="blocks">${BLOCKS.map(([n, g], i) => { const o = s.own[i], c = o === 9 ? '#ffffff' : CREWS[o][1]; return `<button data-phone="${o === 9 ? '' : `take:${i}`}" class="${o === 9 ? 'his' : ''}" ${o === 9 ? 'disabled' : ''} style="--c:${c}"><b>${n}</b><small>${o === 9 ? clean(M.save.crewname || 'Your crew') : CREWS[o][0]}</small><u>${o === 9 ? 'Yours' : clean(M.named(g))}</u></button>`; }).join('')}</div><button class="wide" data-phone="collect" ${due ? '' : 'disabled'}>${due ? `Collect ${money(due)}` : this.mine ? 'Money comes in tomorrow' : 'No money yet'}</button>`; }
     if (!this.who) { const last = new Map(); for (const m of s.msgs) { last.delete(m.w); last.set(m.w, m); } return tabs + ([...last].reverse().map(([w, m]) => { const n = s.msgs.filter(o => o.w === w && !o.read).length; return `<button class="row chat" data-phone="who:${w}"><i style="background:${WHO[w]}">${w[0]}</i><b>${w}<small>${m.call ? 'Called you. ' : ''}${clean(m.t.at(-1))}</small></b><span>${n ? `<em>${n}</em>` : ago(m.at)}</span></button>`; }).join('') || '<p class="small">Nobody has written yet. Go for a ride.</p>'); }
@@ -99,7 +101,8 @@ export class Phone {
   }
   press(what) { // true: draw the page again
     const [k, ...rest] = what.split(':'), v = rest.join(':'), { s, M } = this;
-    if (k === 'tab') { this.tab = v; this.who = null; } else if (k === 'who') { this.who = v || null; if (v) { for (const m of s.msgs) if (m.w === v) m.read = true; M.store(); } } else if (k === 'collect') this.collect(); else if (k === 'take') { this.attack(+v); return false; }
-    else if (k === 'act') { if (v === 'feed' || v === 'blocks') { this.tab = v; this.who = null; return true; } M.open(v); return false; } return true;
+    if (k === 'team') { M.battle.join(+v); return true; }
+    if (k === 'tab') { this.tab = v; this.who = null; if (v === 'battle') M.battle.send(true); } else if (k === 'who') { this.who = v || null; if (v) { for (const m of s.msgs) if (m.w === v) m.read = true; M.store(); } } else if (k === 'collect') this.collect(); else if (k === 'take') { this.attack(+v); return false; }
+    else if (k === 'act') { if (v === 'feed' || v === 'blocks' || v === 'battle') { this.tab = v; this.who = null; return true; } M.open(v); return false; } return true;
   }
 }

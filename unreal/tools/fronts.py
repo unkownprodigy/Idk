@@ -2,7 +2,7 @@
 import os
 from PIL import Image
 here = os.path.dirname(os.path.abspath(__file__)); out = here + '/../Plugins/Rearbound/Import/Textures/'
-a = Image.open(here + '/../../assets/facades.jpg').convert('RGB'); b = Image.open(here + '/../../assets/panes.png').convert('L')
+a = Image.open(here + '/../../assets/facades.webp').convert('RGB'); b = Image.open(here + '/../../assets/panes.png').convert('L')
 w, h, W, H = a.width // 4, a.height // 2, b.width // 4, b.height // 2
 for i in range(8):
     x, y = i % 4, i >> 2

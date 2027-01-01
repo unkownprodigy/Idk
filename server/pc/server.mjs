@@ -54,7 +54,7 @@ function join(line, code, how) {
     let said;
     try { said = JSON.parse(text); } catch { return; }
     const patch = {};
-    for (const k of ['card', 'at']) if (said && typeof said === 'object' && k in said) patch[k] = me.state[k] = said[k];
+    for (const k of ['card', 'at', 'race']) if (said && typeof said === 'object' && k in said) patch[k] = me.state[k] = said[k];
     tell(patch);
   };
 }

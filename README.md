@@ -138,6 +138,8 @@ manufacturer's data.
 - `js/post.js`: the camera: glow, light in the air, motion blur, color grades; `js/night.js`: the mirror under a wet road and everything about night
 - `js/phone.js`: messages and calls from the crew, followers, the blocks; `js/bee.js`: the Ultra Bee
 - `js/wild.js`, `js/grow.js`: deer, camels, pigeons and what each season lays out; `js/season.js`: which one it is; `js/school.js`: the trick school
+- `js/split.js`: two players on one screen; `js/live.js`: races against friends in the same game; `js/battle.js`: the weekend battle (online when `ONLINE` in `js/config.js` names where `server/worker.js` runs, otherwise against the city's crews)
+- `tools/preload.mjs`: run it after adding a module, so that the game starts quickly
 - `js/house.js`: your place, the garage and the house; `js/rails.js`: trains on the real maps; `js/movie.js`: cutting your own film
 - `js/rigs.js`: the BMX, quad, mini bike and barn find; `js/dyno.js`: the test run
 - `js/mods.js`: parts for the bikes and what he wears on his back; `js/verlet.js`: how cloth, chains, whips and tape hang and fly; `js/dash.js`: the bar screens

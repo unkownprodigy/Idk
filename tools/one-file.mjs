@@ -33,7 +33,7 @@ const out = await esbuild.build({
     b.onLoad({ filter: /js[\\/]main\.js$/ }, a => ({ contents: swap(swap(read(a.path, 'utf8'), 'self === window.top', 'false'), "fetch('licenses.txt').then(r => r.text())", `Promise.resolve(${JSON.stringify(read(at('licenses.txt'), 'utf8'))})`) }));
   } }],
 });
-html = html.replace(/<link rel="preload"[^>]*>/g, '').replace(/<link[^>]*(?:manifest\.webmanifest|icons\/)[^>]*>/g, '').replace(/<script type="importmap">.*?<\/script>\n?/s, '');
+html = html.replace(/<link rel="preload"[^>]*>/g, '').replace(/<script>\/\/ Every file of the start.*?<\/script>\n/s, '').replace(/<link[^>]*(?:manifest\.webmanifest|icons\/)[^>]*>/g, '').replace(/<script type="importmap">.*?<\/script>\n?/s, '');
 for (const p of ['assets/menu.jpg', 'assets/logo.svg', 'assets/roboto-condensed.woff2', 'assets/roboto-condensed-italic.woff2']) html = swap(html, p, data(p));
 html = swap(html, 'let shown=0,ended=false', "for(const k in size)if(k!=='build'&&k!=='warm')got[k]=size[k];\nlet shown=0,ended=false"); // it is all here already
 html = swap(html, '<script type="module" src="js/main.js"></script>', `<script type="module">${out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--')}</script>`);

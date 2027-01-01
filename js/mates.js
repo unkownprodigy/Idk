@@ -301,7 +301,7 @@ export class Gang {
   update(dt, him, cars, eye, clock, crew, friends) {
     const n = Math.floor((this.spare = Math.min(this.spare + dt, 0.1)) / STEP), { mates } = this.crew, now = performance.now();
     this.spare -= n * STEP;
-    this.friends = friends.slice(0, 6);
+    this.friends = friends.slice(0, 7);
     for (const f of this.friends) {
       let p = this.others.get(f.peer);
       fit(f.card.bike);
@@ -312,7 +312,7 @@ export class Gang {
       p.draw(f, dt, eye, clock, this.near);
     }
     for (const [k, p] of this.others) if (!this.friends.some(f => f.peer === k)) { p.dispose(); this.others.delete(k); }
-    const places = crew ? RIVAL - this.friends.filter(f => f.on && f.free === him.free).length : 0;
+    const places = crew ? Math.max(0, RIVAL - this.friends.filter(f => f.on && f.free === him.free).length) : 0;
     this.each((m, i) => {
       if (this.rival ? i !== RIVAL : i >= places) { m.on = false; m.down = 0; } else {
         m.thump = 0;

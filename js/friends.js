@@ -5,6 +5,7 @@ import { newRide, wrapAngle } from './physics.js';
 import { wrap, gap, ground } from './ramps.js';
 import { TRICKS } from './score.js';
 import * as land from './land.js';
+import { heard } from './live.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const EVERY = 80, DELAY = 170, LOST = 2600; // milliseconds: between two messages, how far in the past they are shown so that there is always a next one to go to, and when somebody silent is gone
@@ -34,7 +35,8 @@ export class Friend {
     this.past = [];
   }
   // world: 0 the highway, 1 the open world, 2 a real place (a and b count squares of the map there), 3 the dunes.
-  hear({ card, at }, now) {
+  hear({ card, at, race }, now) {
+    this.race = heard(race);
     const told = JSON.stringify(card);
     if (told !== this.told) { this.told = told; this.card = checked(card); }
     if (!Array.isArray(at)) { this.past.length = 0; return; } // in a menu
@@ -109,6 +111,7 @@ export class Friends {
     }, gone);
     this.tell();
   }
+  say(race) { this.room?.presence({ race }).catch(() => {}); }
   leave() { const { room } = this; this.room = null; this.all.clear(); room?.leave?.(); this.changed(); }
   tell(card = this.card) { this.card = card; this.room?.presence({ card }).catch(() => {}); }
   // him: { free, d, x, heading, px, pz, yaw, ride, tricks, down, fell }, or nothing while he is in a menu.

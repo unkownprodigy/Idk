@@ -37,11 +37,17 @@ export function plainly(p) {
   return { buttons: Array.from(buttons, v => v || 0), axes: [a[0] || 0, a[1] || 0, rest(a[2]), rest(a[a.length > 5 ? 5 : 3])] };
 }
 const NONE = { buttons: [], axes: [0, 0, 0, 0], any: false };
+// Two players: the second controller is his, or the only one there is, and the first player keeps what is left.
+let two = null, apart = false;
+export const share = on => { apart = on; two = null; };
+export const secondPad = () => two;
 // All connected controllers as one.
 export function readPad() {
   let pads = [], all = null;
   try { pads = navigator.getGamepads?.() || []; } catch {}
+  const all_ = [...pads].filter(p => p && p.connected !== false && (p.mapping === 'standard' || p.buttons.length >= 8 && p.axes.length >= 2)), his = apart ? all_[all_.length > 1 ? 1 : 0] : null; if (apart) two = his ? plainly(his) : null;
   for (const p of pads) {
+    if (p === his && p) { if (his.buttons[9]?.pressed) { all ||= { ...NONE, buttons: [] }; all.buttons[9] = 1; } continue; } // either can pause
     if (!p || p.connected === false || p.mapping !== 'standard' && (p.buttons.length < 8 || p.axes.length < 2)) continue; // a headset or a wheel's extra box
     const now = plainly(p), busy = now.buttons.some(v => v > 0.4) || now.axes.some(v => Math.abs(v) > 0.4);
     if (busy) { kind = kindOf(p.id || ''); if (!using) { using = true; document.body.classList.add('gamepad'); dispatchEvent(new Event('padswap')); } }

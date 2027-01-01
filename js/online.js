@@ -2,7 +2,9 @@
 import { ONLINE } from './config.js';
 
 // GitHub's pages only give out files, so nobody can meet there.
-const server = () => ONLINE || (/^https?:$/.test(location.protocol) && !/\.github\.io$/.test(location.hostname) ? location.origin : '');
+export const server = () => ONLINE || (/^https?:$/.test(location.protocol) && !/\.github\.io$/.test(location.hostname) ? location.origin : '');
+// The battle needs the server with the standings (server/worker.js), which ONLINE names; the one for a computer at home has none.
+export const standings = () => ONLINE;
 export const canPlay = () => !!server();
 export const newCode = () => String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
 const WHY = { full: 'That game is full', none: 'No game with that code', taken: 'taken' };

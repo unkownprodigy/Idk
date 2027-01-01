@@ -14,7 +14,9 @@ import { Glide } from './glide.js';
 import { loadRider, Figure, pose, FUN } from './figure.js';
 import { Gang, away, forget as forgetBike } from './mates.js';
 import { Friends, plain } from './friends.js';
-import { canPlay, enter, newCode } from './online.js';
+import { canPlay, enter, newCode, standings } from './online.js';
+import { Battle } from './battle.js';
+import { WAIT } from './live.js';
 import { polishing, SHOP, drawGarage, outfit, owned, has, give, putOn, list, dressed, keepLook, wearLook, surprise, drawExclusive, tabOf, coin, shop, settleUp, onHim, modsOf } from './garage.js';
 import { PACKS, SHORT, TEST, ADULT, WHY, ask, blank, checkout, extra, known, spend, topUp, wallet, welcome } from './ryder.js';
 import { dressUp, lightUp, wClock, hue } from './livery.js';
@@ -206,6 +208,7 @@ const paint = () => {
   mirror.draw(scene, camera, wheel.setFromMatrixPosition(bike.root.matrixWorld), free ? 99 : mode === 'crash' ? 0 : (ride.height - UP + 0.24) * UNITS, Math.max(rain.value, storm.value));
   kit.behind(scene, camera, view === EYES && mode === 'ride' && !tape.on);
   const [glow_, floor_] = night.value ? [0.75, 0.62] : dusk.value ? [0.36, 0.86] : [0.26, 0.93];
+  if (game?.g?.split && !tape.on && !frame_) { game.g.split.draw(renderer, scene, camera); drawn = clock; return; }
   lens.draw(scene, camera, { bike: V(0, 2.4, -1.6).applyMatrix4((mode === 'crash' || mode === 'foot') && !tape.on ? new THREE.Matrix4().setPosition(doll.now.pelvis) : bike.root.matrixWorld), sun: rooms.inside ? null : free || Math.abs(onRoad().x) > EDGE || d < TUNNEL.from || d > TUNNEL.to ? world.sun() : null, light: rooms.inside || storm.value || veil.value || !world.light.castShadow || !free && d > TUNNEL.from && d < TUNNEL.to ? null : toLight.subVectors(world.light.position, world.light.target.position).normalize(), rain: rain.value, around: mirror.around.value, cast: world.light, haze: hazy(), ...speeding(), grade: save.grade, shutter: [0, 1, 2.2][save.shutter ?? 1], drops: storm.value * (view === EYES || tape.on ? 0.5 : 1) * shower.uniforms.much.value, flash: bolt.value, alarm: alarm(), night: night.value, dt: paused ? 0 : clock - drawn, focus: orbit ? orbit.away : tape.on ? seenFrom : 0, rush: calm || mode !== 'ride' ? 0 : clamp((ride.speed - 60) / 90, 0, 0.6) + rush * 0.7 + (1 - bullet) * 0.6, clock, glow: glow_, floor: floor_, warm: night.value ? 0.4 : 1, neon: tape.on ? neon && 2000 : neon, past: tape.on || paused ? 0 : past, film: orbit || tape.on ? film_ : 0 });
   drawn = clock;
 };
@@ -383,6 +386,12 @@ function typed() { // one box for both: a code from a receipt, or his own from a
   return deal('me', { key: text }, () => { save.rydkey = text.toUpperCase(); clear(); return 'Your tokens are back'; });
 }
 const card = () => { const o = outfit(save); return { name: save.name, bike: save.bike, ...o, wrap: o.wrap > 12 ? 0 : o.wrap }; }; // a wrap his friends' game may not know stays at home
+// Somebody in his game calls a race: everybody who isn't busy with something else is taken to the start.
+let call_ = null, raced = 0;
+function callRace() { const n = Math.max(raced, ...[...friends.all.values()].map(f => f.race?.n || 0)) + 1; friends.say({ n, call: true }); toRace(n); }
+function toRace(n) { raced = n; call_ = { n, at: performance.now() + WAIT }; lineUp(); }
+async function lineUp() { const mine_ = call_; while ((play.busy || flying_) && performance.now() < mine_.at) await new Promise(r => setTimeout(r, 200)); if (call_ !== mine_) return; await play('live'); if (game?.def.id === 'live') game.g.begin(friends.room?.seat || 0); }
+function listen() { if (!friends.room) return; for (const f of friends.all.values()) if (f.race?.call && f.race.n > raced) { if (job || game && game.def.id !== 'live' || !ready) { raced = f.race.n; toast(`${f.card.name} started a race without you`, '', 2500); continue; } toast(`${f.card.name} calls a race`, 'good', 2500); return toRace(f.race.n); } }
 const share = () => friends.send(mode === 'menu' || paused ? null : { ...him(), ...mode === 'foot' && { px: park.x, pz: park.z, yaw: park.yaw }, heading, ride, tricks, down: mode === 'crash', fell: why });
 let joined = 0, bumped = 0, why = '';
 function rideAlong(dt) {
@@ -2321,7 +2330,7 @@ function drawFriends() {
   $('said').textContent = said;
   $('host').disabled = $('join').disabled = busy;
   $('present').hidden = web && !code;
-  $('shared').hidden = !on;
+  $('shared').hidden = !on; $('callrace').hidden = !code; $('callrace').disabled = !all.length;
   $('online').hidden = !all.length;
   $('online').lastElementChild.textContent = all.length;
   $('online').setAttribute('aria-label', `${all.length} online`);
@@ -2390,6 +2399,7 @@ $('menus').addEventListener('click', e => {
   if (b.dataset.go) { wanted = page === 'garage' && b.dataset.go === 'ryd' ? trying : null; trail.push(page); return show(b.dataset.go); }
   if (b.id === 'host') return together('start');
   if (b.id === 'join') return together('join');
+  if (b.id === 'callrace') return callRace();
   if (b.id === 'part') { said = ''; return friends.leave(); }
   if (b.dataset.peer) return meet(friends.all.get(b.dataset.peer));
   if (b.id === 'oversend') return making().then(() => maker.send(`g=${game.def.id},${game.said.score}`, `I got ${game.def.read(game.said.score)} in ${game.def.name} on Rearbound. Beat it`, 'oversent'));
@@ -2400,6 +2410,7 @@ $('menus').addEventListener('click', e => {
   if (b.id === 'onward') { asked = b.dataset.job; trail = []; return show('brief'); }
   if (b.id === 'accept') return take_(asked);
   if (b.id === 'retry') return take_(b.dataset.go_);
+  if (b.dataset.play === 'live') { if (friends.room && friends.all.size) return callRace(); trail.push(page); return show('friends'); }
   if (b.dataset.play) { if (dare && dare.id !== b.dataset.play) dare = null; return b.dataset.play === 'beat' ? beat_(lastBeat[0], lastBeat[1]) : play(b.dataset.play); }
   if (b.dataset.go_home !== undefined) return homing().then(() => house.go());
   if (house?.click(b)) return;
@@ -2706,8 +2717,9 @@ setMuted(save.muted);
 tuneIn(save.radio, false); setMusic(save.music);
 loadSongs().then(() => { if (save.radio === 'mine' && !songs.length) { save.radio = 'mix'; tuneIn('mix', false); } if (page === 'radio') drawRadio(); });
 // His phone (phone.js): who writes, the videos, the blocks. Calls ring in the corner.
+const battle = new Battle({ save, store, now: () => Date.now(), toast: (...a) => toast(...a), kaching, server: standings, changed: () => drawPhone() });
 const phone = new Phone({ save, store, now: () => Date.now(), toast: (...a) => toast(...a), kaching, trophy: top, named: id => GAME_NAMES[id] || id, buzz: () => { buzz([30, 50, 30]); chime([988, 1319]); }, ring: () => { buzz([200]); chime([784, 988, 784, 988].slice(0, 2)); setTimeout(() => phone.call?.line === -1 && chime([784, 988]), 320); },
-  state: () => ({ level: levelOf(save.points), cash: save.cash, dirt: save.dirt || 0, scuffs: save.scuffs?.[save.bike] || 0, bikes: new Set(save.bikes).size, bike: BIKES[save.bikes.at(-1)]?.name || 'bike' }),
+  battle, state: () => ({ battle: battle.on, level: levelOf(save.points), cash: save.cash, dirt: save.dirt || 0, scuffs: save.scuffs?.[save.bike] || 0, bikes: new Set(save.bikes).size, bike: BIKES[save.bikes.at(-1)]?.name || 'bike' }),
   open(a) { const i = a.indexOf(':'), k = a.slice(0, i), v = a.slice(i + 1); if (!ready) return; if (k === 'game') play(v); else { if (mode !== 'menu' && !paused) pause(true); trail.push(page); show(v); } },
   changed(m) { if (m && mode !== 'menu') setTimeout(() => mode !== 'menu' && !paused && toast(`${m.w}: ${m.t[0]}`, '', 3200), 2400); drawCall(); drawPhone(); } });
 function drawCall() {
@@ -2910,7 +2922,7 @@ const RIVALS = { Rico: ['#2a62a8', 1, 0, '#19d8ff'], Roxy: ['#e8408f', 1, 8, '#f
 let arcade = null, lastGame = null; // games.js, once it is here
 const games_ = () => arcade ? Promise.resolve(arcade) : import('./games.js').then(m => arcade = m);
 const G = {
-  save, scene, world, camera, fleet, streets, abroad, here, ride: null, clothes, wheelOut, dressed, night, calm, phone: PHONE,
+  save, keys, him: () => him(), cars: () => cars, clock: () => clock, refit: () => fit(save.bike, mine()), scene, world, camera, fleet, streets, abroad, here, ride: null, clothes, wheelOut, dressed, night, calm, phone: PHONE,
   get d() { return d; }, get x() { return x; }, get floor() { return floor(); }, get up() { return mode === 'ride' && up(ride, score); }, get wheel() { return up(ride, score) ? score.time : 0; }, get riding() { return mode === 'ride'; },
   get top() { return motor().top * TUNE.top / TUNE.gear; }, get high() { return (ride.height - UP) * UNITS; }, high_: () => renderer.domElement.height,
   toast, chime, buzz, thud, siren: v => { wail = v; }, chopper, cheer: (v = 0.6) => cheer(v), fireworks: n => celebrate(n, true), mph: v => `${mph(v)} ${per()}`,
@@ -2921,6 +2933,7 @@ const G = {
   forget() { if (game) game.moves.length = 0; }, did: name => game.moves.includes(name), moves: () => game.moves.splice(0),
   lastTrick: () => game.moves.splice(0).find(n => TRICKS.some(t => t.ground.name === n || t.air.name === n)),
   mate: i => gang.crew.mates[i], best: v => record_(v),
+  at(to, side) { d = to; glide.forget(); settle(); x = camX = side; fillTraffic(); follow(); }, race: o => friends.say(o), racers: n => [...friends.all.values()].filter(f => f.race?.n === n).map(f => ({ name: f.card.name, far: f.race.far + (f.race.time || f.race.out || !f.on || !f.race.far ? 0 : f.ride.speed * clamp((performance.now() - f.heard) / 1000, 0, 1)), time: f.race.time, out: f.race.out })), get call() { return call_; },
   rival(name, pace, ahead = 0) {
     if (!name) { gang.against(null); return null; }
     const [paint, kind, wrap_, light] = RIVALS[name], m = gang.against({ name, bike: kind, paint, wrap: wrap_, glow: light, look: dressed(name) }, him(), pace);
@@ -3201,7 +3214,7 @@ function tick(dt, undoing = false) {
 }
 // Watching the last few seconds again.
 // Something worth keeping: put aside a moment later, so that how it ended is on it too.
-let keep_ = null; const goodOne = (worth, name) => { phone.post(worth, name); if (!keep_ || worth > keep_.worth) keep_ = { worth, name, at: clock + 0.9 }; };
+let keep_ = null; const goodOne = (worth, name) => { phone.post(worth, name); battle.add(worth); if (!keep_ || worth > keep_.worth) keep_ = { worth, name, at: clock + 0.9 }; };
 const remember = dt => { if (keep_ && clock > keep_.at) { tape.mark(keep_.worth, keep_.name); keep_ = null; } tapeOn(dt); };
 const tapeOn = dt => tape.take(dt, [bike.root, rider.group, underBike, underWheel, ...gang.shown()], { d: onRoad().d, air: ride.air > 0.12 || mode === 'crash', middle: V(0, 2.4, -1.6).applyMatrix4(bike.root.matrixWorld) });
 let seenFrom = 0, filming = false; // how far off the camera is focused, if it is, and whether it is being saved
@@ -3227,7 +3240,7 @@ function loop(now) {
   const real = (now - last) / 1000;
   last = now;
   if (document.hidden || lost) return;
-  phone.tick(Math.min(real, 0.05));
+  phone.tick(Math.min(real, 0.05)); listen();
   if (tape.on) return again(Math.min(real, 0.05));
   if (showroom) { clock += Math.min(real, 0.05); if (washing > 0) { washing -= real; dirt = Math.max(0, dirt - real * 0.75); if (washing <= 0) { dirt = save.dirt = 0; pour(0); store(); drawPage(); } } return paint(); }
   if (paused || mode === 'menu') return; // the picture on the main menu doesn't move

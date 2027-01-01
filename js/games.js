@@ -7,6 +7,8 @@ import { TRICKS } from './score.js';
 import { Pack, Squad, Chopper, Horde, Buddy, Trail, Slide } from './actors.js';
 import { PLACES } from './maps.js';
 import { school } from './school.js';
+import { duel } from './split.js';
+import { live } from './live.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), pick = l => l[Math.random() * l.length | 0], TAU = Math.PI * 2, near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const clockOf = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
@@ -208,6 +210,8 @@ const ENTRIES = [
   ['Chases', 'manhattan', 'Outrun the cops in Manhattan', 'The same chase on the real streets', 'Times Square', secs, 0, chase()],
   ['Together', 'rideout', 'Bike life rideout', 'Pick up riders and lead thirty through the city', 'coast', points, 0, rideout],
   ['Together', 'bike', 'Game of BIKE', 'Match the trick or get a letter', 'road', points, 0, bikeGame],
+  ['Together', 'live', 'Live race', 'Friends in your game, up to 8. Start it on the Friends page', 'road', v => `${v} s`, 0, live],
+  ['Together', 'split', 'Split screen', 'Two players, one screen, two controllers', 'road', v => `${v} s`, 0, duel],
   ['Races', 'drag', 'Drag race', 'A quarter mile and a real light tree', 'road', v => `${v.toFixed(2)} s`, 1, drag],
   ['Races', 'moto', 'Motocross', 'Two laps of the stadium', { arena: 'stadium' }, v => `${v} s`, 1, motocross],
   ['Races', 'street', 'Street race', 'Checkpoints through Coast City', 'coast', v => `${v} s`, 1, race(null, 5, 3600)],
