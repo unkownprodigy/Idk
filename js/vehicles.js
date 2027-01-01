@@ -479,6 +479,8 @@ const FLEET = { cop: ['#0b0c0e'], van: ['#e9e8e4', '#e9e8e4', '#dcdcd8', '#23262
 const NEAR = 150; // units; the simpler models take over past this
 
 const GOLD = new THREE.Color('#ffae17'); // worth finding, see main.js
+// The colour of the car that is number i.
+export const colourOf = (c, i) => { const list = FLEET[c.kind] || COLOURS; return new THREE.Color(list[(i * 7 + 3) % list.length]); };
 export class Fleet {
   constructor(scene, traffic, phone, streets) { // streets: the cars about in the city
     const cars = this.cars = [...traffic.cars, ...streets.cars];
@@ -503,7 +505,7 @@ export class Fleet {
     this.beam.frustumCulled = false; this.beam.renderOrder = 1; this.beam.position.y = 0.05;
     this.glows = new Glows(scene, n * 4);
     scene.add(this.shade, this.beam);
-    this.looks = cars.map((c, i) => { const list = FLEET[c.kind] || COLOURS; return { paint: new THREE.Color(list[(i * 7 + 3) % list.length]), dip: 0, dipV: 0, roll: 0, brake: 0, left: 0, right: 0, old: 0 }; });
+    this.looks = cars.map((c, i) => { return { paint: colourOf(c, i), dip: 0, dipV: 0, roll: 0, brake: 0, left: 0, right: 0, old: 0 }; });
     this.clock = 0;
   }
   draw(dt, d, show, heading) {

@@ -35,7 +35,7 @@ import { night, dusk, high, flash, dash, Mirror, level as roadLevel } from './ni
 import { Z, latOf, lonOf } from './atlas.js';
 import { Traffic } from './traffic.js';
 import { Streets } from './streets.js';
-import { Fleet } from './vehicles.js';
+import { Fleet, colourOf } from './vehicles.js';
 import { People } from './people.js';
 import { CROWD, KERB } from './town.js';
 import { UNITS as FRONTS, KIOSKS } from './units.js';
@@ -614,9 +614,19 @@ let crashTimer = 0, bikeBody, doll, loosen = 0.1;
 const legs = new Legs(), LIMP = [1, 1];
 const bikeHolder = new THREE.Group();
 scene.add(bikeHolder);
+let guard = 0, grace = 0; // when his shield is ready again, and until when nothing can hurt him
+function shielded(message) {
+  const again = clock < grace; if (!again && (!power('shield') || clock < guard || /lava|void|buried|fell off/i.test(message))) return false;
+  const v = ride.speed, high = ride.height, wall = /^Into|^Hit a (?!car|meteor)/.test(message); ride = stand(); ride.height = Math.max(ride.height, high); ride.speed = wall ? 0 : Math.max(12, v * 0.8); G.ride = ride; glide.forget(); body = new Body(); tricks.forEach(k => { k.on = false; });
+  if (again) return true;
+  guard = clock + 20; grace = clock + 1.8; bubble.t = 1; toast('Shield held', 'good', 1400); thud(0.6, 300, 0.3); whoosh(0.8, 500); buzz([40, 30, 60]); return true;
+}
+const bubble = new THREE.Mesh(new THREE.SphereGeometry(4.6, 40, 26), new THREE.ShaderMaterial({ uniforms: { much: { value: 0 }, t: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'varying vec3 n,e,p;void main(){p=position;vec4 m=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);e=normalize(-m.xyz);gl_Position=projectionMatrix*m;}', fragmentShader: 'uniform float much,t;varying vec3 n,e,p;void main(){float r=pow(1.-abs(dot(normalize(n),normalize(e))),3.),h=.7+.3*sin(p.y*5.+sin(p.x*4.+t*2.)+t*3.);gl_FragColor=vec4(vec3(.25,.75,1.)*r*h*much,1.);}' }));
+bubble.visible = false; bubble.t = 0; bubble.frustumCulled = false; scene.add(bubble);
 function crash(message, out) { // out: into the wall, if it was one
   scratch(0.03 + Math.min(0.07, ride.speed * 0.0006));
   if (mode !== 'ride') return;
+  if (shielded(message)) return;
   mode = 'crash';
   why = message;
   job?.tell('crash'); game?.done === undefined && game?.g.crash?.(message);
@@ -885,6 +895,22 @@ function launch(up_, spin_ = 0) {
 }
 const way_ = (far, across) => { const p = free ? { x: here.x - Math.sin(here.yaw) * far + Math.cos(here.yaw) * across, z: here.z - Math.cos(here.yaw) * far - Math.sin(here.yaw) * across } : (([px, pz]) => ({ x: px, z: pz }))(spotAt(d + far, clamp(x + across, -30, 30))); return p; };
 let howl = 0;
+let sky = null; // js/sky.js, once the game has started
+function overhead(dt, out, o) {
+  const swap = power('flip') && (mode === 'ride' || mode === 'crash') && !page; if (swap !== overhead.swap) { overhead.swap = swap; renderer.domElement.style.transform = swap ? 'scaleX(-1)' : ''; }
+  const on = power('shield') && mode === 'ride', ready_ = clock >= guard, hit = bubble.t = Math.max(0, bubble.t - dt * 0.7); bubble.visible = on && (ready_ || hit > 0); if (bubble.visible) { bike.root.localToWorld(bubble.position.copy(bike.middle)).y += 1.2; bubble.material.uniforms.much.value = (ready_ ? 0.42 : 0) + hit * 2; bubble.material.uniforms.t.value = clock; bubble.scale.setScalar(1 + (1 - hit) * (ready_ ? 0 : 0.9)); }
+  if (!sky) return; const p = o.from, open_ = out && !(abroad.arena && (abroad.arena.spec.sky || abroad.arena.spec.dark));
+  sky.step(dt, { x: p.x, y: floor(), z: p.z, yaw: free ? here.yaw : place(d).yaw }, open_, { banner: save.best > 1 ? `${(save.name || 'BEST WHEELIE').toUpperCase()}: ${save.best.toFixed(1)} SECONDS ON ONE WHEEL` : 'GET THAT FRONT WHEEL UP', speed: `${mph(ride.speed)} ${per().toUpperCase()}`, line: score.active && score.time > 1 ? `${score.time.toFixed(0)}S UP` : `BEST ${save.best.toFixed(0)}S` }); sky.tumble(dt);
+  if (power('saucer') && out) { if (sky.hunt(dt, o)) { launch(27, 0.25); flow = 1; move('Beamed up', 200); } } else if (sky.ufo.visible) sky.away();
+}
+// The horn as a weapon: everything ahead of him that drives is thrown out of the way.
+function blast() {
+  if (!sky || mode !== 'ride' || clock < blast.next) return; blast.next = clock + 1.2; let n = 0; const at_ = free ? V(here.x, floor(), here.z) : axle(), f = V(way_(20, 0).x - at_.x, 0, way_(20, 0).z - at_.z).normalize();
+  const go = (c, px, py, pz, yaw) => { const dx = px - at_.x, dz = pz - at_.z, far = Math.hypot(dx, dz), on = dx * f.x + dz * f.z; if (on < -4 || on > 150 || far > 155 || Math.abs(dx * f.z - dz * f.x) > 26 || n > 7) return false; n++; sky.fling({ kind: c.kind, paint: colourOf(c, (free ? streets.cars : cars).indexOf(c)), x: px, y: py, z: pz, yaw }, V(dx, 0, dz).normalize().lerp(f, 0.5)); return true; };
+  if (free) { for (const c of streets.cars) if (c.on && go(c, (c.fx + c.bx) / 2, c.fy || floor(), (c.fz + c.bz) / 2, Math.atan2(c.bx - c.fx, c.bz - c.fz))) streets.send(c, here); } else for (const c of cars) if (c.on) { const g = gap(d, c.d); if (Math.abs(g) > 200) continue; const q = spotAt(c.d, c.x); if (go(c, q[0], 0, q[1], q[2] + (c.dir < 0 ? Math.PI : 0))) c.on = false; }
+  thud(1, 70, 0.7); whoosh(1, 260); shake = Math.max(shake, 0.6); buzz([60, 30, 90]); puff(axle(1), f.clone().multiplyScalar(60), 12, 2); if (n) { earn(n * 4); move(n > 1 ? `${n} cars blown away` : 'Car blown away', n * 15); }
+}
+blast.next = 0;
 function empower(dt) {
   neon = power('neon') && mode !== 'menu' ? Math.min(2000, neon + dt * (90 + neon * 1.6)) : 0;
   const riding_ = mode === 'ride', p = axle(), up_ = Math.max(floor(), 0), o = { ahead: way_, height: (px, pz) => free ? land.height(px, pz) : 0, from: p, eye: camera.position, neon: neon > 0, speed: riding_ ? ride.speed : 0, dark: night.value ? 1 : dusk.value * 0.4 + storm.value * 0.4, loose: riding_ && ride.height * UNITS - up_ < 26 };
@@ -911,6 +937,7 @@ function empower(dt) {
     }
   } else if (meteors.all.some(m => m.on)) meteors.hide();
   if (power('flames') && riding_) flames.step(dt, clock, rearSpot(0.02), !ride.air && (ride.speed > 14 || ride.burn > 0.5), ride.burn > 0.5); else if (flames.mesh.visible) flames.step(0, clock, p, false);
+  overhead(dt, out, o);
   smokeHex = SHOP.smoke[save.fit.smoke || 0]?.hex || '';
   fireworks.high.value = high.value;
   for (const b of fireworks.step(dt)) { const far = Math.hypot(b.x - p.x, b.z - p.z); setTimeout(() => thud(clamp(0.75 - far / 700, 0.12, 0.6), 130, 0.9), far * 1.2); }
@@ -978,6 +1005,7 @@ function readInput(dt) {
   if (robot) { const o = auto.step(dt, ride, { gas, stop, weight: clamp(weight, -1, 1) }, motor().top); gas = o.gas; stop = Math.max(stop, o.stop); weight = o.weight; } else auto.rest();
   input.throttle += (gas * (1 - stop) - input.throttle) * ease(12);
   input.brake += (stop - input.brake) * ease(12);
+  if (overhead.swap) steer = -steer;
   input.steer += (clamp(steer, -1, 1) - input.steer) * ease(14);
   input.weight += (clamp(weight, -1, 1) - input.weight) * ease(18);
   const off = buttonOf(save.pad.map, 'off'), dial = buttonOf(save.pad.map, 'radio');
@@ -1005,7 +1033,7 @@ function doTricks(dt) {
     for (const o of tricks) if (o !== k && o.on) { o.on = false; o.spent = true; }
     // He hangs off to the side he is steering for, or else keeps his right hand on the gas. Watched from the side, it is this side.
     const side = k.i !== DRAG || flying ? -k.side : Math.abs(input.steer) > 0.25 ? Math.sign(input.steer) : view === 2 ? 1 : -1;
-    Object.assign(k, { on: true, air: flying, t: 0, side, paid: false, knocks: 0 });
+    Object.assign(k, { on: true, air: flying, t: 0, side, paid: false, seen: false, knocks: 0 });
     whoosh(0.25, 700);
   }
   let paying = 0;
@@ -1013,6 +1041,7 @@ function doTricks(dt) {
     if (!k.on) continue;
     const before = k.t, { name } = TRICKS[k.i][k.air ? 'air' : 'ground'];
     k.t += dt;
+    if (game && k.t > HOLD && !k.seen) { k.seen = true; game.tried = name; } // what he did, on one wheel or two
     if (!k.air && (!lifted || k.i === DRAG && !input.palm)) continue; // on two wheels it is only practice, and a drag needs his hand on the road
     if (!k.paid && k.t > HOLD) {
       k.paid = true;
@@ -1201,7 +1230,7 @@ let honked = 0;
 $('dash').addEventListener('pointerdown', e => { e.preventDefault(); if (!paused && mode === 'ride') honk(); });
 function honk() {
   if (clock - honked < 0.25) return;
-  honked = clock;
+  honked = clock; if (power('blast')) blast();
   if (!sound(SHOP.horn[save.fit.horn || 0]?.kind)) { horn(false, 0.9, false, 0.22); setTimeout(() => horn(false, 0.9, false, 0.4), 170); }
   buzz(20);
   if ((abroad.on ? abroad : people).nearest < 60) { cheer(0.45); if (Math.random() < 0.6) whistle(0.4); }
@@ -1333,6 +1362,7 @@ function cityCars(dt) {
 }
 // Riding into one, or it into him. Slowly, and he is only pushed aside.
 function cityHit() {
+  if (power('ghost')) return false;
   const s = Math.sin(here.yaw), c = Math.cos(here.yaw), v = velocity();
   for (const car of streets.cars) {
     if (!car.on || Math.hypot(car.fx - here.x, car.fz - here.z) > 26) continue;
@@ -1445,6 +1475,7 @@ function drive(dt) {
     if (along > car.len + 30) { car.passed = car.passed && along < 200; continue; }
     const dx = Math.abs(at.x - traffic.middle(car, -car.dir * ahead)), beside = dx < car.wide + 0.55 && along < car.len + 2.2;
     const clear = ride.air && (ride.height - UP + 0.24) * UNITS > car.tall + 0.2; // over the roof
+    if (beside && !clear && power('ghost')) { if (!car.passed) { car.passed = true; whoosh(0.5, 300); } continue; }
     if (beside && !clear) { car.hit = 4; crash('Hit a car'); return; }
     if (car.passed) continue;
     const rush = Math.abs(at.v - car.dir * car.v), space = dx - car.wide;
@@ -2930,8 +2961,8 @@ const G = {
   rumble(v) { if (!calm) shake = Math.max(shake, v * 0.45); }, burn(dt) { if (Math.random() < dt * 30) emit(axle(0.2), V(0, 9, 0), 3, 10); if (!calm) shake = Math.max(shake, 0.25); },
   shove(c) { thud(0.6, 190, 0.2); buzz(40); if (!calm) shake = Math.max(shake, 0.5); scuff(); ride.speed *= 0.93; },
   put(px, pz, yaw) { Object.assign(here, { x: px, z: pz, yaw, bend: 0 }); Object.assign(safe, here, { level: floor() }); been.length = 0; glide.forget(); settle(); fillTraffic(); camYaw = yaw; },
-  forget() { if (game) game.moves.length = 0; }, did: name => game.moves.includes(name), moves: () => game.moves.splice(0),
-  lastTrick: () => game.moves.splice(0).find(n => TRICKS.some(t => t.ground.name === n || t.air.name === n)),
+  forget() { if (game) { game.moves.length = 0; game.tried = null; } }, did: name => game.moves.includes(name), moves: () => game.moves.splice(0),
+  lastTrick: () => { const n = game.tried; game.tried = null; return n; },
   mate: i => gang.crew.mates[i], best: v => record_(v),
   at(to, side) { d = to; glide.forget(); settle(); x = camX = side; fillTraffic(); follow(); }, race: o => friends.say(o), racers: n => [...friends.all.values()].filter(f => f.race?.n === n).map(f => ({ name: f.card.name, far: f.race.far + (f.race.time || f.race.out || !f.on || !f.race.far ? 0 : f.ride.speed * clamp((performance.now() - f.heard) / 1000, 0, 1)), time: f.race.time, out: f.race.out })), get call() { return call_; },
   rival(name, pace, ahead = 0) {
@@ -3294,6 +3325,7 @@ loading.done();
 if (!save.muted) prime();
 last = performance.now();
 requestAnimationFrame(loop);
+import('./sky.js').then(m => { sky = new m.Sky(scene); sky.step(0, { x: 0, y: 0, z: 0, yaw: 0 }, false, {}); });
 friends.card = card();
 if (save.tilt) tiltOn(typeof DeviceOrientationEvent !== 'undefined' && !DeviceOrientationEvent.requestPermission);
 if (!DEMO && (save.mine || save.paint || save.crewname || save.crewcoat || save.pal || save.dog)) making();
@@ -3317,7 +3349,7 @@ setTimeout(function next() {
 }, 1500);
 
 // Used by tests/browser.js
-window.game = { hat: n => { give(save, 'head', n); putOn(save, 'head', SHOP.head.findIndex(o => o.name === n)); dressAll(); }, wild, treats, phone, show, stick, play, get playing() { return game; }, G, abroad, fly, get chart() { return chart; }, dressAll, kit, thrills, finery, begin, round, kerbside, ghost, pool, suit, hour, get gold() { return goldCar; }, set goldAt(v) { goldAt = v; }, set film(n) { film_ = n; }, act, honk, flames, fireworks, puffs, trophies, get heading() { return heading; }, set heading(v) { heading = v; }, get kickoff() { return kickoff; }, rewind, remembered, launch, echoes, twister, meteors, get powers() { return { neon, past, charge }; }, paint, walker, rooms, walls, talk, people, furnish, getOff, getOn, dismount, saddle, lift, greet, knocked, FRONTS, get near() { return near; }, get hop() { return hop; }, get fallen() { return fallen; }, get park() { return park; }, fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt, back) { world.tick(dt, camera); tick(dt, back); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
+window.game = { get sky() { return sky; }, blast, crash, hat: n => { give(save, 'head', n); putOn(save, 'head', SHOP.head.findIndex(o => o.name === n)); dressAll(); }, wild, treats, phone, show, stick, play, get playing() { return game; }, G, abroad, fly, get chart() { return chart; }, dressAll, kit, thrills, finery, begin, round, kerbside, ghost, pool, suit, hour, get gold() { return goldCar; }, set goldAt(v) { goldAt = v; }, set film(n) { film_ = n; }, act, honk, flames, fireworks, puffs, trophies, get heading() { return heading; }, set heading(v) { heading = v; }, get kickoff() { return kickoff; }, rewind, remembered, launch, echoes, twister, meteors, get powers() { return { neon, past, charge }; }, paint, walker, rooms, walls, talk, people, furnish, getOff, getOn, dismount, saddle, lift, greet, knocked, FRONTS, get near() { return near; }, get hop() { return hop; }, get fallen() { return fallen; }, get park() { return park; }, fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt, back) { world.tick(dt, camera); tick(dt, back); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === window.top && 'serviceWorker' in navigator && location.protocol === 'https:') {

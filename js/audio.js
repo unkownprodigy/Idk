@@ -149,6 +149,10 @@ const HORNS = {
   tune: () => { [[392, 0], [392, 0.13], [392, 0.26], [523, 0.39], [659, 0.65], [392, 0.91], [392, 1.04], [392, 1.17], [523, 1.3], [659, 1.56]].forEach(([f, from], i) => { const long = f > 500 ? 0.22 : 0.1; beep('sawtooth', f, 0.12, from, long, 0.99); beep('square', f * 1.5, 0.05, from, long, 0.99); }); }, // La Cucaracha: nobody owns it
   duck: () => { for (const from of [0, 0.2]) { beep('sawtooth', 620, 0.17, from, 0.14, 0.62); beep('square', 930, 0.07, from, 0.13, 0.6); } },
   stadium: () => { for (const [from, long] of [[0, 0.12], [0.17, 0.12], [0.34, 0.12], [0.51, 0.85]]) for (const f of [466, 470, 587, 698]) beep('sawtooth', f, 0.075, from, long, 0.985); },
+  police: () => { for (let i = 0; i < 3; i++) { beep('sawtooth', 620, 0.1, i * 0.34, 0.18, 2.1); beep('sawtooth', 1300, 0.1, i * 0.34 + 0.17, 0.18, 0.48); } },
+  ice: () => { [[1319, 0], [1568, 0.16], [1319, 0.32], [1047, 0.48], [1175, 0.64], [1319, 0.8], [1047, 0.96]].forEach(([f, from]) => { beep('sine', f, 0.2, from, 0.3, 0.998); beep('sine', f * 2, 0.07, from, 0.16, 0.998); }); },
+  ship: () => { for (const f of [73, 110, 147, 185]) beep('sawtooth', f, 0.13, 0, 1.7, 0.985); beep('sine', 55, 0.3, 0, 1.7, 0.98); },
+  robot: () => { [[220, 1.6], [440, 0.5], [330, 2], [880, 0.4], [587, 1.3]].forEach(([f, bend], i) => beep('square', f, 0.11, i * 0.11, 0.1, bend)); },
   laser: () => { for (const from of [0, 0.13, 0.26]) beep('square', 1900, 0.12, from, 0.12, 0.09); },
 };
 export function sound(name) { if (!ctx || !HORNS[name]) return false; HORNS[name](); return true; }

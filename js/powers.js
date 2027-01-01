@@ -12,6 +12,11 @@ export const POWERS = [
   { id: 'meteors', name: 'Meteor shower', about: 'Ride the blast, but not right under one' },
   { id: 'flames', name: 'Fire tires', about: 'Your back wheel leaves the road burning' },
   { id: 'fireworks', name: 'Fireworks', about: 'Big tricks and paid combos light up the sky' },
+  { id: 'shield', name: 'Shield', about: 'Shrugs off one crash, then needs 20 seconds' },
+  { id: 'ghost', name: 'Ghost rider', about: 'Ride straight through the traffic' },
+  { id: 'blast', name: 'Shock horn', about: 'Honk, and the cars in front fly away' },
+  { id: 'saucer', name: 'Flying saucer', about: 'Ride into its light and up you go' },
+  { id: 'flip', name: 'Mirror world', about: 'Left is right and right is left' },
 ];
 const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), TAU = Math.PI * 2;
 const glowing = o => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...o });

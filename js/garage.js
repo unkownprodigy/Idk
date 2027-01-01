@@ -73,6 +73,11 @@ export const EXCLUSIVE = [
 export const PAINTED = SHOP.wrap.push({ name: 'Your own', cost: 0 }) - 1; // the wrap he painted: see make.js
 for (const name of ['Yellow cab', 'Tricolore', 'Rising sun', 'Stars', 'Riviera']) SHOP.wrap.push({ name, cost: null, how: 'Stamps' }); // for finishing a city: see passport.js
 for (const [name, kind, how] of [['Santa hat', 'santa', 'Christmas'], ['Witch hat', 'witch', 'Halloween'], ['Straw hat', 'straw', 'Summer']]) SHOP.head.push({ name, kind, cost: null, how }); // for finding all that a season laid out: see season.js
+for (const [name, kind, cost] of [['Cowboy hat', 'cowboy', 900], ['Bucket hat', 'bucket', 450], ['Party hat', 'party', 300]]) SHOP.head.push({ name, kind, cost });
+for (const [name, kind, cost] of [['Police', 'police', 1400], ['Ice cream van', 'ice', 800], ['Ship', 'ship', 2000], ['Robot', 'robot', 700]]) SHOP.horn.push({ name, kind, cost });
+SHOP.pegs.push(...parts([['Training wheels', 800, 'training', '#c0161e']]).slice(1));
+SHOP.rack = parts([['Pizza box', 300, 'pizza'], ['Surf board', 1200, 'surf'], ['Boom box', 1500, 'boom'], ['Taxi sign', 900, 'taxi'], ['Teddy bear', 700, 'teddy'], ['Rocket', 5000, 'rocket']]);
+SHOP.cover = parts([['Carbon', 1400, 'carbon'], ['Chrome', 2200, 'chrome'], ['Hypno', 1200, 'hypno'], ['Smiley', 900, 'smile'], ['Pizza', 1100, 'pizza'], ['Saw blade', 2600, 'saw']]);
 export const coin = '<svg class="ryd" aria-hidden="true"><use href="#i-ryd"/></svg>';
 const PARTS = ['skin', 'hair', 'dye', 'beard', 'face', 'build', 'head', 'shell', 'top', 'legs', 'shoes', 'gloves']; // what a whole rider changes
 const placeOf = (kind, name) => Math.max(0, SHOP[kind].findIndex(o => o.name === name));
@@ -83,7 +88,7 @@ const TABS = [
   ['Clothes', [['head', 'Headwear'], ['shell', 'Its color'], ['top', 'Hoodie'], ['legs', 'Pants'], ['shoes', 'Shoes'], ['gloves', 'Gloves'], ['back', 'On his back']]],
   ['Looks', []],
   ['Upgrades', []],
-  ['Parts', [['flag', 'Flag and whip'], ['mirrors', 'Mirrors'], ['lamps', 'Extra lamps'], ['screen', 'Windscreen'], ['guards', 'Hand guards'], ['auto', 'Auto wheelie'], ['phone', 'On the bars'], ['pipe', 'Pipes'], ['crash', 'Crash bars'], ['pegs', 'Axle pegs'], ['bags', 'Bags'], ['plate', 'Number plate'], ['charm', 'Hang something']]],
+  ['Parts', [['flag', 'Flag and whip'], ['mirrors', 'Mirrors'], ['lamps', 'Extra lamps'], ['screen', 'Windscreen'], ['guards', 'Hand guards'], ['auto', 'Auto wheelie'], ['phone', 'On the bars'], ['pipe', 'Pipes'], ['crash', 'Crash bars'], ['pegs', 'Axle pegs'], ['cover', 'Wheel covers'], ['rack', 'On the tail'], ['bags', 'Bags'], ['plate', 'Number plate'], ['charm', 'Hang something']]],
 ];
 const ORDER = [0, 1, 6, 2, 3, 4, 5]; // as they stand along the top
 export const onHim = tab => tab >= 2 && tab < 6; // pages where he is what one looks at

@@ -9,6 +9,7 @@ import { PLACES } from './maps.js';
 import { school } from './school.js';
 import { duel } from './split.js';
 import { live } from './live.js';
+import { bowling, slalom, carJump, lights, memory, speedTrap, balloons, coinRush, coffee, stoppies } from './party.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), pick = l => l[Math.random() * l.length | 0], TAU = Math.PI * 2, near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const clockOf = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
@@ -226,6 +227,16 @@ const ENTRIES = [
   ['Jobs', 'taxi', 'Taxi', 'They hold on. Tips for wheelies', 'coast', points, 0, carry(false)],
   ['Jobs', 'food', 'Food run in Tokyo', 'Hot noodles through Shibuya', 'Shibuya', points, 0, carry(true)],
   ['Jobs', 'show', 'Stunt show', '90 seconds, three judges, a full house', { arena: 'stadium' }, v => `${v.toFixed(1)}`, 0, show],
+  ['Party', 'bowling', 'Bike bowling', 'You are the ball. Five throws', { arena: 'airfield' }, points, 0, bowling],
+  ['Party', 'slalom', 'Slalom', 'Twenty-two gates, mind the cones', { arena: 'airfield' }, v => `${v} s`, 1, slalom],
+  ['Party', 'cars', 'Car jump', 'Jump a row of cars. It gets longer', { arena: 'airfield' }, v => `${v} cars`, 0, carJump],
+  ['Party', 'lights', 'Red light, green light', 'Move on red and you go back', { arena: 'airfield' }, v => `${v} s`, 1, lights],
+  ['Party', 'memory', 'Trick memory', 'Watch the tricks, then do them in order', 'road', v => `${v} tricks`, 0, memory],
+  ['Party', 'speed', 'Perfect speed', 'Cross each line at just the right speed', { arena: 'airfield' }, points, 0, speedTrap],
+  ['Party', 'balloons', 'Balloon pop', 'Sixty seconds. The gold ones are high up', { arena: 'airfield' }, points, 0, balloons],
+  ['Party', 'coins', 'Coin rush', 'Coins count double on one wheel', { arena: 'airfield' }, v => `${v} coins`, 0, coinRush],
+  ['Party', 'coffee', 'Hot coffee', 'Get it there without spilling', 'road', v => `${v}%`, 0, coffee],
+  ['Party', 'stoppie', 'Longest stoppie', 'How far can you go on the front wheel?', { arena: 'airfield' }, v => `${v} m`, 0, stoppies],
 ];
 const HOUR = { manhattan: 2, tokyo: 2, food: 2, chase: 2, zombies: 2, bridge: 1, drag: 2 };
 export const GAMES = ENTRIES.map(([group, id, name, about, where, read, less, make]) => ({ group, id, name, about, read, less: !!less, make, hour: HOUR[id], where: typeof where === 'string' && !['coast', 'road'].includes(where) ? spotOf(where) : where }));

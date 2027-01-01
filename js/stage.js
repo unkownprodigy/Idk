@@ -8,6 +8,7 @@ import { People } from './people.js';
 import { model, carPaint } from './vehicles.js';
 import { broadleaf } from './city.js';
 import { rise } from './arena.js';
+import { airfield } from './airfield.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), M = new THREE.Matrix4(), ROWS = 8;
 // What each surface looks like, in paces across it: q.
@@ -150,7 +151,7 @@ export class Stage {
       const clear = s.glass ? { color: '#1a2730', metalness: 0.3, roughness: 0.04, emissive: '#ffb870', emissiveIntensity: 0.3 } : null, map = s.window ? canvasTexture(512, 512, (g, w, h) => { const r = g.createLinearGradient(0, 0, 0, h); r.addColorStop(0, '#9ccdf5'); r.addColorStop(1, '#e9f4fb'); g.fillStyle = r; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(255,255,255,.9)'; for (const [x, y, k] of [[130, 150, 46], [180, 135, 60], [240, 155, 44], [350, 260, 40], [400, 250, 50]]) { g.beginPath(); g.arc(x, y, k, 0, 7); g.fill(); } g.fillStyle = '#f4f2ea'; for (const q of [0, 244, 488]) { g.fillRect(q, 0, 24, h); g.fillRect(0, q, w, 24); } }) : s.text && text(s.text, s.back, s.color, s.w, s.h);
       const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.5, ...(map && { map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: s.window ? 0.9 : s.lit ? 0.9 : 0.06 }), ...clear }); this.own.push(mat); if (map) this.own.push(map); const o = put(new THREE.PlaneGeometry(s.w, s.h), mat, false); o.position.set(s.x, s.y, s.z); o.rotation.y = s.yaw + (s.yaw === Math.PI ? Math.PI : Math.abs(s.yaw) === Math.PI / 2 ? Math.PI : 0);
     }
-    this.plants(spec, put);
+    this.plants(spec, put); if (spec.airfield) airfield(spec, put, skinOf, this.world.parts.trims);
     for (const [x, z, yaw, color, kind] of spec.cars) { const geo = model(kind, true), one = (k, v) => geo.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(v), v.length)); one('paint', new THREE.Color(color).toArray()); one('lamps', [0, 0, 0, 0]); one('motion', [0, 0, 0, 0.3]); const o = new THREE.InstancedMesh(geo, carPaint(), 1); o.setMatrixAt(0, new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z)); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; this.group.add(o); this.own.push(geo); }
   }
   plants(spec, put) {

@@ -39,7 +39,7 @@ function table(i) {
   t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
   return t;
 }
-export const FILMS = ['None', 'Noir', 'Golden', 'Ice', 'Old print', 'Pop', 'Miami', 'Home video'];
+export const FILMS = ['None', 'Noir', 'Golden', 'Ice', 'Old print', 'Pop', 'Miami', 'Home video', 'Comic', 'Pixels', 'Night vision', 'Heat camera'];
 export class Lens {
   constructor(renderer) {
     this.renderer = renderer;
@@ -245,6 +245,10 @@ export class Lens {
           else if(film<4.5) c=mix(vec3(.14,.09,.1),vec3(.98,.92,.78),mix(vec3(grey),c,.55)); // old print
           else if(film<5.5){ c=mix(vec3(grey),c,1.55); c=clamp(c,0.,1.); c=mix(c,c*c*(3.-2.*c),.55); } // pop
           else if(film<6.5){ vec3 lo=vec3(.09,.02,.2), mid=vec3(.93,.16,.5), hi=vec3(1.,.85,.42); c=grey<.45?mix(lo,mid,grey/.45):mix(mid,hi,(grey-.45)/.55); c=mix(c,vec3(1.),smoothstep(.93,1.,grey)); } // miami
+          else if(film>7.5&&film<8.5){ vec3 f=vec3(.3,.59,.11); vec2 q=px*1.3; float l=dot(texture2D(map,at-vec2(q.x,0.)).rgb,f)-dot(texture2D(map,at+vec2(q.x,0.)).rgb,f), u=dot(texture2D(map,at-vec2(0.,q.y)).rgb,f)-dot(texture2D(map,at+vec2(0.,q.y)).rgb,f); vec3 flat_=mix(vec3(grey),c,1.6)*((floor(grey*5.)+.75)/5./max(grey,.02)); vec2 dot_=fract(mat2(.7,.7,-.7,.7)*gl_FragCoord.xy/7.)-.5; flat_*=1.-.3*step(length(dot_),.42*(1.-grey))*step(grey,.6); c=clamp(flat_,0.,1.)*(1.-smoothstep(.07,.2,length(vec2(l,u)))); } // comic
+          else if(film>8.5&&film<9.5){ vec2 n=vec2(192.*aspect,192.); vec3 s=texture2D(map,(floor(at*n)+.5)/n).rgb; c=floor(s*7.+.5+(mod(floor(at.x*n.x)+floor(at.y*n.y),2.)-.5)*.5)/7.; } // pixels
+          else if(film>9.5&&film<10.5){ float g=pow(grey,.6)*1.25+(grit(at*731.+fract(clock*.13))-.5)*.14; c=vec3(.16,1.,.3)*g*(.9+.1*sin(at.y*700.))*smoothstep(.78,.5,length((at-.5)*vec2(min(aspect,1.3),1.))); } // night vision
+          else if(film>10.5){ float h=clamp(grey*1.15,0.,1.); c=h<.25?mix(vec3(.02,.0,.14),vec3(.33,.02,.55),h*4.):h<.5?mix(vec3(.33,.02,.55),vec3(.9,.13,.25),h*4.-1.):h<.75?mix(vec3(.9,.13,.25),vec3(1.,.68,.1),h*4.-2.):mix(vec3(1.,.68,.1),vec3(1.,1.,.86),h*4.-3.); } // heat camera
           else { float line=.9+.1*sin(at.y*900.); c=vec3(texture2D(map,at+vec2(.0035,0.)).r,c.g,texture2D(map,at-vec2(.0035,0.)).b)*.55+c*.45; c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,.8)*line*vec3(1.03,1.,.96)+.02; } // home video
         }
         c*=1.-r*r*.24;

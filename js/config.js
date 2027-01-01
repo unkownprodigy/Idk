@@ -205,6 +205,14 @@ export const COLORS = [
   { name: 'Purple', hex: '#6a33c4', cost: 1800 },
   { name: 'Chrome', hex: '#dfe3e8', cost: 9000 },
   { name: 'Gold', hex: '#d9a62e', cost: 16000 },
+  { name: 'Hot pink', hex: '#ff2f92', cost: 1800 },
+  { name: 'Mint', hex: '#8fe3c0', cost: 1500 },
+  { name: 'Navy', hex: '#16264f', cost: 1200 },
+  { name: 'Army', hex: '#55603a', cost: 1200 },
+  { name: 'Burgundy', hex: '#5e1020', cost: 1500 },
+  { name: 'Sand', hex: '#c7ab7c', cost: 1000 },
+  { name: 'Teal', hex: '#0f8f93', cost: 1500 },
+  { name: 'Copper', hex: '#b5683a', cost: 9000 },
 ];
 export const metric = { on: false }; // kilometres instead of miles
 export const mph = v => Math.round(v / 3 * (metric.on ? 3.6 : 2.237)), per = () => metric.on ? 'km/h' : 'mph';
@@ -213,4 +221,4 @@ export const miles = v => metric.on ? `${(v / 3000).toFixed(1)} km` : `${(v / 3 
 // On Steam (steam/) these three have names of their own.
 if (globalThis.desktop) for (const [model, name] of [['surron', 'Wisp'], ['macfox', 'Stoop X'], ['super73', 'Boardwalk'], ['bee', 'Wisp Ultra']]) BIKES.find(b => b.model === model).name = name;
 // What the ways to play are called (games.js, which is only fetched when it is needed).
-export const GAME_NAMES = { chase: 'Police chase', cop: 'Be the cop', manhattan: 'Outrun the cops in Manhattan', rideout: 'Bike life rideout', bike: 'Game of BIKE', drag: 'Drag race', moto: 'Motocross', street: 'Street race', paris: 'Paris street race', tokyo: 'Tokyo street race', endless: 'Endless run', lava: 'The floor is lava', hill: 'Hill climb', snow: 'Avalanche', zombies: 'Zombie night', bridge: 'Wheelie the Brooklyn Bridge', taxi: 'Taxi', food: 'Food run in Tokyo', show: 'Stunt show' };
+export const GAME_NAMES = { bowling: 'Bike bowling', slalom: 'Slalom', cars: 'Car jump', lights: 'Red light, green light', memory: 'Trick memory', speed: 'Perfect speed', balloons: 'Balloon pop', coins: 'Coin rush', coffee: 'Hot coffee', stoppie: 'Longest stoppie', chase: 'Police chase', cop: 'Be the cop', manhattan: 'Outrun the cops in Manhattan', rideout: 'Bike life rideout', bike: 'Game of BIKE', drag: 'Drag race', moto: 'Motocross', street: 'Street race', paris: 'Paris street race', tokyo: 'Tokyo street race', endless: 'Endless run', lava: 'The floor is lava', hill: 'Hill climb', snow: 'Avalanche', zombies: 'Zombie night', bridge: 'Wheelie the Brooklyn Bridge', taxi: 'Taxi', food: 'Food run in Tokyo', show: 'Stunt show' };

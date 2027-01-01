@@ -306,6 +306,22 @@ function home({ level = 0, decor = [], bikes = 2, crew = '', wall = 0, deck = 0 
 }
 
 // hour: 0 sunset, 1 day, 2 night, 5 snow. far: how far one can see.
+// ---- An old airfield: a runway to do what one likes on, hangars along one side, ramps along the other.
+function airfield() {
+  const s = kit(23); s.half = [420, 1480]; s.start = { x: 0, z: 1250, yaw: 0 }; s.jump = { x: -170, z: 500 }; s.airfield = true; s.fence = 8;
+  const hard = (x, z) => Math.abs(x) < 72 || x < -72 && x > -262 && Math.abs(z) < 980 || x > 72 && x < 250 && Math.abs(z - 200) < 420 || Math.abs(z) > 1200 && Math.abs(x) < 110;
+  s.tint = (x, z) => Math.abs(x) < 72 ? '#5d6064' : hard(x, z) ? '#86878a' : '#59683c'; s.firm = 1;
+  s.ramp(s.jump.x, s.jump.z + 19.5, 'big'); s.ramp(-215, -330, 'kicker'); s.ramp(-130, -330, 'mega'); s.ramp(-215, -700, 'table', PI);
+  for (const z of [20, 200, 380]) { s.box(330, z, 110, 120, 42, { set: 'metal', color: '#9aa3a8' }); s.hangar = [...s.hangar || [], [330, z]]; }
+  s.box(330, 560, 30, 30, 96, { set: 'concrete', color: '#c9c6bb' }); s.tower = [330, 560];
+  s.planes = [[165, 60, 2.2, 1.15], [180, 260, 1.4, 1], [150, 470, 2.6, 0.8]]; for (const [x, z, , k] of s.planes) s.post(x, z, 7 * k, 20, 'Into a plane', { bare: true });
+  for (let z = -1400; z <= 1400; z += 100) for (const a of [-1, 1]) s.lamp(a * 74, 1.2, z, '#fff3d6', 5);
+  for (let i = 0; i < 60; i++) { const a = i % 2 ? 1 : -1, x = a * s.random(440, 900), z = s.random(-1500, 1500); s.trees.push([x, z, s.random(0.8, 1.4), 'pine']); }
+  s.signs.push({ x: 274.6, y: 32, z: 200, w: 70, h: 10, yaw: -PI / 2, text: 'REARBOUND AIR', back: '#14181d', color: '#ffffff', lit: true });
+  for (const [x, z] of [[262, 130], [266, 150], [258, 310], [262, 440], [262, 452]]) s.people(x, z, -PI / 2, 'stand');
+  return Object.assign(s, { floor: { set: 'asphalt', color: '#7d7f80', cell: 20 } });
+}
+
 export const ARENAS = [
   { id: 'park', name: 'Skatepark', small: 'Build your own, piece by piece', hour: 1, make: o => park(o.park) },
   { id: 'stadium', name: 'Motocross stadium', small: 'Dirt jumps, a full house, fireworks', hour: 2, make: stadium },
@@ -318,6 +334,7 @@ export const ARENAS = [
   { id: 'volcano', name: 'Volcano island', small: 'Ride up, mind the lava', hour: 0, make: volcano, far: 2 },
   { id: 'site', name: 'Building site', small: 'Girders, hoists and a crane', hour: 1, make: site },
   { id: 'hill', name: 'The hill', small: 'Steeper and steeper', hour: 1, make: hill, far: 2 },
+  { id: 'airfield', name: 'Airfield', small: 'A mile of empty runway', hour: 1, make: airfield },
   { id: 'home', name: 'Your place', small: 'Garage and house, grows with your level', hour: 0, make: o => home(o) },
 ];
 export const arenaOf = id => ARENAS.find(a => a.id === id);
