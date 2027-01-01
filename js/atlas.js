@@ -60,6 +60,11 @@ export function rise(grid, fx, fz) { // fx, fz: 0..1 over the square
 
 // ---------------------------------------------------------------- how each country builds
 const NEW_YORK = { name: 'New York', wide: { primary: 17, secondary: 16, tertiary: 12, minor: 10 }, middle: 1, left: false, trees: 0.45, style: 0 };
+// What the walls of an American city are made of: [share of brick, low houses, towers]
+const WALLS = {
+  west: [0.04, ['#f4ead6', '#f2d9bd', '#e8c9a8', '#f6f2ea', '#d9b694', '#f0c9b4'], [6, 7, 2, 3, 6]], beach: [0, ['#ffd9c9', '#cdeae2', '#fff3cf', '#ffffff', '#f7c9d4', '#cfe3f4'], [6, 7, 6, 2, 7]], bay: [0.15, ['#dfe6e8', '#efe2c8', '#c9d6cf', '#e7cdb9', '#d4cfe0', '#f4f0e6'], [2, 5, 7, 3, 6]],
+  glass: [0.2, ['#e5dccb', '#cdbfa8', '#d8d4cc', '#bfae98'], [2, 3, 2, 3, 2]], creole: [0.3, ['#f0c27a', '#d98e6a', '#a9c7b6', '#e9dfc8', '#c9788a', '#8fb0c6'], [6, 7, 5, 2, 7]], south: [0.72, ['#efe6d8', '#d9cdbd', '#e4d8c4'], [2, 5, 3, 2, 6]], lakes: [0.66, ['#cfc5b6', '#b9ac9a', '#d9cdbd', '#a89f92'], [5, 2, 5, 3, 7]],
+};
 const PARIS = { name: 'Paris', wide: { primary: 15, secondary: 13, tertiary: 10.5, minor: 8 }, middle: 0, left: false, trees: 0.6, style: 1 };
 const TOKYO = { name: 'Tokyo', wide: { primary: 16, secondary: 13, tertiary: 9, minor: 6 }, middle: 0, left: true, trees: 0.3, style: 2 };
 const AMERICA = { name: 'America', wide: { primary: 15, secondary: 13, tertiary: 11, minor: 9.5 }, middle: 1, left: false, trees: 0.3, style: 3 };
@@ -68,7 +73,10 @@ export function country(lat, lon) {
   if (Math.hypot(lat - 40.75, (lon + 73.95) * 0.76) < 0.3) return NEW_YORK;
   if (Math.hypot(lat - 48.857, (lon - 2.345) * 0.66) < 0.13) return PARIS;
   if (lon > 122 && lon < 154 && lat > 24 && lat < 46) return TOKYO;
-  if (lon < -30) return AMERICA;
+  if (lon < -30) return { ...AMERICA, ...[
+    [34.0, -118.3, 0.9, 'west'], [32.8, -117.1, 0.6, 'west'], [37.6, -122.2, 0.7, 'bay'], [25.9, -80.2, 0.8, 'beach'], [27.0, -81.5, 2.5, 'beach'], [36.1, -115.2, 0.5, 'west'], [33.45, -112.0, 0.7, 'west'], [29.76, -95.4, 0.7, 'glass'], [32.8, -96.8, 0.7, 'glass'], [30.0, -90.1, 0.5, 'creole'],
+    [33.75, -84.4, 0.8, 'south'], [41.9, -87.7, 0.8, 'lakes'], [42.35, -83.1, 0.8, 'lakes'], [42.36, -71.06, 0.5, 'lakes'], [39.95, -75.16, 0.5, 'lakes'],
+  ].filter(([a, b, r]) => Math.hypot(lat - a, (lon - b) * 0.82) < r).slice(0, 1).map(([, , , look]) => ({ look, trees: { west: 0.3, beach: 0.4, glass: 0.4, creole: 0.35, south: 0.75, lakes: 0.35, bay: 0.25 }[look], palm: { west: 0.8, beach: 0.85, creole: 0.25, glass: 0.12 }[look] || 0 }))[0] };
   return { ...EUROPE, left: lon < 1.8 && lat > 49.9 && lon > -11 };
 }
 // How dry the open country is there, 0 green to 1 desert.
@@ -167,7 +175,7 @@ function decks(list, u, height, wet) { // list: [{ line, layer, tx, ty }] with `
 // ---------------------------------------------------------------- putting it all together
 // raw: what read() gave for the square. o: { tx, ty, grid, near(dx, dy): a neighbour's, phone, clear: [[x, y, r]] in px where a landmark stands instead }
 export function build(raw, o) {
-  const { tx, ty, grid } = o, side = 2 ** Z, lat = latOf((ty + 0.5) / side), lon = lonOf((tx + 0.5) / side), T = o.size, u = T / E, land = country(lat, lon);
+  const palms = new List(), { tx, ty, grid } = o, side = 2 ** Z, lat = latOf((ty + 0.5) / side), lon = lonOf((tx + 0.5) / side), T = o.size, u = T / E, land = country(lat, lon);
   const H = (px, py) => rise(grid, px / E, py / E);
   const BINS = 3, bins = Array.from({ length: BINS * BINS }, () => ({ walls: null, roofs: null, roads: null, paths: null })), binOf = (px, py) => bins[clamp(py / E * BINS | 0, 0, BINS - 1) * BINS + clamp(px / E * BINS | 0, 0, BINS - 1)];
   const size = o.phone ? 512 : 1024, green = new Uint8Array(size * size).fill(128), water = new Uint8Array(size * size), house = new Uint8Array(size * size), foot = new Uint8Array(size * size);
@@ -295,7 +303,7 @@ export function build(raw, o) {
       const along = (gap, from, f) => { let k = 1; for (let d = from; d < long * u; d += gap) { while (k < P.length - 1 && P[k].s * u < d) k++; const a = P[k - 1], b = P[k], t = clamp((d / u - a.s) / (b.s - a.s || 1), 0, 1); f({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, nx: -b.dy, ny: b.dx, dx: b.dx, dy: b.dy, gap: (a.gap + (b.gap - a.gap) * t) * u }); } };
       const free = (x, y, room) => x > 0 && y > 0 && x < E && y < E && fromStreets(x, y, w) * u > room && !at(house, x, y) && !at(water, x, y);
       const seed = key(w.line[0], w.line[1]), wild = 1 - dense; let i = 0;
-      if (walk > 8 || wild > 0.6 && land.style !== 3) along(27, 14, q => { for (const k of [-1, 1]) { i++; if (q.gap < 24 || chance(seed, i, 1) > land.trees * (w.rank > 1 ? 1.35 : 0.8)) continue; const r = (w.half + (wild > 0.6 ? 14 : 3.2)) / u * k, x = q.x + q.nx * r, y = q.y + q.ny * r; if (free(x, y, 2)) trees.push(x * u, H(x, y), y * u, 0.62 + 0.3 * chance(seed, i, 2)); } });
+      if (walk > 8 || wild > 0.6 && land.style !== 3) along(27, 14, q => { for (const k of [-1, 1]) { i++; if (q.gap < 24 || chance(seed, i, 1) > land.trees * (w.rank > 1 ? 1.35 : 0.8)) continue; const r = (w.half + (wild > 0.6 ? 14 : 3.2)) / u * k, x = q.x + q.nx * r, y = q.y + q.ny * r; if (free(x, y, 2)) (land.palm && chance(seed, i, 12) < land.palm ? palms : trees).push(x * u, H(x, y), y * u, 0.62 + 0.3 * chance(seed, i, 2)); } });
       if (dense > 0.25 || w.rank > 3) { let m = 0; along(96, 40, q => { const k = m++ % 2 ? -1 : 1; if (q.gap < 9) return; const r = (w.half + 1.7) / u * k, x = q.x + q.nx * r, y = q.y + q.ny * r; if (free(x, y, 0.5)) lamps.push(x * u, H(x, y), y * u, Math.atan2(-q.nx * k, -q.ny * k)); }); }
       if (walk && w.half > 11) along(19.5, 20, q => { for (const k of [-1, 1]) { i++; if (q.gap < 26 || chance(seed, i, 3) > (w.rank < 3 ? 0.62 : 0.2)) continue; const r = (w.half - 3.4) / u * k, x = q.x + q.nx * r, y = q.y + q.ny * r; if (fromStreets(x, y, w) * u < 8) continue; const forward = w.one || (k > 0) !== land.left ? 1 : -1; cars.push(x * u, H(x, y), y * u, Math.atan2(-q.dx * forward, -q.dy * forward), Math.floor(chance(seed, i, 4) * 997)); } });
       if (walk > 8) along(46, 23, q => { i++; if (q.gap < 12 || chance(seed, i, 5) > 0.55) return; const k = chance(seed, i, 6) < 0.5 ? 1 : -1, r = (w.half + 5 + 3.5 * chance(seed, i, 7)) / u * k, x = q.x + q.nx * r, y = q.y + q.ny * r; if (free(x, y, 1.5)) folk.push(x * u, H(x, y), y * u, Math.atan2(-q.dx, -q.dy)); });
@@ -340,13 +348,14 @@ export function build(raw, o) {
       else {
         if (blue || darkish) { look = r1 < 0.7 ? 2 : 3; tint = said.map(v => 120 + v * 0.6); } else if (red) { look = r1 < 0.6 ? 0 : 1; tint = said.map(v => 150 + v * 0.45); }
         else if (said) { look = top > 70 ? r1 < 0.35 ? 5 : r1 < 0.6 ? 7 : 6 : r1 < 0.5 ? 6 : 7; tint = said.map(v => Math.min(255, 40 + v * 0.9)); }
+        else if (land.look) { const [brick, low_, high_] = WALLS[land.look]; if (top > 45) { look = high_[r1 * 5 | 0]; tint = look === 2 || look === 3 ? [255, 255, 255] : hex(low_[r2 * low_.length | 0]); } else if (r1 < brick) { look = BRICK[r2 * 5 | 0]; tint = [255, 255, 255]; } else { look = chance(seed, 6) < 0.5 ? 6 : 7; tint = hex(low_[r2 * low_.length | 0]); } }
         else if (top > 85) { look = [2, 3, 2, 5, 6][r1 * 5 | 0]; tint = [255, 255, 255]; } else if (r1 < 0.62) { look = BRICK[r2 * 5 | 0]; tint = [255, 255, 255]; } else { look = r2 < 0.5 ? 6 : 7; tint = hex(STONE[r2 * 5 | 0]); }
         roof = r2 < 0.5 ? [78, 74, 70] : r2 < 0.8 ? [128, 124, 118] : [168, 164, 156];
       }
       if (top < 4.5 && land.style !== 1) look = 6;
-      const [, , bay, floor] = looks[look], S = binOf(cx, cy).walls ||= wall(), R = binOf(cx, cy).roofs ||= { pos: new List(), col: new List(Uint8Array), idx: new List(Uint32Array) };
+      const floor = looks[look][3], bay = look === 9 ? 7.6 : looks[look][2] * (top < 20 ? 0.84 : 1), S = binOf(cx, cy).walls ||= wall(), R = binOf(cx, cy).roofs ||= { pos: new List(), col: new List(Uint8Array), idx: new List(Uint32Array) };
       const slant = land.style === 1 && top > 9 && top < 34 && big > 40 ? 9.5 : 0; // Paris: the top floor is a steep grey roof
-      const y0 = low > 0.5 ? up_ + low * M : ground - 1.5, y1 = up_ + top * M - slant, floors = Math.max(1, Math.round((y1 - (low > 0.5 ? y0 : up_)) / floor)), below = low > 0.5 ? 0 : (up_ - ground + 1.5) / floor, v0 = low > 0.5 ? Math.round((y0 - up_) / floor) : 0;
+      const y0 = low > 0.5 ? up_ + low * M : ground - 1.5, y1 = up_ + top * M - slant, rise_ = y1 - (low > 0.5 ? y0 : up_), storey = rise_ < 60 ? Math.min(floor, 8.7) : floor, floors = Math.max(1, Math.round(rise_ / storey)), below = low > 0.5 ? 0 : (up_ - ground + 1.5) / storey, v0 = low > 0.5 ? Math.round((y0 - up_) / storey) : 0; // low houses have low rooms
       const tall = y1 - up_ > 75 ? 1 : 0, first = S.pos.n / 3; blocks++;
       const inner = [];
       for (const ring of kept) {
@@ -398,7 +407,7 @@ export function build(raw, o) {
     tx, ty, size: T, grid, style: land.style, left: land.left, middle: land.middle, blocks,
     heights, mask, maskSize: size,
     bins: bins.map(b => ({ walls: done(b.walls), roofs: done(b.roofs), roads: done(b.roads), paths: done(b.paths) })), sides: done(sideList),
-    decks: deckList.done(), hits: hits.done(), shops: shops.done(), trees: trees.done(), lamps: lamps.done(), cars: cars.done(), folk: folk.done(), ramps, edges, names,
+    decks: deckList.done(), hits: hits.done(), shops: shops.done(), trees: trees.done(), palms: palms.done(), lamps: lamps.done(), cars: cars.done(), folk: folk.done(), ramps, edges, names,
   };
 }
 

@@ -39,9 +39,9 @@ function tokyoTower(o) {
   for (const s of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) (o.posts ||= []).push([s[0] * 34 * M, s[1] * 34 * M, 6 * M]);
 }
 function skytree(o) {
-  const c = '#dfe6ea', bar = (a, b, w) => o.add('trim', tube(a.map(v => v * M), b.map(v => v * M), w * M, w * M, 5), c), R = [[0, 34], [100, 25], [300, 17], [350, 15], [440, 11], [497, 9]], n = 9;
+  const c = '#9fb0bd', bar = (a, b, w) => o.add('trim', tube(a.map(v => v * M), b.map(v => v * M), w * M * 1.5, w * M * 1.5, 5), c), R = [[0, 34], [100, 25], [300, 17], [350, 15], [440, 11], [497, 9]], n = 9;
   for (let k = 0; k < 34; k++) { const h0 = k * 14.6, h1 = h0 + 14.6; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, b = (i + 1) / n * 6.2832, p = (q, h) => [Math.cos(q) * curve(R, h), h, Math.sin(q) * curve(R, h)]; bar(p(a, h0), p(a, h1), 0.7); bar(k % 2 ? p(a, h0) : p(b, h0), k % 2 ? p(b, h1) : p(a, h1), 0.4); bar(p(a, h1), p(b, h1), 0.35); } }
-  o.add('trim', new THREE.CylinderGeometry(7 * M, 9 * M, 495 * M, 12), '#b7c3cb', at(0, 247 * M, 0));
+  o.add('trim', new THREE.CylinderGeometry(7 * M, 9 * M, 495 * M, 12), '#74838f', at(0, 247 * M, 0));
   for (const [y, r, h] of [[340, 34, 26], [440, 24, 18]]) { o.add('trim', new THREE.CylinderGeometry(r * M, r * 0.62 * M, h * M, 24), '#e8edf0', at(0, (y + h / 2) * M, 0)); o.add('trim', new THREE.CylinderGeometry(r * 0.99 * M, r * 0.92 * M, 4 * M, 24), '#303b46', at(0, (y + h * 0.72) * M, 0)); }
   o.add('trim', tube([0, 495 * M, 0], [0, 634 * M, 0], 4.5 * M, 1.2 * M, 10), '#eef2f4');
   for (let i = 0; i < 260; i++) { const h = i * 0.618 % 1 * 490, a = i * 2.39996, r = curve(R, h) * 1.01; (o.lights ||= []).push([Math.cos(a) * r * M, h * M, Math.sin(a) * r * M, 0.35, 0.6, 1.2, 13]); }

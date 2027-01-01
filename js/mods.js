@@ -110,12 +110,15 @@ const BUILD = {
     for (const q of [0.25, 0.75]) m.add('metal', tube([(x + 0.03 * q) * s, y - 0.08 + 0.26 * q - 0.012, -0.55 + 0.83 * q - 0.03], [(x + 0.03 * q) * s, y - 0.08 + 0.26 * q + 0.004, -0.55 + 0.83 * q + 0.02], 0.13, 0.13, 26), '#55585c'); mouths.push([(x + 0.035) * s, y + 0.21, 0.4]); } },
   plate: (kind, { m, p, extra, name }) => { const map = art(512, 256, (g, w, h) => { g.fillStyle = kind === 'black' ? '#0e0f11' : '#eceae2'; g.fillRect(0, 0, w, h); g.strokeStyle = kind === 'black' ? '#d9b04a' : '#22314e'; g.lineWidth = 10; g.strokeRect(10, 10, w - 20, h - 20); says(g, 'REARBOUND', 34, w / 2, 42, kind === 'black' ? '#d9b04a' : '#a32036'); says(g, (name || 'WHEELIE').toUpperCase().slice(0, 9), Math.min(150, 940 / Math.max(5, (name || '').length)), w / 2, 150, kind === 'black' ? '#f0d48a' : '#1c2a48'); });
     const plate = new THREE.Mesh(box(0.62, 0.31, 0.015), lit(new THREE.MeshStandardMaterial({ map, roughness: 0.4, metalness: 0.2 }), 0, 0.2)); plate.matrixAutoUpdate = false; plate.matrix.copy(at(0, p.top - 0.42, p.end + 0.26, -0.25)); extra(plate, true); m.add('metal', tube([0, p.top - 0.12, p.end - 0.05], [0, p.top - 0.3, p.end + 0.24], 0.022, 0.022, 8), '#2b2d30'); },
+  auto: (kind, { t, p }) => { const [y, z] = p.bar; // a box with a little lamp and a cable down to the fork
+    t.add('plastic', box(0.24, 0.1, 0.19), '#17181b', at(-0.36, y + 0.1, z - 0.08, 0.3)).add('gloss', box(0.17, 0.012, 0.1), '#2bff6a', at(-0.36, y + 0.156, z - 0.075, 0.3)).add('chrome', new THREE.TorusGeometry(0.05, 0.014, 8, 18), '#d9dce0', at(-0.36, y + 0.02, z, 0, Math.PI / 2));
+    hose(t, [[-0.36, y + 0.06, z - 0.17], [-0.34, y - 0.1, z - 0.32], [-0.27, y - 0.45, z - 0.3], [-0.25, y - 0.8, z - 0.36]], 0.016, '#0d0e10'); },
   phone: (kind, { t, p, extra }) => { const [y, z] = p.bar;
     if (kind === 'cam') { t.add('metal', tube([0.42, y, z], [0.42, y + 0.17, z], 0.02, 0.02, 8), '#2b2d30').add('plastic', box(0.2, 0.15, 0.13), '#1b1c1f', at(0.42, y + 0.24, z)).add('gloss', new THREE.CylinderGeometry(0.05, 0.05, 0.05, 20).rotateX(Math.PI / 2), '#07080a', at(0.45, y + 0.25, z - 0.08)).add('glow', box(0.02, 0.02, 0.01), '#ff2a1a', at(0.35, y + 0.29, z + 0.068)); return; }
     if (kind === 'box') { t.add('plastic', new THREE.CylinderGeometry(0.12, 0.12, 0.5, 24).rotateZ(Math.PI / 2), '#1d2530', at(0, y + 0.2, z - 0.08)); for (const s of [1, -1]) t.add('chrome', new THREE.CylinderGeometry(0.1, 0.1, 0.02, 24).rotateZ(Math.PI / 2), '#c5352a', at(0.26 * s, y + 0.2, z - 0.08)); return; }
     const m = at(-0.42, y + 0.15, z + 0.02, -0.75); t.add('metal', tube([-0.42, y, z], [-0.42, y + 0.12, z], 0.024, 0.024, 8), '#2b2d30').add('plastic', box(0.22, 0.42, 0.03), '#0b0c0e', m); extra('phone', false, m.clone().multiply(at(0, 0, 0.0165))); },
 };
-export const MODS = ['flag', 'guards', 'mirrors', 'screen', 'lamps', 'phone', 'bags', 'plate', 'crash', 'pegs', 'pipe', 'charm'];
+export const MODS = ['flag', 'guards', 'mirrors', 'screen', 'lamps', 'phone', 'bags', 'plate', 'crash', 'pegs', 'pipe', 'charm', 'auto'];
 
 export class Mods {
   constructor(renderer, show) {

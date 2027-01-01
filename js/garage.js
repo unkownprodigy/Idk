@@ -59,6 +59,7 @@ export const SHOP = {
   pegs: parts([['Chrome', 500, 'pegs', '#e2e5ea'], ['Gold', 1800, 'pegs', '#d9a62e'], ['Red', 600, 'pegs', '#c0161e']]),
   pipe: parts([['Single', 1600, 'one', '#c9ccd1'], ['Twin', 2600, 'twin', '#c9ccd1'], ['Burnt blue', 3400, 'twin', '#4d6fb8']]),
   charm: parts([['Dice', 300, 'dice'], ['Tassels', 300, 'tassels'], ['Rag', 200, 'rag'], ['Drag chain', 1500, 'chain']]),
+  auto: parts([['Wheelie controller', 10000, 'box']]),
   back: parts([['Backpack', 400, 'pack', '#2a3b52'], ['Black cape', 1500, 'cape', '#141418'], ['Red cape', 1500, 'cape', '#a80f18'], ['Scarf', 500, 'scarf', '#b3161c'], ['Wings', 9000, 'wings']]),
 };
 // Only for Ryder Tokens (ryder.js), never for cash. They stand at the end of their lists, and show only where the token shop is open.
@@ -79,7 +80,7 @@ const TABS = [
   ['Clothes', [['head', 'Headwear'], ['shell', 'Its color'], ['top', 'Hoodie'], ['legs', 'Pants'], ['shoes', 'Shoes'], ['gloves', 'Gloves'], ['back', 'On his back']]],
   ['Looks', []],
   ['Upgrades', []],
-  ['Parts', [['flag', 'Flag and whip'], ['mirrors', 'Mirrors'], ['lamps', 'Extra lamps'], ['screen', 'Windscreen'], ['guards', 'Hand guards'], ['phone', 'On the bars'], ['pipe', 'Pipes'], ['crash', 'Crash bars'], ['pegs', 'Axle pegs'], ['bags', 'Bags'], ['plate', 'Number plate'], ['charm', 'Hang something']]],
+  ['Parts', [['flag', 'Flag and whip'], ['mirrors', 'Mirrors'], ['lamps', 'Extra lamps'], ['screen', 'Windscreen'], ['guards', 'Hand guards'], ['auto', 'Auto wheelie'], ['phone', 'On the bars'], ['pipe', 'Pipes'], ['crash', 'Crash bars'], ['pegs', 'Axle pegs'], ['bags', 'Bags'], ['plate', 'Number plate'], ['charm', 'Hang something']]],
 ];
 const ORDER = [0, 1, 6, 2, 3, 4, 5]; // as they stand along the top
 export const onHim = tab => tab >= 2 && tab < 6; // pages where he is what one looks at

@@ -236,7 +236,7 @@ export class Abroad {
     const land = this.dunes ? { style: 9 } : country(where.lat, where.lon);
     this.look = land; this.style.yellow.value = land.middle; this.style.left.value = land.left ? 1 : 0; this.style.paved.value.set(land.style === 1 ? '#fff6e6' : land.style === 2 ? '#e4e6e6' : '#ffffff');
     this.signs = land.style === 1 || land.style === 3 && where.lat > 42 && where.lat < 51.2 && where.lon < 8 ? 'paris' : land.style === 2 ? 'tokyo' : '';
-    this.sights = []; this.world.leave(true, this.phone ? 1.05 : 1.75); this.camera.far = this.phone ? 3600 : 7500; this.camera.updateProjectionMatrix(); this.group.visible = true;
+    this.bare = new Map(); this.sights = []; this.world.leave(true, this.phone ? 1.05 : 1.75); this.camera.far = this.phone ? 3600 : 7500; this.camera.updateProjectionMatrix(); this.group.visible = true;
     const M0 = [0, 20000], first = this.wanted(M0[0], M0[1], this.phone ? 260 : 700);
     let loaded = 0; this.progress?.(0);
     await Promise.all(first.map(([x, y]) => this.fetch(x, y).then(() => this.progress?.(++loaded / first.length))));
@@ -400,6 +400,7 @@ export class Abroad {
     if (!this.dunes) { const C = 34, G = 22 - (phone ? 10 : 0), [sx, sz] = [globe.ox, globe.oz], i0 = Math.floor((eye.x + sx) / C), j0 = Math.floor((eye.z + sz) / C); for (let i = i0 - G; i <= i0 + G; i++) for (let j = j0 - G; j <= j0 + G; j++) {
       let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); h = (h ^ h >>> 16) >>> 0; const x = (i + (h & 255) / 256) * C - sx, z = (j + (h >> 8 & 255) / 256) * C - sz, f = far(x, z); if (f > C * G) continue;
       const t = globe.at(x, z); if (!t) continue; const [cx, cz] = globe.corner(t), a = globe.mask(t, x - cx, z - cz, 0), dry = t.heights[((Math.floor((z - cz) / t.size * N) + 3) * WIDE + Math.floor((x - cx) / t.size * N) + 3) * 4 + 1]; if (a < 60 || a > 200 || globe.mask(t, x - cx, z - cz, 1) > 20 || globe.mask(t, x - cx, z - cz, 2) > 20 || (h >> 16 & 255) / 256 > 0.25 + 0.6 * dry) continue;
+      if (f < 400) { const key = i * 65536 + j; let bare = this.bare.get(key); if (bare === undefined) { if (this.bare.size > 9000) this.bare.clear(); const near = globe.street(x, z, 0, 40); this.bare.set(key, bare = !!near && Math.hypot(near.x - x, near.z - z) < near.e.half + 7); } if (bare) continue; }
       const s = 0.1 + (h >>> 24) / 256 * 0.13; M.makeRotationY(h).scale(ONE.set(s * 1.3, s * 0.8, s * 1.3)).setPosition(x, globe.land(x, z) - s * 9, z); push(f < 130 ? this.trees : this.woods, M);
     } }
     if (glow) for (const s of this.sights) if (Math.hypot(s.x - eye.x, s.z - eye.z) < 5500) for (const [x, y, z, r, g, b, size] of s.lights) if (this.glows.count < 1090) this.glows.add(s.x + x, s.y + y, s.z + z, 0, 0, 0, r * 0.8, g * 0.8, b * 0.8, size);

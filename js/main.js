@@ -20,6 +20,7 @@ import { PACKS, SHORT, TEST, ADULT, WHY, ask, blank, checkout, extra, known, spe
 import { dressUp, lightUp, wClock, hue } from './livery.js';
 import { materials } from './parts.js';
 import { buildSurron } from './surron.js';
+import { Auto } from './auto.js';
 import { padMenus, readPad, padOn, called, waitFor, assign, buttonOf, ACTIONS } from './pad.js';
 import { buildMoped } from './moped.js';
 import { buildWorld, groundShadow } from './world.js';
@@ -652,7 +653,7 @@ function recover(lane = 7) {
 
 // ---------------------------------------------------------------- input
 const keys = {}, touch = { throttle: 0, brake: 0, steer: 0, weight: 0, nitro: 0, burn: 0, drift: 0, tricks: TRICKS.map(() => 0) };
-let padHorn = 0; // how long the horn's button has been down. Below 0: it was for a trick
+let padAuto = false, padHorn = 0; // how long the horn's button has been down. Below 0: it was for a trick
 const TRICK_KEYS = ['KeyJ', 'KeyK', 'KeyL', 'KeyH', 'KeyU', 'KeyI', 'KeyO', 'KeyY', 'KeyN'];
 const PAGES = [[0, 1, 2, 3], [4, 5, 6, 7], [8]]; // which tricks the round buttons have
 let deck = 0;
@@ -667,6 +668,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF' && !paused) getOff();
   if (mode === 'foot' && !paused) { if (talk.on) { const n = /^(?:Digit|Numpad)([1-4])$/.exec(e.code); if (n) talk.pick(n[1] - 1); } else if (e.code === 'KeyE') near?.go(); }
   if (e.code === 'KeyB' && !paused && mode === 'ride') honk();
+  if (e.code === 'KeyZ' && !paused) switchAuto();
   if (e.code === 'KeyM') mute();
   if (e.code === 'KeyT' && !paused && mode !== 'menu') dialOn();
   if (e.code === 'KeyP' && mode !== 'menu') { save.clean = !save.clean; store(); suit(); }
@@ -917,6 +919,9 @@ function earn(points) {
   store();
   setTimeout(() => { toast(`Level ${now}: ${rank(now)}  +$${gift}`, 'good', 3000); chime([523, 659, 784, 1047]); kaching(0.5); }, 2200);
 }
+// The auto wheelie controller, once he has bought it and has it on the bike.
+const auto = new Auto(), hasAuto = () => !!save.fit.auto && !DEMO, autoOn = () => hasAuto() && save.auto !== false;
+function switchAuto() { if (!hasAuto()) return; save.auto = save.auto === false; store(); chime(save.auto ? [523, 784] : [523, 392]); toast(save.auto ? 'Auto wheelie on. Give it gas' : 'Auto wheelie off', save.auto ? 'good' : '', 1800); }
 function readInput(dt) {
   want.nitro = want.slow = false;
   const held_ = job?.wait > 0 && !job.job.drag, line = job?.wait > 0 && job.job.drag; // line: at the start of a drag race he may warm his tyre
@@ -932,7 +937,7 @@ function readInput(dt) {
     gas = Math.max(gas, at_('gas')); stop = Math.max(stop, at_('brake'));
     steer += curve(P.axes[0], 0.14); weight += curve(P.axes[1], 0.18) * (save.pad.flip ? -1 : 1);
     want.nitro ||= down_('nitro'); want.slow ||= down_('slow');
-    held[8] ||= down_('last');
+    if (more && down_('last')) { if (!padAuto) switchAuto(); padAuto = true; } else { padAuto = false; held[8] ||= down_('last'); }
     for (let i = 0; i < 4; i++) if (down_('t' + i)) { held[i + (more ? 4 : 0)] = 1; padHorn = -1; }
     if (more && padHorn >= 0) padHorn += dt; else if (!more) { if (padHorn > 0 && padHorn < 0.3) honk(); padHorn = 0; } // a tap, with no trick
   }
@@ -944,6 +949,8 @@ function readInput(dt) {
   if (input.burn) { gas = 1; stop = 0; weight = 0; } else if (input.drift) { gas = 1; stop = 0; weight = Math.min(0, weight) * 0.3; steer = Math.sign(pushy) * Math.max(0.75, Math.abs(pushy)); } else if (on('KeyX')) { gas = 0; stop = 1; }
   if (touch.burn || input.burn) want.nitro = false;
   if (line) { steer = weight = 0; if (!input.burn) { gas = 0; stop = 1; } }
+  const robot = autoOn() && !input.burn && !input.drift && !line && touch.brake < 0.3;
+  if (robot) { const o = auto.step(dt, ride, { gas, stop, weight: clamp(weight, -1, 1) }, motor().top); gas = o.gas; stop = Math.max(stop, o.stop); weight = o.weight; } else auto.rest();
   input.throttle += (gas * (1 - stop) - input.throttle) * ease(12);
   input.brake += (stop - input.brake) * ease(12);
   input.steer += (clamp(steer, -1, 1) - input.steer) * ease(14);
@@ -2026,7 +2033,7 @@ function drawRadio() {
   if (had) $('dial').querySelector(`[data-station=${had}]`)?.focus({ preventScroll: true });
 }
 onTrack(() => { if (page === 'radio') drawRadio(); });
-$('dialup').addEventListener('click', dialOn);
+$('dialup').addEventListener('click', dialOn); $('robot').addEventListener('click', e => { switchAuto(); e.currentTarget.blur(); });
 $('songfile').addEventListener('change', async e => {
   const files = [...e.target.files]; e.target.value = '';
   if (!files.length) return;
@@ -2095,6 +2102,7 @@ function draw() {
   { const can = power('rewind') && (mode === 'ride' || mode === 'crash'), b = $('rewind'); if (b.hidden === can) b.hidden = !can; if (can) { const n = Math.round(charge * 40) / 40; if (texts.charge !== n) b.style.setProperty('--full', texts.charge = n); b.classList.toggle('now', mode === 'crash'); b.classList.toggle('on', !!rewind.on); } }
   document.body.classList.toggle('learned', !!save.learned);
   drawGoal();
+  { const b = $('robot'), off = !hasAuto() || mode !== 'ride', on = String(autoOn()); if (b.hidden !== off) b.hidden = off; if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on); }
   { const off = !canLeave(); if ($('hop').hidden !== off) $('hop').hidden = off; if (mode === 'foot') { const act = !!near && !talk.on; $('act').hidden = !act; if (act) write('do', near.text); const by = Math.hypot(park.x - walker.x, park.z - walker.z) < 9; write('mount', by ? 'Ride' : 'Get bike'); } }
   if (recording()) write('tape', `0:${String(Math.floor(recording())).padStart(2, '0')}`);
   drawMate();

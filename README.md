@@ -64,6 +64,8 @@ lights, give way on a left turn and brake for him. Trees, rocks, ramp sides, car
 
 Open world opens the Maps page: Coast City, New York, Paris, Tokyo, the United States, France, an endless desert, and a map of the whole world to tap anywhere on.
 Streets, buildings with their real heights, water, parks and street names come from OpenStreetMap through OpenFreeMap, and hills from Terrain Tiles, square by square as you ride. They need the internet; the desert doesn't.
+`js/auto.js` is the auto wheelie controller ($10,000 in the garage, Parts): Auto on the screen or Z turns it on and off.
+
 `js/atlas.js` builds a square, `js/atlas-worker.js` fetches it beside the game, `js/globe.js` is the ground for the physics, `js/drive.js` the traffic, `js/abroad.js` draws it, `js/sights.js` holds the landmarks and `js/maps.js` the page.
 
 ## On foot
