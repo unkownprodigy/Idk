@@ -1,6 +1,6 @@
 // Everything his money buys besides motors, and the garage page that sells it. A tap tries a thing on; what he doesn't own yet he can then buy.
 // Saves remember things by their place in these lists, so new ones go at the end.
-import { BIKES, COLORS, FENDER, mph, per } from './config.js';
+import { RESTORE, BIKES, COLORS, FENDER, mph, per } from './config.js';
 import { UPGRADES, has as step, price } from './extras.js';
 import { DEMO } from './demo.js';
 import { OPEN, PRICES, dear, short as lacking } from './ryder.js';
@@ -108,6 +108,8 @@ export function outfit(save, trying) {
   return { paint, wrap: at('wrap'), rim: pick('rim').hex, glow: pick('glow').hex, look: { head: pick('head').kind, paint: pick('shell').hex, top: pick('top').hex, legs: pick('legs').hex, shoes: pick('shoes').hex, gloves: pick('gloves').hex, skin: pick('skin').hex, hair: pick('hair').kind, dye: pick('dye').hex, beard: pick('beard').kind, face: pick('face').kind, build: pick('build').kind }, under: pick('under').hex, trail: pick('trail').hex, smoke: pick('smoke').hex };
 }
 
+// What it costs to get the scratches out of the bike he is on.
+export const polishing = save => Math.ceil((save.scuffs?.[save.bike] || 0) * 60) * 10;
 const dollars = n => `$${n.toLocaleString('en-US')}`;
 const MOD = { sunset: '#ff8a3a', red: '#d01a24', light: '#8c5bff', gold: '#d9a62e', smoke: '#6d747c', chain: '#b9bec4', tassels: '#ff5fb8', rag: '#c0262e', wings: '#f3f1ea' };
 const WRAP = ['#e9e7e2', 'linear-gradient(115deg,#e2e0da 26%,#111 27% 50%,#e2e0da 51% 58%,#111 59% 69%,#e2e0da 70%)', 'conic-gradient(#111 25%,#e2e0da 0 50%,#111 0 75%,#e2e0da 0) 0 0/16px 16px',
@@ -150,7 +152,7 @@ export function drawGarage($, save, tab, trying) {
     : kind === 'map' ? button(kind, i, 'row hp', `<b>${item.hp}<small>hp</small></b><div><b>${item.name}</b><small>${mph(item.top)} ${per()}</small><i style="--w:${item.hp / 0.8}%"></i></div><span>${tag(kind, i, item, 'Fitted', 'Fit')}</span>`)
       : button(kind, i, 'tile', `${sample(kind, i, item)}${item.name}<span>${tag(kind, i, item) || '&nbsp;'}</span>`)).join('');
   $('shelf').innerHTML = TABS[tab][1].map(([kind, title]) => kind === 'shell' && !['beanie', 'cap', 'helmet', 'cross'].includes(outfit(save, trying).look.head) ? '' : `<h3>${title}</h3><div class="${kind === 'bike' || kind === 'map' ? 'rows' : ['head', 'hair', 'beard', 'face', 'build', 'who'].includes(kind) ? 'tiles few' : 'tiles'}">${all(kind)}</div>`).join('')
-    + (tab ? '' : `<h3>Rear fender</h3><button class="row" id="repair" ${save.fender >= 100 || cash < FENDER.cost ? 'disabled' : ''}><b>${save.fender >= 100 ? 'Like new' : save.fender ? `${save.fender}% left` : 'Worn away'}</b><span>${save.fender >= 100 ? '' : cash >= FENDER.cost ? `<span class="buy">Replace, ${dollars(FENDER.cost)}</span>` : `Replace, ${dollars(FENDER.cost)}`}</span></button>`);
+    + (tab ? '' : `${BIKES[save.bike].model === 'rusty' ? `<h3>Restore it</h3><div class="rows">${RESTORE.map(([n, t, cost], i) => { const on = save.rust?.includes(i); return `<button class="row" data-part_="${i}" ${on || cash < cost ? 'disabled' : ''}><b>${n}<small>${t}</small></b><span class="${!on && cash >= cost ? 'can' : ''}">${on ? 'Done' : dollars(cost)}</span></button>`; }).join('')}</div>` : ''}<h3>Condition</h3><div class="rows"><button class="row" data-go="dyno"><b>Tune and test run<small>Gearing, power band, 0 to 60</small></b><span>Open</span></button><button class="row" id="wash" ${cash < 20 ? 'disabled' : ''}><b>Bike wash<small>Mud and dust off</small></b><span class="${cash >= 20 ? 'can' : ''}">$20</span></button>${polishing(save) ? `<button class="row" id="polish" ${cash < polishing(save) ? 'disabled' : ''}><b>Polish out the scratches<small>${Math.round(save.scuffs[save.bike] * 100)}% scratched</small></b><span class="${cash >= polishing(save) ? 'can' : ''}">${dollars(polishing(save))}</span></button>` : ''}</div><h3>Rear fender</h3><button class="row" id="repair" ${save.fender >= 100 || cash < FENDER.cost ? 'disabled' : ''}><b>${save.fender >= 100 ? 'Like new' : save.fender ? `${save.fender}% left` : 'Worn away'}</b><span>${save.fender >= 100 ? '' : cash >= FENDER.cost ? `<span class="buy">Replace, ${dollars(FENDER.cost)}</span>` : `Replace, ${dollars(FENDER.cost)}`}</span></button>`);
   if (tab === 4) $('shelf').innerHTML = drawLooks(save); else if (tab === 5) $('shelf').innerHTML = drawUpgrades(save);
   $('offer').hidden = !trying;
   if (!trying) return;

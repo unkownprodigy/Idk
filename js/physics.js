@@ -21,6 +21,7 @@ export const TUNE = {}, LIGHT = { air: 1, rubber: 1 }; // LIGHT: what share of h
 const K = {}; // what follows from them
 export function tune(shares = {}) {
   for (const k in TUNING) TUNE[k] = clamp(+shares[k] || 1, ...TUNING[k]);
+  TUNE.gear = clamp(+shares.gear || 1, 0.75, 1.35); TUNE.band = clamp(+shares.band || 1, 0.8, 1.25); // his own gearing, and whether the motor pulls hardest low down or high up
   if (shares.turbo) { TUNE.power *= 1.5; TUNE.top *= 1.5; }
   const bike = P.bike * TUNE.mass;
   K.mass = bike + P.rider;
@@ -157,7 +158,7 @@ function bottom(s, o, travel, help) {
 const falling = (s, floor) => (s.rise + Math.sqrt(Math.max(0, s.rise * s.rise + 2 * G * LIGHT.air * Math.max(0, s.height - floor - UP + 0.09)))) / (G * LIGHT.air);
 
 function substep(s, input, map, fender, help, dt, land, moved) {
-  const m = K.mass, H = P.help, c = Math.cos(s.pitch), n = Math.sin(s.pitch), geared = map.top * TUNE.top / UNITS, top = geared * (1 + s.extra);
+  const m = K.mass, H = P.help, c = Math.cos(s.pitch), n = Math.sin(s.pitch), geared = map.top * TUNE.top / TUNE.gear / UNITS, top = geared * (1 + s.extra);
   let v = s.speed / UNITS, w = s.pitchVel;
 
   // The rider: a weight on springy arms and legs. He goes where he wants to be, but the motor throws him back,
@@ -199,7 +200,7 @@ function substep(s, input, map, fender, help, dt, land, moved) {
   const share = s.air ? 1 : Math.sqrt(1 - Math.min(S.slide, Math.tan(lean) / (base * back.grip)) ** 2) / heavy, rearGrip = base * back.grip * share * (1 - (1 - S.melted) * s.burn + 0.18 * s.heat * (1 - s.burn)) * (s.flat ? 0.75 : 1) * (1 - 0.35 * s.drift), frontGrip = base * fore.grip * share;
 
   // The motor: all its force at first, then all its power, and nothing past its top speed. It turns the wheel, not the road.
-  const motor = clamp((top - s.rearSpin) * 0.8, 0, 1) * Math.min(map.force, map.power / Math.max(s.rearSpin, 3)) * TUNE.power;
+  const motor = clamp((top - s.rearSpin) * 0.8, 0, 1) * Math.min(map.force * TUNE.gear * TUNE.band, map.power * TUNE.band ** -0.6 / Math.max(s.rearSpin, 3)) * TUNE.power;
   let want = input.throttle * motor, drag = P.regen * (1 - input.throttle) + input.brake * P.brakeRear, stop = input.brake * P.brakeFront * (1 - free);
   if (!help) { drag *= 0.5; stop *= 0.5; } // a thumb can't squeeze, so on its own it only gets half
   s.used = 0;
@@ -414,7 +415,7 @@ export function stepRide(s, input, map, fender, dt, help = true, land = FLAT) {
   const level = !s.air && s.airborne < 0.1 && Math.abs(s.slope) < 0.12;
   s.planted = level ? s.planted + dt : 0;
   s.flat = Math.max(0, s.flat - dt);
-  s.burn += ((input.burn && level && !s.flat && s.speed < (s.burn > 0.5 ? 30 : 22) ? 1 : 0) - s.burn) * Math.min(1, dt * 11);
+  s.burn += ((input.burn && !P.legs && level && !s.flat && s.speed < (s.burn > 0.5 ? 30 : 22) ? 1 : 0) - s.burn) * Math.min(1, dt * 11);
   const pressing = input.brake > 0.6 && input.weight < -0.5 && !input.burn && !s.crashed;
   s.nose += ((pressing && level && s.planted > 0.35 && (s.speed > 24 || s.nose > 0.3 && s.speed > 4) && Math.abs(s.lean) < 0.5 ? 1 : 0) - s.nose) * Math.min(1, dt * 12);
   s.drift += ((input.drift && level && s.planted > 0.3 && s.speed > 20 && !s.burn ? 1 : 0) - s.drift) * Math.min(1, dt * 7);

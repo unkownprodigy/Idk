@@ -2,7 +2,7 @@
 export const ONLINE = ''; // where server/worker.js runs, for a copy of the game that isn't served by it (the app, a single file)
 export const UNITS = 3; // game units per metre
 export const PHYSICS = { // SI units: metres, kilograms, newtons, seconds. These are the big bike's; BIKES says what the other has of its own
-  gravity: 9.81,
+  gravity: 9.81, legs: false, // legs: pedalled, no motor
   bike: 115, rider: 75,
   inertia: 44, // pitching inertia of both about the centre of mass, kg m2
   wheelbase: 4.4 / 3,
@@ -160,6 +160,34 @@ BIKES.push({
     rear: { spring: 6000, rise: 1.3, squash: 700, rebound: 1230, stop: 0.12, hub: 11, spin: 5.8 }, front: { spring: 6500, rise: 0.9, squash: 600, rebound: 1060, stop: 0.13, hub: 9, spin: 4, rake: 0.485 },
     tyre: { spring: 78000, damper: 1600, bite: 9.5, loose: 5, shape: 1.55 } }, { gas: 172 }),
 });
+// Four made for the game itself: see rigs.js.
+BIKES.push({ // legs, no motor: light enough to throw anywhere, and it goes as fast as he does
+  name: 'Street BMX', model: 'bmx', about: 'No motor, all legs. Light, silent, easy to throw around', whine: 0, cost: 400, legs: true,
+  maps: [{ name: 'Fresh legs', hp: 1, force: 560, power: 1500, top: 27, cost: 0 }, { name: 'Warmed up', hp: 2, force: 620, power: 2100, top: 32, cost: 300 }, { name: 'Strong', hp: 3, force: 690, power: 2800, top: 37, cost: 1500 }, { name: 'Beast', hp: 4, force: 770, power: 3700, top: 43, cost: 6000 }],
+  own: moped({ legs: true, bike: 13, rider: 75, inertia: 15, wheelbase: 0.953, wheelRadius: 0.255, cgAhead: 0.42, cgAbove: 0.62, riderReach: 0.3, riderShift: 0.15, riderHigh: 0.6, drag: 0.27, rolling: 9, brakeRear: 480, brakeFront: 260, regen: 0,
+    rear: { spring: 22000, rise: 1, squash: 900, rebound: 1300, stop: 0.05, hub: 2.2, spin: 1.3 }, front: { spring: 20000, rise: 1, squash: 800, rebound: 1200, stop: 0.05, hub: 2, spin: 1.1, rake: 0.38 },
+    tyre: { spring: 90000, damper: 700, bite: 10, loose: 5, shape: 1.55 }, tail: [-0.28, 0.207], fragile: [[0.2, 1.3], [0.6, 0.78], [0.1, 0.48]] }, { gas: 90, burst: 170, cover: 260 }),
+});
+BIKES.push({
+  name: 'Mud Dog 450', model: 'quad', about: 'Four wheels, heavy, hard to tip over, loves dirt', whine: 0.7, cost: 12000,
+  maps: [{ name: 'Stock', hp: 28, force: 2100, power: 21000, top: 62, cost: 0 }, { name: 'Big pipe', hp: 38, force: 2450, power: 28500, top: 70, cost: 1500 }, { name: 'Race', hp: 52, force: 2900, power: 39000, top: 80, cost: 6000 }, { name: 'Monster', hp: 68, force: 3400, power: 51000, top: 90, cost: 18000 }],
+  own: { bike: 160, inertia: 50, wheelbase: 1.283, wheelRadius: 0.26, cgAhead: 0.56, cgAbove: 0.52, riderReach: 0.28, riderShift: 0.11, riderHigh: 0.44, grip: 1.3, drag: 0.46, rolling: 70, brakeRear: 1700, brakeFront: 1900, maxLean: 38,
+    rear: { spring: 10800, rise: 1.2, squash: 1300, rebound: 2200, stop: 0.14, hub: 30, spin: 13 }, front: { spring: 10000, rise: 0.9, squash: 1100, rebound: 1800, stop: 0.14, hub: 22, spin: 8, rake: 0.5 }, tyre: { spring: 110000, damper: 2100, bite: 9, loose: 5, shape: 1.55 }, tail: [-0.333, 0.34], fragile: [[0.2, 1.3], [0.85, 0.75], [0.05, 0.52]] },
+});
+BIKES.push({
+  name: 'Lawn Rocket', model: 'mini', about: 'A mini bike with a lawnmower engine. Tiny and twitchy', whine: 0.55, cost: 900,
+  maps: [{ name: 'Mower', hp: 7, force: 820, power: 5200, top: 34, cost: 0 }, { name: 'No governor', hp: 11, force: 980, power: 8200, top: 45, cost: 400 }, { name: 'Big bore', hp: 17, force: 1180, power: 12700, top: 56, cost: 2500 }, { name: 'Race fuel', hp: 24, force: 1400, power: 18000, top: 68, cost: 9000 }],
+  own: moped({ bike: 42, inertia: 21, wheelbase: 0.983, wheelRadius: 0.233, cgAhead: 0.44, cgAbove: 0.5, drag: 0.33, rolling: 30, brakeRear: 800, brakeFront: 640, regen: 60,
+    rear: { spring: 15000, rise: 1, squash: 900, rebound: 1400, stop: 0.06, hub: 7, spin: 3.6 }, front: { spring: 11000, rise: 1, squash: 700, rebound: 1150, stop: 0.08, hub: 6, spin: 3, rake: 0.34 }, tyre: { spring: 70000, damper: 1200, bite: 9.5, loose: 5, shape: 1.55 }, tail: [-0.26, 0.167], fragile: [[0.2, 1.2], [0.74, 0.74], [0.1, 0.44]] }, { gas: 130, burst: 240, cover: 400 }),
+});
+BIKES.push({ // it runs badly until he has put it right: see RESTORE
+  name: 'Barn Find', model: 'rusty', about: 'Old, rusty and cheap. Put it right part by part', whine: 0.62, cost: 250,
+  maps: [{ name: 'As found', hp: 19, force: 1500, power: 14200, top: 64, cost: 0 }, { name: 'New carb', hp: 26, force: 1750, power: 19400, top: 74, cost: 800 }, { name: 'Hot cam', hp: 36, force: 2050, power: 26800, top: 86, cost: 4000 }, { name: 'Race engine', hp: 50, force: 2450, power: 37200, top: 98, cost: 14000 }],
+  own: { bike: 108, inertia: 42, wheelbase: 1.367, wheelRadius: 0.323, cgAhead: 0.63, cgAbove: 0.58, drag: 0.4, rolling: 48, brakeRear: 1250, brakeFront: 1050, rear: { spring: 7800, rise: 1.1, squash: 900, rebound: 1500, stop: 0.11, hub: 15, spin: 7.5 }, front: { spring: 8200, rise: 0.8, squash: 760, rebound: 1350, stop: 0.14, hub: 12, spin: 5, rake: 0.48 }, tail: [-0.34, 0.373], fragile: [[0.3, 1.45], [0.95, 0.92], [0.05, 0.62]] },
+});
+export const RESTORE = [['Wheels', 'New tires, straight spokes. More grip', 300], ['Frame', 'Blasted, painted, new shocks', 500], ['Engine', 'Rebuilt. Most of the power comes back', 900], ['Tank', 'Dents out, fresh paint', 350], ['Seat', 'New foam and leather', 200], ['Exhaust', 'No holes, real chrome', 400]];
+// How much of itself a half restored one is.
+export const shape = have => ({ power: 0.62 + 0.02 * have.length + (have.includes(2) ? 0.2 : 0) + (have.includes(5) ? 0.06 : 0), top: 0.78 + 0.22 * have.length / 6, grip: have.includes(0) ? 1 : 0.84, damp: have.includes(1) ? 1 : 0.68 });
 export const COLORS = [
   { name: 'White', hex: '#eceae6', cost: 0 },
   { name: 'Grey', hex: '#59615f', cost: 0 },

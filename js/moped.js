@@ -10,7 +10,7 @@ const BLACK = '#15171a', FRAME = '#1b1d21', DARK = '#2a2c31', GREY = '#30343a', 
 const RADIUS = 0.87, BASE = 3.72, HEAD = [-2.74, 1.86], RAKE = Math.atan2(BASE + HEAD[0], HEAD[1]), FORK = Math.hypot(BASE + HEAD[0], HEAD[1]);
 const P = (x, [f, y]) => [x, y, -f], side = list => list.map(([f, y]) => [-f, y]);
 // A panel's outline with its corners rounded by r.
-function round(list, r) {
+export function round(list, r) {
   const out = [];
   list.forEach((p, i) => {
     const a = list.at(i - 1), b = list[(i + 1) % list.length], to = q => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]), k = Math.min(r, l * 0.45) / l; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; }, u = to(a), v = to(b);
@@ -18,22 +18,22 @@ function round(list, r) {
   });
   return side(out);
 }
-const plate = (f1, f2, y1, y2, r, thick, x = 0, bevel = 0.012, lean = 0) => panel(round([[f1, y1], [f2, y1], [f2 + lean, y2], [f1 + lean, y2]], r), thick, x, bevel);
+export const plate = (f1, f2, y1, y2, r, thick, x = 0, bevel = 0.012, lean = 0) => panel(round([[f1, y1], [f2, y1], [f2 + lean, y2], [f1 + lean, y2]], r), thick, x, bevel);
 // Tubes from point to point with round joints, or bent in one smooth line.
-function pipe(m, points, r, color, set = 'metal') {
+export function pipe(m, points, r, color, set = 'metal') {
   points.forEach((p, i) => { if (!i) return; m.add(set, tube(points[i - 1], p, r, r, 14), color); if (i > 1) m.add(set, new THREE.SphereGeometry(r, 12, 9).translate(...points[i - 1]), color); });
 }
-const bent = (m, points, r, color, set = 'metal') => m.add(set, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => V(...p)), false, 'centripetal'), points.length * 9, r, 12), color);
+export const bent = (m, points, r, color, set = 'metal') => m.add(set, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => V(...p)), false, 'centripetal'), points.length * 9, r, 12), color);
 const disc = (m, x, wide, [f, y], r, color, set = 'metal', r2 = r) => m.add(set, tube([x, y, -f], [x + wide, y, -f], r, r2, r > 0.07 ? 34 : 12), color);
 const spin = (r, thick, color, m, set, x, [f, y]) => m.add(set, new THREE.TorusGeometry(r, thick, 8, 40).rotateY(Math.PI / 2), color, at(x, y, -f));
 // A spring round the line from a to b.
-function coil(m, a, b, r, wire, turns, color, set = 'metal') {
+export function coil(m, a, b, r, wire, turns, color, set = 'metal') {
   const A = V(...a), way = V(...b).sub(A), long = way.length(), u = way.clone().normalize(), n = V(1, 0, 0), w = u.clone().cross(n).normalize(), list = [];
   for (let i = 0; i <= turns * 12; i++) { const t = i / 12 * Math.PI * 2; list.push(A.clone().addScaledVector(u, long * i / turns / 12).addScaledVector(n, Math.cos(t) * r).addScaledVector(w, Math.sin(t) * r)); }
   m.add(set, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(list), turns * 20, wire, 7), color);
 }
 // A padded seat through stations [forward, top, bottom, half width].
-const cushion = list => loft(list.map(([f, top, low, half]) => Array.from({ length: 24 }, (_, k) => {
+export const cushion = list => loft(list.map(([f, top, low, half]) => Array.from({ length: 24 }, (_, k) => {
   const t = k / 24 * Math.PI * 2, c = Math.cos(t), n = Math.sin(t);
   return [half * Math.sign(c) * Math.abs(c) ** 0.42 * (n < 0 ? 1 + n * 0.1 : 1), (top + low) / 2 + (top - low) / 2 * Math.sign(n) * Math.abs(n) ** 0.5, -f];
 })));
@@ -242,7 +242,7 @@ export function buildMoped(kind) {
   };
 }
 // A flat plate with round corners that faces forward.
-function plateZ(wide, tall, thick) {
+export function plateZ(wide, tall, thick) {
   const s = new THREE.Shape(round([[-wide / 2, -tall / 2], [wide / 2, -tall / 2], [wide / 2, tall / 2], [-wide / 2, tall / 2]], tall * 0.25).map(p => new THREE.Vector2(...p)));
   return new THREE.ExtrudeGeometry(s, { depth: thick, bevelEnabled: false, curveSegments: 6 }).translate(0, 0, -thick);
 }

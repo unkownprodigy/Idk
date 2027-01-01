@@ -65,6 +65,8 @@ lights, give way on a left turn and brake for him. Trees, rocks, ramp sides, car
 Open world opens the Maps page: Coast City, New York, Paris, Tokyo, the United States, France, an endless desert, and a map of the whole world to tap anywhere on.
 Streets, buildings with their real heights, water, parks and street names come from OpenStreetMap through OpenFreeMap, and hills from Terrain Tiles, square by square as you ride. They need the internet; the desert doesn't. The time and weather there come from Open-Meteo: only the place on the map is sent, and Real weather on the map page turns it off.
 
+The garage also has a BMX with no motor, a quad, a mini bike, and a rusty barn find that is put right part by part. Bikes get dirty and scratched; they can be washed, polished, geared and test-run.
+
 **Create** holds what you make yourself: a trick, a wrap, a skatepark, a crew with its logo. Wraps, parks and scores can be sent to a friend as a link; everything is in the link, nothing is stored.
 `js/auto.js` is the auto wheelie controller ($10,000 in the garage, Parts): Auto on the screen or Z turns it on and off.
 
@@ -134,6 +136,7 @@ manufacturer's data.
 - `js/locals.js`: who everybody is, conversations and errands; `js/folk.js`: what they say; `tools/voices.py` records `assets/voices/` and `js/when.js` from that
 - `js/demo.js`: what the free demo leaves out. `DEMO=1 STORE=https://... node tools/one-file.mjs OUT.html` makes it; the game itself is always the full one
 - `js/post.js`: the camera: glow, light in the air, motion blur, color grades; `js/night.js`: the mirror under a wet road and everything about night
+- `js/rigs.js`: the BMX, quad, mini bike and barn find; `js/dyno.js`: the test run
 - `js/mods.js`: parts for the bikes and what he wears on his back; `js/verlet.js`: how cloth, chains, whips and tape hang and fly; `js/dash.js`: the bar screens
 - `js/thrills.js`: letters to collect, slipstream, called tricks, perfect balance; `js/finery.js`: what they look like
 - `js/garage.js`: everything to buy and the garage page; `js/livery.js`: wraps, rims and wheel lights on the bikes

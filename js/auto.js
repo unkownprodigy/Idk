@@ -9,7 +9,7 @@ export class Auto {
   step(dt, ride, his = { gas: 0, stop: 0, weight: 0 }, top = 100) {
     const out = { gas: his.gas, stop: his.stop, weight: his.weight };
     if (ride.air || his.stop > 0.3 || his.weight < -0.4) { this.rest(); return out; } // flying is his own business, and so is stopping
-    const goal = ride.balance - 0.03 - (his.gas > 0.5 && ride.speed < top * 0.8 ? 0.13 : 0), off = goal - ride.rel - ride.pitchVel * 0.3, up = ride.rel > goal * 0.5; // off: how far the front still has to come up, radians
+    const goal = ride.balance - 0.03 - (his.gas > 0.5 && ride.speed < top * 0.8 ? 0.13 : 0), off = goal - ride.rel - ride.pitchVel * 0.45, up = ride.rel > goal * 0.5; // off: how far the front still has to come up, radians
     if (ride.speed < 3 && his.gas < 0.3) return out; // it never sets off by itself
     if (ride.speed < 14 && !up) { out.gas = 1; out.weight = 0; this.rest(); return out; } // rolling first
     this.sum = up ? clamp(this.sum + off * dt * 1.5, -0.3, 0.3) : 0;

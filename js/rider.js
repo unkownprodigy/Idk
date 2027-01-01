@@ -234,9 +234,9 @@ export class Body {
     const p = {
       hip: V(hips, 2.18 + fit.seat[0] - o.sink + bob + Math.sin(o.clock * 23) * 0.008 * busy, -1.5 + fit.seat[1] + o.slide - surge * 0.35),
       bend: o.crouch + surge - bob * 0.55, tip: tip + Math.sin(o.clock * 1.7) * 0.02, twist: lean * 0.3, turn: 0,
-      feet: PEGS.map(f => fitted(f.clone(), fit)), hands: o.grips.map(g => g.clone()),
+      feet: PEGS.map((f, i) => { const at = fitted(f.clone(), fit), k = i ? -1 : 1; at.x += (fit.wide || 0) * k; if (o.crank) { at.y += Math.sin(o.crank.at) * o.crank.long * k; at.z -= Math.cos(o.crank.at) * o.crank.long * k; } return at; }), hands: o.grips.map(g => g.clone()),
       // The knee on the inside of a swerve opens, the other grips the bike.
-      knees: [1, -1].map(s => V(s * (0.45 + clamp(lean * s, -0.35, 1) * 1.5), 0.35, -1)),
+      knees: [1, -1].map(s => V(s * (0.45 + (fit.wide || 0) + clamp(lean * s, -0.35, 1) * 1.5), 0.35, -1)),
       free: [1, 1], arms: [1, 1], open: [0, 0], head: 0, trunk: null,
     };
     let most = 0;

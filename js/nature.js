@@ -179,10 +179,10 @@ export class Snowfall {
 }
 
 // Use shows. Road dirt and mud settle on the bike, most of all low down and at the back; rain soaks his clothes, and stands in beads on paint and metal.
-export const grime = { value: 0 }, soak = { value: 0 };
+export const grime = { value: 0 }, soak = { value: 0 }, scuff = { value: 0 }; // scuff: how scratched the bike is
 // scan: { map, scale, bump, rough }: the surface itself, scanned off a real one (its slopes in red and green, how rough it is in blue), laid on from three sides.
 export const worn = (m, cloth = false, scan = null) => after(m, cloth ? 'soaked' : scan ? `worn${scan.scale},${scan.bump},${scan.rough}` : 'worn', s => {
-  Object.assign(s.uniforms, { grime, soak }, scan && { scan: scan.map });
+  Object.assign(s.uniforms, { grime, soak, scuff }, scan && { scan: scan.map });
   if (scan) s.vertexShader = 'varying vec3 vFace;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFace=normal;');
   s.vertexShader = 'varying vec3 vPart;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart=position;');
   if (cloth) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -190,16 +190,18 @@ export const worn = (m, cloth = false, scan = null) => after(m, cloth ? 'soaked'
       float hairs=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.4); vec3 own=max(material.diffuseColor,vec3(.004));
       reflectedLight.indirectDiffuse+=reflectedLight.indirectDiffuse/own*(.012+.09*hairs)*(1.-.5*soak); reflectedLight.directDiffuse+=reflectedLight.directDiffuse/own*(.008+.05*hairs)*(1.-.5*soak); }`);
   s.fragmentShader = `#define BARE
-    varying vec3 vPart; uniform float grime, soak; float dirty, hair;${scan ? ' varying vec3 vFace; uniform sampler2D scan; uniform mat3 normalMatrix; vec3 slopes; float coarse;' : ''}
+    varying vec3 vPart; uniform float grime, soak, scuff; float dirty, hair, cut=0.;${scan ? ' varying vec3 vFace; uniform sampler2D scan; uniform mat3 normalMatrix; vec3 slopes; float coarse;' : ''}
     float speck(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); vec4 a=vec4(0.,1.,57.,58.)+dot(i,vec3(1.,57.,113.)), u=fract(sin(a)*43758.5453), v=fract(sin(a+113.)*43758.5453); vec4 w=mix(u,v,f.z); return mix(mix(w.x,w.y,f.x),mix(w.z,w.w,f.x),f.y); }
     ` + s.fragmentShader
     .replace('#include <color_fragment>', `#include <color_fragment>
       ${cloth ? 'diffuseColor.rgb*=1.-.42*soak;' : `{ float low=smoothstep(3.6,-1.2,vPart.y)*(.55+.45*smoothstep(-5.,1.5,vPart.z)), cloud=speck(vPart*1.7)*.6+speck(vPart*5.3)*.4, fleck=smoothstep(.74,.8,speck(vPart*17.)*.55+speck(vPart*41.)*.45+low*.1);
         dirty=clamp(grime*(low*smoothstep(.25,.85,cloud+low*.25)*.75+fleck*low),0.,.85);
-        diffuseColor.rgb*=.9+.1*speck(vPart*2.6)-.05*speck(vPart*23.); hair=speck(vPart*vec3(9.,46.,9.))*.6+speck(vPart*vec3(60.,60.,13.))*.4; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.15,.115,.08)*(.6+.6*cloud),dirty); }`}`)
+        diffuseColor.rgb*=.9+.1*speck(vPart*2.6)-.05*speck(vPart*23.); hair=speck(vPart*vec3(9.,46.,9.))*.6+speck(vPart*vec3(60.,60.,13.))*.4; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.15,.115,.08)*(.6+.6*cloud),dirty);
+        if(scuff>.005){ vec2 a=vPart.zy, b=vec2(a.x*.81+a.y*.59,a.y*.81-a.x*.59); float where=smoothstep(.98-.62*scuff,1.04-.5*scuff,speck(vPart*2.3+9.)*.75+speck(vPart*6.1)*.35), far=1.-smoothstep(14.,40.,length(vViewPosition));
+          cut=where*far*max(smoothstep(.8,.9,speck(vec3(a.x*1.9,a.y*62.,vPart.x*4.))),smoothstep(.82,.92,speck(vec3(b.x*70.,b.y*2.3,vPart.x*4.+7.)))); diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.34),vec3(.05),step(.3,dot(diffuseColor.rgb,vec3(.33)))),cut*.75); } }`}`)
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       ${cloth ? 'roughnessFactor=mix(roughnessFactor,roughnessFactor*.52,soak);' : `${scan ? `{ vec3 k=pow(abs(vFace)+.001,vec3(4.)); k/=k.x+k.y+k.z; vec3 q=vPart*${scan.scale.toFixed(3)}, x=texture2D(scan,q.zy).rgb-.5, y=texture2D(scan,q.xz).rgb-.5, z=texture2D(scan,q.xy).rgb-.5;
-        slopes=vec3(0.,x.g,x.r)*k.x+vec3(y.r,0.,y.g)*k.y+vec3(z.r,z.g,0.)*k.z; coarse=x.b*k.x+y.b*k.y+z.b*k.z; roughnessFactor*=1.+${scan.rough.toFixed(2)}*coarse; diffuseColor.rgb*=1.+.5*(slopes.x+slopes.y)*${scan.bump.toFixed(2)}+.22*coarse; }` : ''} roughnessFactor=clamp(roughnessFactor*(.78+.44*hair),.05,1.); roughnessFactor=mix(roughnessFactor,.95,dirty); roughnessFactor=mix(roughnessFactor,min(roughnessFactor,.2),soak*.75);`}`)
+        slopes=vec3(0.,x.g,x.r)*k.x+vec3(y.r,0.,y.g)*k.y+vec3(z.r,z.g,0.)*k.z; coarse=x.b*k.x+y.b*k.y+z.b*k.z; roughnessFactor*=1.+${scan.rough.toFixed(2)}*coarse; diffuseColor.rgb*=1.+.5*(slopes.x+slopes.y)*${scan.bump.toFixed(2)}+.22*coarse; }` : ''} roughnessFactor=clamp(roughnessFactor*(.78+.44*hair),.05,1.); roughnessFactor=mix(roughnessFactor,.8,cut); roughnessFactor=mix(roughnessFactor,.95,dirty); roughnessFactor=mix(roughnessFactor,min(roughnessFactor,.2),soak*.75);`}`)
     .replace('#include <normal_fragment_maps>', cloth ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
       ${scan ? `normal=normalize(normal+normalMatrix*slopes*${scan.bump.toFixed(2)}*(1.-smoothstep(9.,40.,length(vViewPosition)))*(1.-.8*dirty));` : ''}
       if(soak>0.){ vec3 q=vPart*15., c=floor(q), h=fract(sin(vec3(dot(c,vec3(127.1,311.7,74.7)),dot(c,vec3(269.5,183.3,246.1)),dot(c,vec3(113.5,271.9,124.6))))*43758.5453), o=fract(q)-.5-(h-.5)*.4; float d=length(o)/(.16+.2*h.x);
