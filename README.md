@@ -136,6 +136,7 @@ manufacturer's data.
 - `js/locals.js`: who everybody is, conversations and errands; `js/folk.js`: what they say; `tools/voices.py` records `assets/voices/` and `js/when.js` from that
 - `js/demo.js`: what the free demo leaves out. `DEMO=1 STORE=https://... node tools/one-file.mjs OUT.html` makes it; the game itself is always the full one
 - `js/post.js`: the camera: glow, light in the air, motion blur, color grades; `js/night.js`: the mirror under a wet road and everything about night
+- `js/house.js`: your place, the garage and the house; `js/rails.js`: trains on the real maps; `js/movie.js`: cutting your own film
 - `js/rigs.js`: the BMX, quad, mini bike and barn find; `js/dyno.js`: the test run
 - `js/mods.js`: parts for the bikes and what he wears on his back; `js/verlet.js`: how cloth, chains, whips and tape hang and fly; `js/dash.js`: the bar screens
 - `js/thrills.js`: letters to collect, slipstream, called tricks, perfect balance; `js/finery.js`: what they look like

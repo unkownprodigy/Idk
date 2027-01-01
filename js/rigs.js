@@ -38,6 +38,16 @@ function bars(s, line, r, color, set = 'metal', grip = '#151516', lever = SILVER
 }
 
 // ================================================================ BMX
+// A parked city scooter, in one piece: paint is multiplied by each one's own colour.
+export function scooter(near) {
+  const o = new Mesher(), n = near ? 12 : 6, P = '#ffffff', K = '#26282b', S = '#9ca1a6', tyre = new THREE.TorusGeometry(0.62, 0.2, near ? 8 : 4, near ? 18 : 9).rotateY(Math.PI / 2);
+  for (const z of [-1.95, 1.95]) o.add('t', tyre, '#1a1a1b', at(0, 0.8, z)).add('t', new THREE.CylinderGeometry(0.46, 0.46, 0.2, n).rotateZ(Math.PI / 2), S, at(0, 0.8, z));
+  const body = (r, l, x, y, z, sx, sy, c, t = 0) => o.add('t', new THREE.SphereGeometry(r, n, near ? 10 : 5).scale(sx, sy, l), c, new THREE.Matrix4().makeRotationX(t).setPosition(x, y, z));
+  body(0.72, 1.75, 0, 1.55, 1.35, 0.78, 0.8, P); body(0.62, 0.95, 0, 1.28, -1.95, 0.62, 0.72, P); o.add('t', box(1.15, 0.2, 1.7), K, at(0, 0.95, -0.35)).add('t', box(1.35, 1.9, 0.16), P, new THREE.Matrix4().makeRotationX(-0.26).setPosition(0, 1.95, -1.35)).add('t', box(0.9, 0.34, 2.1), K, at(0, 2.3, 1.15));
+  o.add('t', tube([0, 0.9, -1.85], [0, 3.1, -1.3], 0.12, 0.12, 6), S).add('t', box(0.95, 0.55, 0.7), P, at(0, 3.05, -1.35)).add('t', tube([-1.05, 3.2, -1.1], [1.05, 3.2, -1.1], 0.08, 0.08, 6), K).add('t', new THREE.SphereGeometry(0.24, n, 6), '#dfe5e8', at(0, 3.05, -1.72)).add('t', box(0.5, 0.22, 0.12), '#8c1f1a', at(0, 1.8, 2.55));
+  if (near) { for (const s of [-1, 1]) o.add('t', tube([s * 0.8, 3.2, -1.1], [s * 1.05, 3.75, -1.2], 0.03, 0.03, 4), K).add('t', new THREE.SphereGeometry(0.2, 8, 6).scale(1, 0.8, 0.3), K, at(s * 1.1, 3.85, -1.2)); o.add('t', box(1, 0.8, 0.9), K, at(0, 2.6, 2.5)).add('t', tube([0.6, 0.75, 0.6], [0.72, 0.9, 2.3], 0.16, 0.2, 8), '#5d6164'); }
+  return o.geometry('t');
+}
 export function buildBmx() {
   const R = 0.765, o = rig({ base: 2.86, head: [2.28, 1.46], radius: R, hinge: [0.55, 1.0], tip: [-0.84, 0.62], stiff: true }), b = new Mesher(), s = new Mesher(), f = new Mesher(), BB = [1.12, 0.1], up = [2.34, 1.28], low = [2.42, 1.06];
   const t = (a, c, r, color = '#fff', set = 'paint') => b.add(set, tube(a, c, r, r, 18), color);

@@ -107,11 +107,25 @@ function hanging({ span, side, high, wide, kind }) {
   };
 }
 
+// The column in the middle of the Place de la Bastille, with its golden spirit on top.
+function bastille(o) {
+  const cyl = (r0, r1, y0, h, c, n = 28) => o.add('trim', new THREE.CylinderGeometry(r1 * M, r0 * M, h * M, n), c, at(0, (y0 + h / 2) * M, 0)), stone = '#d8d0bd', bronze = '#4f6a5c', gold = '#d9a93a';
+  cyl(13, 13, 0, 1.1, '#c6bda8', 40); cyl(11.6, 11.6, 1.1, 2.6, '#efe9dc', 40); cyl(12, 12, 3.7, 0.5, stone, 40); slab(o, 8.6, 3.4, 4.2, stone); slab(o, 9.2, 0.5, 7.6, '#efe9dc'); slab(o, 6.6, 3.6, 8.1, bronze); slab(o, 7.2, 0.5, 11.7, '#5d7a6a'); cyl(2.5, 2.2, 12.2, 1, bronze);
+  for (let k = 0; k < 4; k++) { cyl(1.95 - k * 0.05, 1.9 - k * 0.05, 13.2 + k * 5.9, 5.5, bronze, 20); cyl(2.12, 2.12, 18.7 + k * 5.9, 0.4, gold, 20); }
+  for (let i = 0; i < 20; i++) { const a = i / 20 * 6.2832; o.add('trim', box(0.16 * M, 23 * M, 0.16 * M), '#40584c', at(Math.cos(a) * 1.94 * M, 24.8 * M, Math.sin(a) * 1.94 * M)); }
+  cyl(1.9, 3.1, 36.8, 2.4, '#5d7a6a', 20); slab(o, 5.4, 0.7, 39.2, bronze); for (const s of [1, -1]) for (const t of [0, 1]) o.add('trim', t ? box(5.3 * M, 2.4, 0.3) : box(0.3, 2.4, 5.3 * M), '#40584c', t ? at(0, 40.5 * M, s * 2.6 * M) : at(s * 2.6 * M, 40.5 * M, 0));
+  cyl(1.3, 1, 39.9, 2.2, bronze, 16); o.add('trim', new THREE.SphereGeometry(0.75 * M, 16, 12), gold, at(0, 42.7 * M, 0));
+  const bar = (a, b, r0, r1) => o.add('trim', tube(a.map(v => v * M), b.map(v => v * M), r0 * M, r1 * M, 8), gold); bar([0, 43.3, 0], [0.1, 45, 0], 0.2, 0.34); bar([0.1, 45, 0], [0.1, 46.3, 0.1], 0.36, 0.42); bar([0.1, 44.9, 0], [-0.7, 44.2, -0.8], 0.2, 0.12); bar([0.1, 46.2, 0], [0.9, 47.4, 0.3], 0.14, 0.1); bar([0.1, 46.2, 0], [-0.8, 45.7, 0.3], 0.14, 0.1); o.add('trim', new THREE.SphereGeometry(0.3 * M, 12, 10), gold, at(0.1 * M, 46.75 * M, 0.1 * M));
+  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) bar([s * 0.2, 46 - i * 0.14, -0.3], [s * (1.7 - i * 0.22), 47.2 - i * 0.55, -0.9], 0.12, 0.05);
+  for (let i = 0; i < 24; i++) { const a = i / 24 * 6.2832; (o.lights ||= []).push([Math.cos(a) * 11 * M, 4.6 * M, Math.sin(a) * 11 * M, 1, 0.75, 0.42, 14]); } (o.posts ||= []).push([0, 0, 13 * M]);
+}
+
 // name, latitude, longitude, bearing (degrees clockwise from north), what builds it, and within how many metres the map's own outline gives way.
 export const SIGHTS = [
   ['Eiffel Tower', 48.85837, 2.29448, 144, eiffel, 78],
   ['Arc de Triomphe', 48.87379, 2.29504, 116, arc, 34],
   ['Louvre Pyramid', 48.86103, 2.33585, 118, pyramid, 26],
+  ['Bastille Column', 48.85319, 2.36912, 0, bastille, 15],
   ['Tokyo Tower', 35.65858, 139.74543, 0, tokyoTower, 48],
   ['Tokyo Skytree', 35.71006, 139.8107, 0, skytree, 42],
   ['Statue of Liberty', 40.68925, -74.0445, 140, liberty, 56],

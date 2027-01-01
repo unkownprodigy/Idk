@@ -15,6 +15,8 @@ import { buildRamps } from './world.js';
 import { Globe } from './globe.js';
 import { Drive } from './drive.js';
 import { SIGHTS, SCREENS, raise } from './sights.js';
+import { Rails } from './rails.js';
+import { scooter } from './rigs.js';
 import { Z, N, WIDE, DUNE, across, down, latOf, lonOf, sizeOf, dune, country } from './atlas.js';
 
 const BAND = 'float band(float x,float at,float half_,float soft){return 1.-smoothstep(half_-soft,half_+soft,abs(x-at));}';
@@ -202,6 +204,8 @@ export class Abroad {
       for (const [k, size] of [['paint', 3], ['lamps', 4], ['motion', 4]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(n * size), size).setUsage(THREE.DynamicDrawUsage));
       return m;
     }));
+    this.scoots = [true, false].map(near => many(scooter(near), P.trims, near ? 40 : phone ? 60 : 160, near)); for (const o of this.scoots) o.setColorAt(0, COLOUR.set('#fff'));
+    this.rails = new Rails(this.group, P, phone);
     this.shade = many(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), 200, false); this.shade.renderOrder = 1;
     this.glows = new Glows(this.group, 1100);
     const blocky = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, flatShading: true, side: THREE.DoubleSide }), 0.6); // roofs come without normals
@@ -314,8 +318,9 @@ export class Abroad {
     if (t.shops.length) this.jobs.push(() => t.group.parent && this.keepers(t, put));
     if (t.ramps.length) this.jobs.push(() => { if (!t.group.parent) return; const list = t.jumps.map(r => ({ ...r, base: globe.land(r.x + cx, r.z + cz) })); const g = buildRamps(list, (r, u, x, y, m) => { const px = r.x + x * r.cos - u * 3 * r.sin, pz = r.z - x * r.sin - u * 3 * r.cos; const [ox, oz] = globe.corner(t); m.makeRotationY(r.yaw).setPosition(px, globe.land(px + ox, pz + oz) + y, pz); }); t.group.add(g); });
     for (let i = 0; i < t.folk.length; i += 4) { const k = `${t.tx},${t.ty},${t.folk[i] / 300 | 0},${t.folk[i + 2] / 300 | 0}`; let c = t.crowds.find(c => c.k === k); if (!c) t.crowds.push(c = { k, x: (Math.floor(t.folk[i] / 300) + 0.5) * 300, z: (Math.floor(t.folk[i + 2] / 300) + 0.5) * 300, list: [] }); if (c.list.length < 14) c.list.push(i); }
-    if (!this.dunes) this.monuments();
+    if (!this.dunes) { this.monuments(); if (t.rails?.length) this.track(); }
   }
+  track() { this.rails.lay([...this.globe.tiles.values()].map(t => [t, ...this.globe.corner(t)]), this.look?.style); }
   // Shops along the ground floors, and lit screens over them in some squares.
   keepers(t, put) {
     const pos = [], nor = [], uv = [], idx = [], L = t.shops, open = this.look.style === 1 ? ['coffee', 'diner', 'surf', 'tacos', ...SHOPS] : this.look.style === 2 ? ['market', 'tacos', 'tattoo', 'arcade', ...SHOPS] : SHOPS, plane = new THREE.PlaneGeometry(1, 1), names = {};
@@ -357,7 +362,7 @@ export class Abroad {
     }
   }
   drop(t) {
-    this.globe.drop(t); this.asked.delete(this.globe.key(t.tx, t.ty)); this.group.remove(t.group); this.mirror.under = this.mirror.under.filter(o => o.parent !== t.group);
+    this.globe.drop(t); if (t.rails?.length) this.track(); this.asked.delete(this.globe.key(t.tx, t.ty)); this.group.remove(t.group); this.mirror.under = this.mirror.under.filter(o => o.parent !== t.group);
     const kept = new Set(Object.values(sheets)); t.group.traverse(o => { if (o.geometry && !kept.has(o.geometry)) o.geometry.dispose(); }); t.soil.userData.heights.dispose(); t.soil.userData.mask.dispose(); t.soil.dispose();
     for (const c of t.crowds) this.unpeople(c.k);
     this.sights = (this.sights || []).filter(s => { const keep = this.globe.at(s.x, s.z); if (!keep) { this.group.remove(s.mesh); s.mesh.geometry.dispose(); } return keep; });
@@ -382,7 +387,7 @@ export class Abroad {
     const most = this.phone ? 64 : 128, seen = this.camera.far * 0.94;
     for (const t of globe.tiles.values()) { const [cx, cz] = globe.corner(t); for (const c of t.chunks) { ball.center.set(cx + c.x, c.y, cz + c.z); ball.radius = c.r * 1.25; const far = Math.max(0, Math.hypot(ball.center.x - eye.x, ball.center.z - eye.z) - c.s * 0.71); c.o.visible = far < seen && (far < 60 || frustum.intersectsSphere(ball)); if (c.o.visible) c.o.geometry = sheet(far < 90 ? most : far < 700 ? most / 2 : far < 2200 ? 16 : 8); } }
     if ((this.since += dt) > 0.16) { this.since = 0; this.fill(eye); }
-    this.lights();
+    this.lights(); this.rails.tick(dt, eye, this.world.parts.shopfronts.emissiveIntensity);
     // People, a few at a time.
     let made = 0; this.nearest = 999;
     for (const t of globe.tiles.values()) { const [cx, cz] = globe.corner(t); for (const c of t.crowds) { const far = Math.hypot(cx + c.x - me.x, cz + c.z - me.z); if (far > 560) this.unpeople(c.k); else if (far < (this.phone ? 330 : 470) && !made && !this.crowds.has(c.k)) { made = 1;
@@ -393,7 +398,7 @@ export class Abroad {
   fill(eye) {
     const { globe, camera, phone } = this; camera.getWorldDirection(LOOK);
     const flat = Math.hypot(LOOK.x, LOOK.z) || 1, lx = LOOK.x / flat, lz = LOOK.z / flat, reset = o => { o.count = 0; };
-    [...this.trees, ...this.woods, ...this.posts, ...this.cars.flat(), this.shade, this.rocks, ...this.palms.flat()].forEach(o => o && reset(o)); this.glows.clear();
+    [...this.trees, ...this.woods, ...this.posts, ...this.cars.flat(), ...this.scoots, this.shade, this.rocks, ...this.palms.flat()].forEach(o => o && reset(o)); this.glows.clear();
     const push = (list, m) => { const o = list[0]; if (o.count >= o.instanceMatrix.count) return false; for (const o of list) o.setMatrixAt(o.count++, m); return true; };
     const far = (x, z) => { const dx = x - eye.x, dz = z - eye.z, f = Math.hypot(dx, dz); return f > 60 && dx * lx + dz * lz < f * 0.18 ? 1e9 : f; };
     const TREE = phone ? 170 : 330, WOOD = phone ? 1300 : 3400, glow = night.value + dusk.value > 0, tiles = this.wanted(eye.x, eye.z, this.reach).map(([i, j]) => globe.tiles.get(globe.key(i, j))).filter(Boolean), city = this.look.style === 0;
@@ -406,6 +411,7 @@ export class Abroad {
         const n = o.count++, y = t.cars[i + 1]; M.makeRotationY(t.cars[i + 3]).setPosition(x, y + 0.05, z); o.setMatrixAt(n, M); COLOUR.set(city && p % 9 === 0 ? '#e0a412' : COLOURS[p % COLOURS.length]); COLOUR.toArray(o.geometry.attributes.paint.array, n * 3); o.geometry.attributes.motion.array[n * 4 + 3] = 0.3 + p % 5 * 0.12;
         if (f < 260 && this.shade.count < 200) this.shade.setMatrixAt(this.shade.count++, M.scale(ONE.set(6.4, 1, 15)).setPosition(x, y + 0.12, z));
       }
+      if (t.scooters) for (let i = 0; i < t.scooters.length; i += 5) { const x = t.scooters[i] + cx, z = t.scooters[i + 2] + cz, f = far(x, z), o = this.scoots[f < 75 ? 0 : 1]; if (f > 330 || o.count >= o.instanceMatrix.count) continue; const n = o.count++; o.setMatrixAt(n, M.makeRotationY(t.scooters[i + 3]).setPosition(x, t.scooters[i + 1] + 0.12, z)); o.setColorAt(n, COLOUR.set(SCOOT[t.scooters[i + 4] % SCOOT.length])); }
       if (t.rocks) for (let i = 0; i < t.rocks.length; i += 5) { const x = t.rocks[i] + cx, z = t.rocks[i + 2] + cz, f = far(x, z), s = t.rocks[i + 3]; if (f < 2600 && this.rocks) push([this.rocks], M.makeRotationY(t.rocks[i + 4]).scale(ONE.set(s, s * 0.9, s)).setPosition(x, t.rocks[i + 1] - s * 0.2, z)); }
       if (t.palms) for (let i = 0; i < t.palms.length; i += 4) { const x = t.palms[i] + cx, z = t.palms[i + 2] + cz, f = far(x, z), s = t.palms[i + 3]; if (f > 3000) continue; M.makeRotationY(i * 1.7).scale(ONE.set(s, s, s)).setPosition(x, t.palms[i + 1] - 0.4, z); push(this.palms.map(p => p[f < 260 ? 0 : 1]), M); }
     }
@@ -418,7 +424,7 @@ export class Abroad {
     } }
     if (glow) for (const s of this.sights) if (Math.hypot(s.x - eye.x, s.z - eye.z) < 5500) for (const [x, y, z, r, g, b, size] of s.lights) if (this.glows.count < 1090) this.glows.add(s.x + x, s.y + y, s.z + z, 0, 0, 0, r * 0.8, g * 0.8, b * 0.8, size);
     this.glows.done();
-    for (const o of [...this.trees, ...this.woods, ...this.posts, ...this.cars.flat(), this.shade, this.rocks, ...this.palms.flat()]) if (o) { o.visible = o.count > 0; if (o.visible) { o.instanceMatrix.needsUpdate = true; if (o.geometry.attributes.paint) o.geometry.attributes.paint.needsUpdate = o.geometry.attributes.motion.needsUpdate = true; } }
+    for (const o of [...this.trees, ...this.woods, ...this.posts, ...this.cars.flat(), ...this.scoots, this.shade, this.rocks, ...this.palms.flat()]) if (o) { o.visible = o.count > 0; if (o.visible) { o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; if (o.geometry.attributes.paint) o.geometry.attributes.paint.needsUpdate = o.geometry.attributes.motion.needsUpdate = true; } }
     this.crossings(eye);
   }
   // Traffic lights: one on the corner before every bigger crossing.
@@ -451,8 +457,9 @@ export class Abroad {
     const { globe } = this, dx = -x, dz = 20000 - z; globe.ox -= dx; globe.oz -= dz;
     for (const t of globe.tiles.values()) { const [cx, cz] = globe.corner(t); t.group.position.set(cx, 0, cz); t.soil.userData.corner.value.set(cx, cz, t.size); }
     for (const p of this.crowds.values()) { const [cx, cz] = globe.corner(p.at); p.group.position.set(cx, 0, cz); }
-    for (const s of this.sights) { s.x += dx; s.z += dz; s.mesh.position.set(s.x, s.y, s.z); }
+    this.rails.move(dx, dz); for (const s of this.sights) { s.x += dx; s.z += dz; s.mesh.position.set(s.x, s.y, s.z); }
     this.since = 9; return [dx, dz];
   }
 }
+const SCOOT = ['#e9e9e6', '#33373c', '#9b2f2a', '#6f8f8a', '#d9c9a4', '#2f4b73', '#1c1d1f', '#c9ccce'];
 const frustum = new THREE.Frustum(), ball = new THREE.Sphere(), FLIPPED = new THREE.Matrix4().makeScale(1, 1, 1);

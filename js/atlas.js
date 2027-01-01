@@ -65,8 +65,8 @@ const WALLS = {
   west: [0.04, ['#f4ead6', '#f2d9bd', '#e8c9a8', '#f6f2ea', '#d9b694', '#f0c9b4'], [6, 7, 2, 3, 6]], beach: [0, ['#ffd9c9', '#cdeae2', '#fff3cf', '#ffffff', '#f7c9d4', '#cfe3f4'], [6, 7, 6, 2, 7]], bay: [0.15, ['#dfe6e8', '#efe2c8', '#c9d6cf', '#e7cdb9', '#d4cfe0', '#f4f0e6'], [2, 5, 7, 3, 6]],
   glass: [0.2, ['#e5dccb', '#cdbfa8', '#d8d4cc', '#bfae98'], [2, 3, 2, 3, 2]], creole: [0.3, ['#f0c27a', '#d98e6a', '#a9c7b6', '#e9dfc8', '#c9788a', '#8fb0c6'], [6, 7, 5, 2, 7]], south: [0.72, ['#efe6d8', '#d9cdbd', '#e4d8c4'], [2, 5, 3, 2, 6]], lakes: [0.66, ['#cfc5b6', '#b9ac9a', '#d9cdbd', '#a89f92'], [5, 2, 5, 3, 7]],
 };
-const PARIS = { name: 'Paris', wide: { primary: 15, secondary: 13, tertiary: 10.5, minor: 8 }, middle: 0, left: false, trees: 0.6, style: 1 };
-const TOKYO = { name: 'Tokyo', wide: { primary: 16, secondary: 13, tertiary: 9, minor: 6 }, middle: 0, left: true, trees: 0.3, style: 2 };
+const PARIS = { name: 'Paris', wide: { primary: 15, secondary: 13, tertiary: 10.5, minor: 8 }, middle: 0, left: false, trees: 0.6, style: 1, scooters: 0.5 };
+const TOKYO = { name: 'Tokyo', wide: { primary: 16, secondary: 13, tertiary: 9, minor: 6 }, middle: 0, left: true, trees: 0.3, style: 2, parking: 0.18, scooters: 0.12 };
 const AMERICA = { name: 'America', wide: { primary: 15, secondary: 13, tertiary: 11, minor: 9.5 }, middle: 1, left: false, trees: 0.3, style: 3 };
 const EUROPE = { name: 'Europe', wide: { primary: 11, secondary: 9.5, tertiary: 8, minor: 7 }, middle: 0, left: false, trees: 0.35, style: 1 };
 export function country(lat, lon) {
@@ -190,6 +190,15 @@ export function build(raw, o) {
   const homes = (raw.building || []).filter(f => f.type === 3 && !f.hide_3d);
   for (const f of homes) if (!(f.render_min_height > 3)) paint(house, size, f.lines, (m, i) => { m[i] = 255; });
 
+  // ---- The railway, where it runs in the open: over the streets on legs, or on the ground.
+  const rails = [], overhead = new Uint8Array(size * size), legs = []; let track = null;
+  { const all = []; for (const f of raw.transportation || []) { if (f.type !== 2 || f.brunnel === 'tunnel' || f.service || f.subclass === 'tram' || !['rail', 'transit'].includes(f.class)) continue; for (const l of f.lines) for (const piece of cut(l)) all.push({ line: piece, high: f.brunnel === 'bridge' }); }
+    const ends = all.filter(r => r.high).flatMap(r => [[r.line[0], r.line[1]], r.line.slice(-2)]), HIGH = 25, lift = (r, x, y) => { if (r.high) return HIGH; let d = 1e9; for (const [a, b] of ends) d = Math.min(d, Math.hypot(a - x, b - y) * u); return Math.max(0.5, HIGH - d * 0.055); };
+    for (const r of all) { const out = []; for (let i = 0; i + 3 < r.line.length; i += 2) { const [ax, ay, bx, by] = r.line.slice(i, i + 4), n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * u / 48)); for (let k = i ? 1 : 0; k <= n; k++) { const x = ax + (bx - ax) * k / n, y = ay + (by - ay) * k / n; out.push([x, y, H(x, y) + lift(r, x, y)]); }
+        const l = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / l * 7 / u, ny = (bx - ax) / l * 7 / u; if (r.high) paint(overhead, size, [[ax + nx, ay + ny, bx + nx, by + ny, bx - nx, by - ny, ax - nx, ay - ny]], (m, j) => { m[j] = 255; }); }
+      r.P = out; if (out.length > 1) rails.push(Float32Array.from(out.flatMap(([x, y, h]) => [x * u, h, y * u]))); }
+    track = all; }
+
   // ---- Streets
   const ways = [], arms = new Map(), key = (x, y) => Math.round(x) * 8192 + Math.round(y);
   for (const f of raw.transportation || []) {
@@ -301,11 +310,11 @@ export function build(raw, o) {
     // What lines a street: trees, lamps, parked cars and people, clear of crossings and of whatever else is there.
     if (w.drives && w.rank > 0 && !w.high && !w.ramp && w.kind !== 'motorway') {
       const along = (gap, from, f) => { let k = 1; for (let d = from; d < long * u; d += gap) { while (k < P.length - 1 && P[k].s * u < d) k++; const a = P[k - 1], b = P[k], t = clamp((d / u - a.s) / (b.s - a.s || 1), 0, 1); f({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, nx: -b.dy, ny: b.dx, dx: b.dx, dy: b.dy, gap: (a.gap + (b.gap - a.gap) * t) * u }); } };
-      const free = (x, y, room) => x > 0 && y > 0 && x < E && y < E && fromStreets(x, y, w) * u > room && !at(house, x, y) && !at(water, x, y);
+      const open = (x, y) => !at(overhead, x, y), free = (x, y, room) => x > 0 && y > 0 && x < E && y < E && fromStreets(x, y, w) * u > room && !at(house, x, y) && !at(water, x, y) && open(x, y);
       const seed = key(w.line[0], w.line[1]), wild = 1 - dense; let i = 0;
       if (walk > 8 || wild > 0.6 && land.style !== 3) along(27, 14, q => { for (const k of [-1, 1]) { i++; if (q.gap < 24 || chance(seed, i, 1) > land.trees * (w.rank > 1 ? 1.35 : 0.8)) continue; const r = (w.half + (wild > 0.6 ? 14 : 3.2)) / u * k, x = q.x + q.nx * r, y = q.y + q.ny * r; if (free(x, y, 2)) (land.palm && chance(seed, i, 12) < land.palm ? palms : trees).push(x * u, H(x, y), y * u, 0.62 + 0.3 * chance(seed, i, 2)); } });
       if (dense > 0.25 || w.rank > 3) { let m = 0; along(96, 40, q => { const k = m++ % 2 ? -1 : 1; if (q.gap < 9) return; const r = (w.half + 1.7) / u * k, x = q.x + q.nx * r, y = q.y + q.ny * r; if (free(x, y, 0.5)) lamps.push(x * u, H(x, y), y * u, Math.atan2(-q.nx * k, -q.ny * k)); }); }
-      if (walk && w.half > 11) along(19.5, 20, q => { for (const k of [-1, 1]) { i++; if (q.gap < 26 || chance(seed, i, 3) > (w.rank < 3 ? 0.62 : 0.2)) continue; const r = (w.half - 3.4) / u * k, x = q.x + q.nx * r, y = q.y + q.ny * r; if (fromStreets(x, y, w) * u < 8) continue; const forward = w.one || (k > 0) !== land.left ? 1 : -1; cars.push(x * u, H(x, y), y * u, Math.atan2(-q.dx * forward, -q.dy * forward), Math.floor(chance(seed, i, 4) * 997)); } });
+      if (walk && w.half > 11) along(19.5, 20, q => { for (const k of [-1, 1]) { i++; if (q.gap < 26 || chance(seed, i, 3) > (w.rank < 3 ? 0.62 : 0.2) * (land.parking ?? 1)) continue; const r = (w.half - 3.4) / u * k, x = q.x + q.nx * r, y = q.y + q.ny * r; if (fromStreets(x, y, w) * u < 8) continue; const forward = w.one || (k > 0) !== land.left ? 1 : -1; cars.push(x * u, H(x, y), y * u, Math.atan2(-q.dx * forward, -q.dy * forward), Math.floor(chance(seed, i, 4) * 997)); } });
       if (walk > 8) along(46, 23, q => { i++; if (q.gap < 12 || chance(seed, i, 5) > 0.55) return; const k = chance(seed, i, 6) < 0.5 ? 1 : -1, r = (w.half + 5 + 3.5 * chance(seed, i, 7)) / u * k, x = q.x + q.nx * r, y = q.y + q.ny * r; if (free(x, y, 1.5)) folk.push(x * u, H(x, y), y * u, Math.atan2(-q.dx, -q.dy)); });
       // Ramps, on long straight level stretches.
       if (w.half > 9.5) { let from = 0; for (let j = 1; j < P.length; j++) { const a = P[from], b = P[j], bend = Math.abs(a.dx * b.dy - a.dy * b.dx) > 0.05; if (bend || j === P.length - 1) { const e = P[bend ? j - 1 : j], run = (e.s - a.s) * u; if (run > 420 && chance(seed, j, 8) < 0.5) { const t = 0.32 + 0.2 * chance(seed, j, 9), x = a.x + (e.x - a.x) * t, y = a.y + (e.y - a.y) * t, sx = a.dx, sy = a.dy; let flat = 0, gap = 1e9; for (let d = -120; d < 420; d += 20) { flat = Math.max(flat, Math.abs(H(x + sx * d / u, y + sy * d / u) - H(x, y))); } for (const q of P) if (Math.abs(q.s - (a.s + (e.s - a.s) * t)) * u < 60) gap = Math.min(gap, q.gap * u);
@@ -392,6 +401,18 @@ export function build(raw, o) {
     }
   }
 
+  // The track: a bed with two rails, a wall under it where it climbs, legs where it runs over the streets.
+  { const S = sideList, quad = (p, c) => { const q = S.pos.n / 3; for (const v of p) { S.pos.push(...v); S.col.push(...c); } S.idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }, stood = new Set();
+    for (const r of track) { const P = r.P; let since = 40; for (let i = 1; i < P.length; i++) { const [ax, ay, ah] = P[i - 1], [bx, by, bh] = P[i], l = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / l, ny = (bx - ax) / l, low = Math.min(ah - H(ax, ay), bh - H(bx, by));
+        const e = (k, h, end) => end ? [bx * u + nx * k, bh + h, by * u + ny * k] : [ax * u + nx * k, ah + h, ay * u + ny * k], strip = (k0, h0, k1, h1, c) => quad([e(k0, h0), e(k1, h1), e(k0, h0, 1), e(k1, h1, 1)], c);
+        strip(-6.3, 0, 6.3, 0, [0.3, 0.28, 0.26]); for (const k of [-2.2, 2.2]) strip(k - 0.28, 0.34, k + 0.28, 0.34, [0.5, 0.46, 0.43]);
+        if (r.high) { strip(-6.3, -3.6, 6.3, -3.6, [0.17, 0.17, 0.165]); for (const k of [-6.3, 6.3]) strip(k, -3.6, k, 1.2, [0.47, 0.47, 0.45]); } else if (low > 1.2) for (const k of [-6.3, 6.3]) { const a = e(k, 0), b = e(k, 0, 1); quad([a, [a[0], H(ax, ay) - 1, a[2]], b, [b[0], H(bx, by) - 1, b[2]]], [0.44, 0.43, 0.4]); if (low > 3 && fromStreets(ax, ay, null, false) * u > 8 && fromStreets(bx, by, null, false) * u > 8) hits.push(a[0], a[2], b[0], b[2], Math.max(ah, bh)); }
+        if (!r.high || (since += l * u) < 62) continue; const g = H(bx, by); if (fromStreets(bx, by, null, false) * u < 7 || at(house, bx, by)) continue; const spot = key(bx * u / 15, by * u / 15); since = 0; if (stood.has(spot)) continue; stood.add(spot);
+        const X = bx * u, Z_ = by * u, t = [0.45, 0.45, 0.43]; for (const [w0, d0, lo, hi] of [[1.9, 1.9, g - 2, bh - 3.6], [6.2, 2.1, bh - 5.8, bh - 3.6]]) { const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i_, j_]) => [X + nx * i_ * w0 - ny * j_ * d0, Z_ + ny * i_ * w0 + nx * j_ * d0]); for (let q = 0; q < 4; q++) { const a = c[q], b = c[(q + 1) % 4]; quad([[a[0], hi, a[1]], [a[0], lo, a[1]], [b[0], hi, b[1]], [b[0], lo, b[1]]], t); } quad([c[0], c[1], c[3], c[2]].map(([x, z]) => [x, lo, z]), t); }
+        legs.push([X, Z_, 2.4, bh - g, 'Into a pillar']); } } }
+  // Scooters along the kerb, a few side by side.
+  const scooters = new List(); if (land.scooters) for (const w of ways) { if (!w.drives || w.rank < 1 || w.high || w.ramp || w.kind === 'motorway') continue; const seed = key(w.line[0], w.line[1]) + 7; for (let i = 0, n = 0; i + 3 < w.line.length; i += 2) { const [ax, ay, bx, by] = w.line.slice(i, i + 4), l = Math.hypot(bx - ax, by - ay) * u; for (let d = 45; d < l - 45; d += 62, n++) { if (chance(seed, n, 21) > land.scooters) continue; const k = chance(seed, n, 22) < 0.5 ? -1 : 1, dx = (bx - ax) / l * u, dy = (by - ay) / l * u, many = 2 + (chance(seed, n, 23) * 4 | 0);
+      for (let q = 0; q < many; q++) { const s = (d + q * 3.1) / l, r = (w.half + 3) / u * k, x = ax + (bx - ax) * s - dy * r, y = ay + (by - ay) * s + dx * r; if (x < 2 || y < 2 || x > E - 2 || y > E - 2 || fromStreets(x, y, w) * u < 3 || at(house, x, y) || at(water, x, y) || at(overhead, x, y)) continue; scooters.push(x * u, H(x, y), y * u, Math.atan2(dy * k, -dx * k) + 0.25 * (chance(seed, n * 9 + q, 24) - 0.5), chance(seed, n * 9 + q, 25) * 97 | 0); } } } }
   // ---- The ground itself: heights, and how dry and how snowy it is there. The graphics chip makes hills of them.
   const heights = lie(grid, (i, j, h) => { const la = latOf((ty + (j - 2.5) / N) / side), m = h / M; return [dry(la, lonOf((tx + (i - 2.5) / N) / side), m), smooth(3000 - Math.abs(la) * 22, 3500 - Math.abs(la) * 22, m)]; });
   for (const w of ways) if (w.drives && !w.bridge) for (let i = 0; i + 3 < w.line.length; i += 2) { const ax = w.line[i], ay = w.line[i + 1], bx = w.line[i + 2], by = w.line[i + 3], l = Math.hypot(bx - ax, by - ay) || 1, k = (w.half + 1) / u, nx = -(by - ay) / l * k, ny = (bx - ax) / l * k; paint(urban, size, [[ax + nx, ay + ny, bx + nx, by + ny, bx - nx, by - ny, ax - nx, ay - ny]], (m, j) => { if (m[j] < 200) m[j] = 200; }); }
@@ -407,7 +428,7 @@ export function build(raw, o) {
     tx, ty, size: T, grid, style: land.style, left: land.left, middle: land.middle, blocks,
     heights, mask, maskSize: size,
     bins: bins.map(b => ({ walls: done(b.walls), roofs: done(b.roofs), roads: done(b.roads), paths: done(b.paths) })), sides: done(sideList),
-    decks: deckList.done(), hits: hits.done(), shops: shops.done(), trees: trees.done(), palms: palms.done(), lamps: lamps.done(), cars: cars.done(), folk: folk.done(), ramps, edges, names,
+    decks: deckList.done(), hits: hits.done(), shops: shops.done(), trees: trees.done(), palms: palms.done(), lamps: lamps.done(), cars: cars.done(), folk: folk.done(), ramps, edges, names, rails, posts: legs, scooters: scooters.done(),
   };
 }
 
@@ -434,3 +455,20 @@ export function dunes({ tx, ty, phone }) {
 }
 // Everything in it that can be handed over instead of copied.
 export function parts(t) { const out = new Set(), go = v => { if (ArrayBuffer.isView(v)) out.add(v.buffer); else if (v && typeof v === 'object') Object.values(v).forEach(go); }; go(t); return [...out]; }
+
+// Joins what belongs together: lines of [x, y, z, ...] whose ends meet and run on in the same direction. Gives back { at: [x, y, z, ...], s: [how far along], long }.
+export function chains(lines, near = 7) {
+  const left = lines.map(l => [...l]).filter(l => l.length > 5), out = [];
+  const dir = (l, end) => { const n = l.length, [a, b] = end ? [n - 6, n - 3] : [3, 0], x = l[b] - l[a], z = l[b + 2] - l[a + 2], d = Math.hypot(x, z) || 1; return [x / d, z / d]; }; // outwards
+  const flip = l => { const r = []; for (let i = l.length - 3; i >= 0; i -= 3) r.push(l[i], l[i + 1], l[i + 2]); return r; };
+  while (left.length) {
+    let c = left.pop();
+    for (const turn of [0, 1]) { if (turn) c = flip(c); for (let go = true; go;) { go = false; const n = c.length, [dx, dz] = dir(c, true); let best = -1, most = 0.86, over = false;
+      for (let i = 0; i < left.length; i++) { const l = left[i], m = l.length; for (const end of [false, true]) { const k = end ? m - 3 : 0; if (Math.abs(l[k] - c[n - 3]) > near || Math.abs(l[k + 2] - c[n - 1]) > near) continue; const [x, z] = dir(l, end), same = -(x * dx + z * dz); if (same > most) { most = same; best = i; over = end; } } }
+      if (best >= 0) { const l = left.splice(best, 1)[0]; c.push(...(over ? flip(l) : l).slice(3)); go = true; } } }
+    const s = [0]; for (let i = 3; i < c.length; i += 3) s.push(s.at(-1) + Math.hypot(c[i] - c[i - 3], c[i + 2] - c[i - 1])); out.push({ at: c, s, long: s.at(-1) });
+  }
+  return out;
+}
+export function along(c, d, out) { // the spot d units along
+  let a = 0, b = c.s.length - 1; d = Math.min(c.long, Math.max(0, d)); while (b - a > 1) { const m = (a + b) >> 1; if (c.s[m] <= d) a = m; else b = m; } const t = (d - c.s[a]) / (c.s[b] - c.s[a] || 1); return out.set(c.at[a * 3] + (c.at[b * 3] - c.at[a * 3]) * t, c.at[a * 3 + 1] + (c.at[b * 3 + 1] - c.at[a * 3 + 1]) * t, c.at[a * 3 + 2] + (c.at[b * 3 + 2] - c.at[a * 3 + 2]) * t); }

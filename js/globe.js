@@ -26,6 +26,7 @@ export class Globe {
     for (let i = 0; i < t.trees.length; i += 4) post(t.trees[i], t.trees[i + 2], 0.85 * t.trees[i + 3], 20, 'Hit a tree');
     for (let i = 0; i < t.lamps.length; i += 4) post(t.lamps[i], t.lamps[i + 2], 0.5, 23, 'Hit a lamp post');
     for (let i = 0; i < t.cars.length; i += 5) { const s = Math.sin(t.cars[i + 3]), c = Math.cos(t.cars[i + 3]); for (const k of [-4, 0, 4]) post(t.cars[i] - s * k, t.cars[i + 2] - c * k, 2.7, 4.6, 'Into a parked car'); }
+    for (let i = 0; i < (t.scooters?.length || 0); i += 5) post(t.scooters[i], t.scooters[i + 2], 1.1, 3.6, 'Into a scooter');
     for (let i = 0; i < (t.palms?.length || 0); i += 4) post(t.palms[i], t.palms[i + 2], 0.95, 30, 'Hit a palm');
     for (let i = 0; i < (t.rocks?.length || 0); i += 5) post(t.rocks[i], t.rocks[i + 2], t.rocks[i + 3] * 0.92, t.rocks[i + 3], 'Hit a rock');
     for (const p of t.posts || []) post(p[0], p[1], p[2], p[3] || 90, p[4] || 'Into a pillar');
