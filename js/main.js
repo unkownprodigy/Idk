@@ -22,6 +22,7 @@ import { PRINT } from './wardrobe.js';
 import { buildBmx, buildQuad, buildMini, buildRusty } from './rigs.js';
 import { materials } from './parts.js';
 import { buildSurron } from './surron.js';
+import { buildBee } from './bee.js';
 import { Auto } from './auto.js';
 import { Stick } from './stick.js';
 import { padMenus, readPad, padOn, called, waitFor, assign, buttonOf, ACTIONS } from './pad.js';
@@ -53,6 +54,8 @@ import { rain, storm, snow, veil, flash as bolt, grime, soak, scuff as scars, Sh
 import { Round, clockOf, gift, claim, GIFTS, has as step_, improve } from './extras.js';
 import { Verge, Ghost, underLight } from './verge.js';
 import { Tape, CAMERAS } from './tape.js';
+import { Phone } from './phone.js';
+import { GAME_NAMES } from './config.js';
 import { record, recording, stop as cut, keep, canRecord } from './clip.js';
 import { Run, FUN as MODES, COINS, find, opened, total, fill, dayOf, levelOf, rank, rankAt } from './missions.js';
 import { drawStory, drawJobs, drawBrief, drawResult } from './story.js';
@@ -112,7 +115,7 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 2600);
 const mirror = new Mirror(renderer), lens = new Lens(renderer);
 const [world, clothes] = await Promise.all([buildWorld(renderer, scene, PHONE, mirror), loadRider(PHONE)]).catch(e => { loading.fail(); throw e; });
 const rider = new Figure(clothes), abroad = new Abroad({ scene, world, renderer, camera, mirror, phone: PHONE }); // abroad: a real place on the map, when he is in one
-const BUILD = { varg: () => buildBike(), supermoto: () => buildBike(true), surron: buildSurron, max: () => buildBike(false, true), macfox: () => buildMoped('macfox'), super73: () => buildMoped('super73'), bmx: buildBmx, quad: buildQuad, mini: buildMini, rusty: () => { const b = buildRusty(); b.restore(save.rust || []); return b; } }, shed = [];
+const BUILD = { varg: () => buildBike(), supermoto: () => buildBike(true), surron: buildSurron, bee: buildBee, max: () => buildBike(false, true), macfox: () => buildMoped('macfox'), super73: () => buildMoped('super73'), bmx: buildBmx, quad: buildQuad, mini: buildMini, rusty: () => { const b = buildRusty(); b.restore(save.rust || []); return b; } }, shed = [];
 // Each bike is built the first time it is wanted.
 function wheelOut(i) {
   if (shed[i]) return shed[i];
@@ -169,7 +172,7 @@ function speeding() {
   whirl_.rolled = spin - whirl_.spun; whirl_.spun = spin;
   return { ...beam_, ...whirl_ };
 }
-const LAMPED = new Set(['surron', 'max', 'macfox', 'super73']);
+const LAMPED = new Set(['surron', 'bee', 'max', 'macfox', 'super73']);
 // His parts, and what hangs from them. In the garage they are on whatever stands there.
 function accessorize(dt) {
   const on = showroom && guest || bike; kit.fit(on, fitted_, save.name, rider);
@@ -606,7 +609,7 @@ function crash(message, out) { // out: into the wall, if it was one
   mode = 'crash';
   why = message;
   job?.tell('crash'); game?.done === undefined && game?.g.crash?.(message);
-  count('crashes');
+  count('crashes'); phone.tell('crash');
   crashTimer = 3;
   if (!calm) pace = 0.3; // the hit in slow motion
   const lost = Math.floor(score.cash), kept = job || game ? 0 : Math.floor(lost * 0.2 * step_(save, 'cover'));
@@ -923,6 +926,7 @@ function earn(points) {
   save.points += points;
   const now = levelOf(save.points);
   if (now <= was) return;
+  setTimeout(() => phone.tell('level'), 6000);
   let gift = 0;
   for (let n = was + 1; n <= now; n++) gift += 100 * n;
   save.cash += gift;
@@ -1274,7 +1278,7 @@ function step() {
     daily('paid', done.cash); daily('long', done.longest); daily('top', done.mult);
     top('paid', done.cash);
     top('mult', done.mult);
-    if (record) save.best = done.longest;
+    if (record) { save.best = done.longest; phone.tell('best', { time: done.longest }); }
     if (abroad.on && !abroad.arena && !abroad.dunes) { const w = wheelie(save, abroad.whereabouts(here.x, here.z), done.longest); if (w && !w.first) setTimeout(() => toast(`Your best in ${w.city}: ${done.longest.toFixed(1)}s`, 'good', 2200), 1900); }
     toast(`${record ? `New best ${done.longest.toFixed(1)}s` : done.count > 1 ? `x${done.mult} combo` : 'Landed'}  +$${done.cash.toLocaleString('en-US')}`, 'good');
     chime(record ? [523, 659, 784, 1047] : [523, 784]);
@@ -2186,6 +2190,7 @@ function show(name) {
   if (name === 'radio') { startAudio(); updateAudio(0, 0, false, false, 0, 0, 0, BIKES[save.bike].whine); } // so he can listen while he chooses
   else if (listening && (paused || mode === 'menu') && name !== 'replay') pauseAudio(true);
   listening = name === 'radio';
+  if (name === 'title' || name === 'pause') { phone.dawn(); setTimeout(() => page === name && phone.tell('menu'), 1500); }
   if (name !== 'gamepad' && asking) { asking = null; waitFor(null); }
   $('watch').hidden = tape.seconds < 2; $('bestclip').hidden = !tape.best || !canRecord(); if (tape.best) $('bestclip').querySelector('small').textContent = tape.best.name;
   orbit = name === 'photo' ? orbit || { turn: going() + 0.9, tilt: 0.12, far: 13 } : null;
@@ -2257,6 +2262,7 @@ function drawPage() {
   { const won = save.won || []; $('cups').innerHTML = `<h3>Trophies <small>${won.length} of ${TROPHIES.length}</small></h3>` + TROPHIES.map(t => { const has = won.includes(t.id), part = clamp(t.has(save) / t.need, 0, 1); return `<li class="${has ? 'won' : ''}" style="--done:${has ? 1 : part.toFixed(3)}"><svg aria-hidden="true"><use href="#i-cup"/></svg><div><b>${t.name}</b><small>${t.about}</small><i></i></div><span>${has ? 'Won' : dollars(t.cash)}</span></li>`; }).join(''); }
   $('prices').innerHTML = [['Wheelie', `$${COMBO.cashPerSecond} a second`], ['Holding a trick', `+$${COMBO.trickPerSecond} a second`], ['Swerve', `from $${COMBO.swerve + 2}`], ['Close pass', `$${COMBO.close}`], ['Inches away', `$${COMBO.inches}`], ['Over a car', `$${COMBO.jumpCar}`], ['360 spin', `$${COMBO.spin}`], ['Backflip', `$${COMBO.backflip}`], ['Frontflip', `$${COMBO.frontflip}`], ['Landing on one wheel', 'pays double'], ['Burnout', `$${COMBO.burnout}, then $${COMBO.showPerSecond} a second`], ['Donut', `from $${COMBO.donut}`], ['Popping the tire', `$${COMBO.pop}`], ['Hot launch', `from $${COMBO.launch}`], ['Stoppie', `$${COMBO.stoppie}, then $${COMBO.showPerSecond} a second`], ['Drift', `$${COMBO.drift}, then $${COMBO.showPerSecond} a second`]].map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('');
   $('stake').textContent = score.cash >= 1 ? `Loses ${dollars(Math.floor(score.cash))}` : '';
+  drawPhone();
   if (page === 'garage') drawGarage($, save, tab, trying); else if (page === 'story') drawStory($, save); else if (page === 'missions') drawJobs($, save); else if (page === 'brief') drawBrief($, save, asked); else if (page === 'result') drawResult($, save, outcome); else if (page === 'games') drawGames(); else if (page === 'dyno') drawDyno(); else if (page === 'passport') { $('stamps').innerHTML = drawPassport(save); $('cityboard').innerHTML = drawCities(save); }
   maker?.draw(page); if (page === 'create' && !maker) making(); if (page === 'house') house ? house.draw() : homing();
   else if (page === 'over') drawOver();
@@ -2372,6 +2378,7 @@ $('menus').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
   click(0.35);
+  if (b.dataset.phone !== undefined) { click(0.35); if (phone.press(b.dataset.phone)) drawPage(); return; }
   if (b.dataset.go === 'back') {
     back();
     if (page === 'garage' && wanted) { const { kind, i } = wanted; wanted = null; lookAt(kind, i); } // back from getting tokens, to what he got them for
@@ -2499,7 +2506,7 @@ function police(e) {
   job?.tell('police', e.what);
   const paid = Math.round((60 + e.time * 5) / 10) * 10;
   if (e.what === 'chase') { toast('Police! Get away', 'hot', 2600); buzz([40, 60, 40]); }
-  else if (e.what === 'busted') { const lost = Math.floor(score.cash); score = newScore(); toast(lost ? `Busted. Lost $${lost}` : 'Busted', 'hot', 2600); buzz([120, 60, 120]); }
+  else if (e.what === 'busted') { phone.tell('busted'); const lost = Math.floor(score.cash); score = newScore(); toast(lost ? `Busted. Lost $${lost}` : 'Busted', 'hot', 2600); buzz([120, 60, 120]); }
   else { save.cash += paid; earn(60); count('escapes'); store(); toast(`${e.what === 'wreck' ? 'They crashed' : 'Lost them'}  +$${paid}`, 'good', 2600); kaching(0.5); if (e.what === 'wreck') { const p = place(e.car.d); thud(clamp(1.3 - Math.abs(gap(onRoad().d, e.car.d)) / 160, 0, 1), 190, 0.6); emit(V(p.x + e.car.x * Math.cos(p.yaw), 2, p.z - e.car.x * Math.sin(p.yaw)), V(0, 6, 0), 40, 20); } }
 }
 function pause(stop) {
@@ -2694,6 +2701,18 @@ function mute() {
 setMuted(save.muted);
 tuneIn(save.radio, false); setMusic(save.music);
 loadSongs().then(() => { if (save.radio === 'mine' && !songs.length) { save.radio = 'mix'; tuneIn('mix', false); } if (page === 'radio') drawRadio(); });
+// His phone (phone.js): who writes, the videos, the blocks. Calls ring in the corner.
+const phone = new Phone({ save, store, now: () => Date.now(), toast: (...a) => toast(...a), kaching, trophy: top, named: id => GAME_NAMES[id] || id, buzz: () => { buzz([30, 50, 30]); chime([988, 1319]); }, ring: () => { buzz([200]); chime([784, 988, 784, 988].slice(0, 2)); setTimeout(() => phone.call?.line === -1 && chime([784, 988]), 320); },
+  state: () => ({ level: levelOf(save.points), cash: save.cash, dirt: save.dirt || 0, scuffs: save.scuffs?.[save.bike] || 0, bikes: new Set(save.bikes).size, bike: BIKES[save.bikes.at(-1)]?.name || 'bike' }),
+  open(a) { const i = a.indexOf(':'), k = a.slice(0, i), v = a.slice(i + 1); if (!ready) return; if (k === 'game') play(v); else { if (mode !== 'menu' && !paused) pause(true); trail.push(page); show(v); } },
+  changed(m) { if (m && mode !== 'menu') setTimeout(() => mode !== 'menu' && !paused && toast(`${m.w}: ${m.t[0]}`, '', 3200), 2400); drawCall(); drawPhone(); } });
+function drawCall() {
+  const c = phone.call, box = $('call'); box.hidden = !c; if (!c) return;
+  const said = c.line >= 0; box.querySelector('b').textContent = c.m.w; box.querySelector('p').textContent = said ? c.m.t[c.line] : 'is calling';
+  box.querySelector('div').innerHTML = said ? `${c.line === c.m.t.length - 1 && c.m.a ? `<button data-call="go">${c.m.a[0]}</button>` : ''}<button data-call="no">Hang up</button>` : '<button data-call="yes">Answer</button><button data-call="no">Later</button>';
+}
+$('call').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; b.blur(); const k = b.dataset.call, c = phone.call; if (k === 'yes') phone.answer(); else { phone.hang(); if (k === 'go') { c.m.read = true; if (c.m.a[1] === 'blocks' || c.m.a[1] === 'feed') { phone.tab = c.m.a[1]; phone.who = null; if (mode !== 'menu' && !paused) pause(true); trail.push(page); show('phone'); } else phone.open_(c.m.a[1]); } } });
+function drawPhone() { for (const id of ['phonepill', 'phonerow']) { const n = phone.unread, el = $(id); el.querySelector('em').textContent = n || ''; el.setAttribute('aria-label', n ? `Phone, ${n} new` : 'Phone'); } if (page === 'phone') $('phone').querySelector('div').innerHTML = phone.html(); }
 // Clips and photos.
 var filmed = null, orbit = null; // the file, and where the camera stands for a photo
 function film() {
@@ -2891,7 +2910,7 @@ const G = {
     const [paint, kind, wrap_, light] = RIVALS[name], m = gang.against({ name, bike: kind, paint, wrap: wrap_, glow: light, look: dressed(name) }, him(), pace);
     if (ahead) { m.d = m.was = wrap(d + ahead); m.ride.speed = 60; } fit(save.bike, mine()); return m;
   },
-  over(r) { if (!game || game.done !== undefined) return; game.done = 1.4; const d_ = dare?.id === game.def.id && r.score > 0 && dare; if (d_) { const won = game.def.less ? r.score < d_.n : r.score > d_.n; r = { ...r, title: won ? 'You beat your friend' : r.title, lines: [...r.lines, ['Your friend', game.def.read(d_.n)]] }; } game.said = { ...r, best: r.score !== null && r.score > 0 && record_(r.score) }; save.cash += r.cash || 0; store(); if (r.won) { chime([523, 659, 784, 1047]); cheer(0.7); } else thud(0.4, 160, 0.4); toast(r.title, r.won ? 'good' : 'hot', 1600); },
+  over(r) { if (!game || game.done !== undefined) return; game.done = 1.4; { const b = phone.over(game.def.id, game.def.name, r.won); if (b) r = { ...r, lines: [b, ...r.lines] }; } const d_ = dare?.id === game.def.id && r.score > 0 && dare; if (d_) { const won = game.def.less ? r.score < d_.n : r.score > d_.n; r = { ...r, title: won ? 'You beat your friend' : r.title, lines: [...r.lines, ['Your friend', game.def.read(d_.n)]] }; } game.said = { ...r, best: r.score !== null && r.score > 0 && record_(r.score) }; save.cash += r.cash || 0; store(); if (r.won) { chime([523, 659, 784, 1047]); cheer(0.7); } else thud(0.4, 160, 0.4); toast(r.title, r.won ? 'good' : 'hot', 1600); },
 };
 // Whether it is better than he ever did.
 function record_(v) { const { id, less } = game.def, had = (save.records ||= {})[id]; if (had !== undefined && (less ? v >= had : v <= had)) return false; save.records[id] = v; store(); return true; }
@@ -3166,7 +3185,7 @@ function tick(dt, undoing = false) {
 }
 // Watching the last few seconds again.
 // Something worth keeping: put aside a moment later, so that how it ended is on it too.
-let keep_ = null; const goodOne = (worth, name) => { if (!keep_ || worth > keep_.worth) keep_ = { worth, name, at: clock + 0.9 }; };
+let keep_ = null; const goodOne = (worth, name) => { phone.post(worth, name); if (!keep_ || worth > keep_.worth) keep_ = { worth, name, at: clock + 0.9 }; };
 const remember = dt => { if (keep_ && clock > keep_.at) { tape.mark(keep_.worth, keep_.name); keep_ = null; } tapeOn(dt); };
 const tapeOn = dt => tape.take(dt, [bike.root, rider.group, underBike, underWheel, ...gang.shown()], { d: onRoad().d, air: ride.air > 0.12 || mode === 'crash', middle: V(0, 2.4, -1.6).applyMatrix4(bike.root.matrixWorld) });
 let seenFrom = 0, filming = false; // how far off the camera is focused, if it is, and whether it is being saved
@@ -3192,6 +3211,7 @@ function loop(now) {
   const real = (now - last) / 1000;
   last = now;
   if (document.hidden || lost) return;
+  phone.tick(Math.min(real, 0.05));
   if (tape.on) return again(Math.min(real, 0.05));
   if (showroom) { clock += Math.min(real, 0.05); if (washing > 0) { washing -= real; dirt = Math.max(0, dirt - real * 0.75); if (washing <= 0) { dirt = save.dirt = 0; pour(0); store(); drawPage(); } } return paint(); }
   if (paused || mode === 'menu') return; // the picture on the main menu doesn't move
@@ -3268,7 +3288,7 @@ setTimeout(function next() {
 }, 1500);
 
 // Used by tests/browser.js
-window.game = { stick, play, get playing() { return game; }, G, abroad, fly, get chart() { return chart; }, dressAll, kit, thrills, finery, begin, round, kerbside, ghost, pool, suit, hour, get gold() { return goldCar; }, set goldAt(v) { goldAt = v; }, set film(n) { film_ = n; }, act, honk, flames, fireworks, puffs, trophies, get heading() { return heading; }, set heading(v) { heading = v; }, get kickoff() { return kickoff; }, rewind, remembered, launch, echoes, twister, meteors, get powers() { return { neon, past, charge }; }, paint, walker, rooms, walls, talk, people, furnish, getOff, getOn, dismount, saddle, lift, greet, knocked, FRONTS, get near() { return near; }, get hop() { return hop; }, get fallen() { return fallen; }, get park() { return park; }, fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt, back) { world.tick(dt, camera); tick(dt, back); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
+window.game = { phone, show, stick, play, get playing() { return game; }, G, abroad, fly, get chart() { return chart; }, dressAll, kit, thrills, finery, begin, round, kerbside, ghost, pool, suit, hour, get gold() { return goldCar; }, set goldAt(v) { goldAt = v; }, set film(n) { film_ = n; }, act, honk, flames, fireworks, puffs, trophies, get heading() { return heading; }, set heading(v) { heading = v; }, get kickoff() { return kickoff; }, rewind, remembered, launch, echoes, twister, meteors, get powers() { return { neon, past, charge }; }, paint, walker, rooms, walls, talk, people, furnish, getOff, getOn, dismount, saddle, lift, greet, knocked, FRONTS, get near() { return near; }, get hop() { return hop; }, get fallen() { return fallen; }, get park() { return park; }, fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt, back) { world.tick(dt, camera); tick(dt, back); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === window.top && 'serviceWorker' in navigator && location.protocol === 'https:') {

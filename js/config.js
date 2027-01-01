@@ -185,6 +185,12 @@ BIKES.push({ // it runs badly until he has put it right: see RESTORE
   maps: [{ name: 'As found', hp: 19, force: 1500, power: 14200, top: 64, cost: 0 }, { name: 'New carb', hp: 26, force: 1750, power: 19400, top: 74, cost: 800 }, { name: 'Hot cam', hp: 36, force: 2050, power: 26800, top: 86, cost: 4000 }, { name: 'Race engine', hp: 50, force: 2450, power: 37200, top: 98, cost: 14000 }],
   own: { bike: 108, inertia: 42, wheelbase: 1.367, wheelRadius: 0.323, cgAhead: 0.63, cgAbove: 0.58, drag: 0.4, rolling: 48, brakeRear: 1250, brakeFront: 1050, rear: { spring: 7800, rise: 1.1, squash: 900, rebound: 1500, stop: 0.11, hub: 15, spin: 7.5 }, front: { spring: 8200, rise: 0.8, squash: 760, rebound: 1350, stop: 0.14, hub: 12, spin: 5, rake: 0.48 }, tail: [-0.34, 0.373], fragile: [[0.3, 1.45], [0.95, 0.92], [0.05, 0.62]] },
 });
+BIKES.push({ // from the owner's own model of it: 85 kg, between the small Surron and the VARG, on street tyres
+  name: 'Surron Ultra Bee', model: 'bee', about: 'Blacked out supermoto. Light, quick and strong, up to 62 hp', whine: 1.3, cost: 0,
+  maps: [{ name: 'Stock', hp: 17, force: 1500, power: 12500, top: 66, cost: 0 }, { name: '84 volt', hp: 28, force: 1780, power: 21000, top: 82, cost: 1200 }, { name: 'Race motor', hp: 45, force: 2150, power: 33500, top: 98, cost: 6000 }, { name: 'Full build', hp: 62, force: 2550, power: 46000, top: 114, cost: 20000 }],
+  own: { bike: 85, inertia: 37, grip: 1.38, wheelbase: 1.38, wheelRadius: 0.317, cgAhead: 0.62, cgAbove: 0.57, drag: 0.34, rolling: 32, brakeRear: 1400, brakeFront: 1350, regen: 90,
+    rear: { spring: 7600, rise: 1.2, squash: 880, rebound: 1500, stop: 0.14, hub: 12, spin: 6 }, front: { spring: 8100, rise: 0.8, squash: 740, rebound: 1300, stop: 0.15, hub: 10, spin: 4.2, rake: 0.435 }, tail: [-0.34, 0.5], fragile: [[0.3, 1.42], [0.97, 0.9], [0.05, 0.62]] },
+});
 export const RESTORE = [['Wheels', 'New tires, straight spokes. More grip', 300], ['Frame', 'Blasted, painted, new shocks', 500], ['Engine', 'Rebuilt. Most of the power comes back', 900], ['Tank', 'Dents out, fresh paint', 350], ['Seat', 'New foam and leather', 200], ['Exhaust', 'No holes, real chrome', 400]];
 // How much of itself a half restored one is.
 export const shape = have => ({ power: 0.62 + 0.02 * have.length + (have.includes(2) ? 0.2 : 0) + (have.includes(5) ? 0.06 : 0), top: 0.78 + 0.22 * have.length / 6, grip: have.includes(0) ? 1 : 0.84, damp: have.includes(1) ? 1 : 0.68 });
@@ -205,4 +211,6 @@ export const mph = v => Math.round(v / 3 * (metric.on ? 3.6 : 2.237)), per = () 
 export const miles = v => metric.on ? `${(v / 3000).toFixed(1)} km` : `${(v / 3 / 1609.34).toFixed(1)} mi`;
 
 // On Steam (steam/) these three have names of their own.
-if (globalThis.desktop) for (const [model, name] of [['surron', 'Wisp'], ['macfox', 'Stoop X'], ['super73', 'Boardwalk']]) BIKES.find(b => b.model === model).name = name;
+if (globalThis.desktop) for (const [model, name] of [['surron', 'Wisp'], ['macfox', 'Stoop X'], ['super73', 'Boardwalk'], ['bee', 'Wisp Ultra']]) BIKES.find(b => b.model === model).name = name;
+// What the ways to play are called (games.js, which is only fetched when it is needed).
+export const GAME_NAMES = { chase: 'Police chase', cop: 'Be the cop', manhattan: 'Outrun the cops in Manhattan', rideout: 'Bike life rideout', bike: 'Game of BIKE', drag: 'Drag race', moto: 'Motocross', street: 'Street race', paris: 'Paris street race', tokyo: 'Tokyo street race', endless: 'Endless run', lava: 'The floor is lava', hill: 'Hill climb', snow: 'Avalanche', zombies: 'Zombie night', bridge: 'Wheelie the Brooklyn Bridge', taxi: 'Taxi', food: 'Food run in Tokyo', show: 'Stunt show' };

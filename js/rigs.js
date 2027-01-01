@@ -9,12 +9,12 @@ import { lit } from './night.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), P = (x, [f, y]) => [x, y, -f], panel = (...a) => soft(flat(...a)), LR = [1, -1];
 const BLACK = '#15171a', DARK = '#26282d', GREY = '#3a3e45', SILVER = '#9aa0a9', CHROME = '#c3c8cf', RED = '#b5181e', CREAM = '#d9cfb4', GUM = '#8a5a34';
-const ball = (r, ...s) => { const g = new THREE.SphereGeometry(r, 18, 12); return s.length ? g.scale(...s) : g; };
+export const ball = (r, ...s) => { const g = new THREE.SphereGeometry(r, 18, 12); return s.length ? g.scale(...s) : g; };
 // A wheel's mudguard: an arc round its axle, from angle a to b (0 is straight up, forward is negative), this far out.
-const hood = (from, to, r, half, n = 9) => { const list = Array.from({ length: n }, (_, i) => [from + (to - from) * i / (n - 1), 0, 1, half * (i && i < n - 1 ? 1 : 0.72)]), place = (a, t) => [Math.sin(a) * (r - t * 0.07), Math.cos(a) * (r - t * 0.07)]; return [guard(list, place), guard(list.map(([a, , , h]) => [a, 0.14, 1, h * 0.97]).reverse(), place)]; };
+export const hood = (from, to, r, half, n = 9) => { const list = Array.from({ length: n }, (_, i) => [from + (to - from) * i / (n - 1), 0, 1, half * (i && i < n - 1 ? 1 : 0.72)]), place = (a, t) => [Math.sin(a) * (r - t * 0.07), Math.cos(a) * (r - t * 0.07)]; return [guard(list, place), guard(list.map(([a, , , h]) => [a, 0.14, 1, h * 0.97]).reverse(), place)]; };
 
 // The moving parts every one of them has, hung where they belong. o: base (to the front axle), head [forward, up], radius, pivot (of the swingarm), tip (of the rear mudguard), flat.
-function rig(o) {
+export function rig(o) {
   const root = new THREE.Group(), { base, head, radius, pivot = [1, 0.1], hinge = [-0.55, 1], tip } = o, rake = Math.atan2(base - head[0], head[1]), fork = Math.hypot(base - head[0], head[1]);
   const swing = new THREE.Group(), carried = new THREE.Group(), steer = new THREE.Group(), turn = new THREE.Group(), slider = new THREE.Group(), fender = new THREE.Group();
   swing.position.set(0, pivot[1], -pivot[0]); carried.position.set(0, -pivot[1], pivot[0]); root.add(swing.add(carried));
@@ -28,7 +28,7 @@ function rig(o) {
   } };
 }
 // Bars: a line of points on the right, the left is its mirror. Gives back where the hands go.
-function bars(s, line, r, color, set = 'metal', grip = '#151516', lever = SILVER) {
+export function bars(s, line, r, color, set = 'metal', grip = '#151516', lever = SILVER) {
   for (const k of LR) {
     const pts = line.map(([x, y, z]) => [x * k, y, z]), end = pts.at(-1), from = pts.at(-2), to = t => from.map((v, i) => v + (end[i] - v) * t); bent(s, pts.slice(0, -1).concat([to(0.15)]), r, color, set);
     s.add('rubber', tube(to(0), end, r * 1.55, r * 1.5, 18), grip).add('rubber', tube(to(-0.02), to(0.05), r * 2.3, r * 2.3, 18), grip).add('rubber', tube(to(0.97), to(1.03), r * 2, r * 1.8, 18), grip); for (let i = 0; i < 8; i++) s.add('rubber', tube(to(0.13 + i * 0.1), to(0.155 + i * 0.1), r * 1.68, r * 1.68, 14), '#1e1f21');
