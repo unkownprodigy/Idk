@@ -88,7 +88,8 @@ const TABS = [
 const ORDER = [0, 1, 6, 2, 3, 4, 5]; // as they stand along the top
 export const onHim = tab => tab >= 2 && tab < 6; // pages where he is what one looks at
 export const MODS = [...TABS[6][1].map(([k]) => k), 'back'];
-export const modsOf = (save, trying) => Object.fromEntries(MODS.map(k => [k, SHOP[k][trying?.kind === k ? trying.i : fitted(save, k)] || SHOP[k][0]]));
+export const comes = (save, trying) => !!BIKES[trying?.kind === 'bike' ? trying.i : save.bike]?.auto; // the wheelie controller is built into this bike
+export const modsOf = (save, trying) => Object.fromEntries(MODS.map(k => [k, SHOP[k][trying?.kind === k ? trying.i : fitted(save, k) || (k === 'auto' && comes(save, trying) ? 1 : 0)] || SHOP[k][0]]));
 const LISTS = { color: 'colors', map: 'maps', bike: 'bikes' }; // the first things there were to buy keep their own places in a save
 
 export const list = (save, kind) => kind === 'map' ? BIKES[save.bike].maps : SHOP[kind];
@@ -106,7 +107,8 @@ export const putOn = (save, kind, i) => {
 // What he and his bike look like now. trying: { kind, i } he has not paid for.
 export function outfit(save, trying) {
   const whole = trying?.kind === 'who' && PARTS, at = k => trying?.kind === k ? trying.i : whole && whole.includes(k) ? placeOf(k, SHOP.who[trying.i].wears[k]) : fitted(save, k), pick = k => SHOP[k][at(k)] || SHOP[k][0], { hex: paint } = pick('color');
-  return { paint, wrap: at('wrap'), rim: pick('rim').hex, glow: pick('glow').hex, look: { head: pick('head').kind, paint: pick('shell').hex, top: pick('top').hex, legs: pick('legs').hex, shoes: pick('shoes').hex, gloves: pick('gloves').hex, skin: pick('skin').hex, hair: pick('hair').kind, dye: pick('dye').hex, beard: pick('beard').kind, face: pick('face').kind, build: pick('build').kind }, under: pick('under').hex, trail: pick('trail').hex, smoke: pick('smoke').hex };
+  const own = BIKES[trying?.kind === 'bike' ? trying.i : save.bike]?.stock; // the color it comes in, until he paints it
+  return { paint: own && !at('color') ? own : paint, wrap: at('wrap'), rim: pick('rim').hex, glow: pick('glow').hex, look: { head: pick('head').kind, paint: pick('shell').hex, top: pick('top').hex, legs: pick('legs').hex, shoes: pick('shoes').hex, gloves: pick('gloves').hex, skin: pick('skin').hex, hair: pick('hair').kind, dye: pick('dye').hex, beard: pick('beard').kind, face: pick('face').kind, build: pick('build').kind }, under: pick('under').hex, trail: pick('trail').hex, smoke: pick('smoke').hex };
 }
 
 // What it costs to get the scratches out of the bike he is on.
@@ -152,7 +154,7 @@ export function drawGarage($, save, tab, trying) {
   const all = kind => list(save, kind).map((item, i) => item.ryd && !shop.open && !has(save, kind, i) || kind === 'wrap' && i === PAINTED && !save.paint ? '' : kind === 'bike' ? button(kind, i, 'row bike', `<div><b>${item.name}</b><small>${item.about}</small></div><span>${tag(kind, i, item, 'Riding', 'Ride')}</span>`)
     : kind === 'map' ? button(kind, i, 'row hp', `<b>${item.hp}<small>hp</small></b><div><b>${item.name}</b><small>${mph(item.top)} ${per()}</small><i style="--w:${item.hp / 0.8}%"></i></div><span>${tag(kind, i, item, 'Fitted', 'Fit')}</span>`)
       : button(kind, i, 'tile', `${sample(kind, i, item)}${item.name}<span>${tag(kind, i, item) || '&nbsp;'}</span>`)).join('');
-  $('shelf').innerHTML = TABS[tab][1].map(([kind, title]) => kind === 'shell' && !['beanie', 'cap', 'helmet', 'cross'].includes(outfit(save, trying).look.head) ? '' : `<h3>${title}</h3><div class="${kind === 'bike' || kind === 'map' ? 'rows' : ['head', 'hair', 'beard', 'face', 'build', 'who'].includes(kind) ? 'tiles few' : 'tiles'}">${all(kind)}</div>`).join('')
+  $('shelf').innerHTML = TABS[tab][1].map(([kind, title]) => kind === 'shell' && !['beanie', 'cap', 'helmet', 'cross'].includes(outfit(save, trying).look.head) ? '' : `<h3>${title}${kind === 'auto' && comes(save) ? ', built into this bike' : ''}</h3><div class="${kind === 'bike' || kind === 'map' ? 'rows' : ['head', 'hair', 'beard', 'face', 'build', 'who'].includes(kind) ? 'tiles few' : 'tiles'}">${all(kind)}</div>`).join('')
     + (tab ? '' : `${BIKES[save.bike].model === 'rusty' ? `<h3>Restore it</h3><div class="rows">${RESTORE.map(([n, t, cost], i) => { const on = save.rust?.includes(i); return `<button class="row" data-part_="${i}" ${on || cash < cost ? 'disabled' : ''}><b>${n}<small>${t}</small></b><span class="${!on && cash >= cost ? 'can' : ''}">${on ? 'Done' : dollars(cost)}</span></button>`; }).join('')}</div>` : ''}<h3>Condition</h3><div class="rows"><button class="row" data-go="dyno"><b>Tune and test run<small>Gearing, power band, 0 to 60</small></b><span>Open</span></button><button class="row" id="wash" ${cash < 20 ? 'disabled' : ''}><b>Bike wash<small>Mud and dust off</small></b><span class="${cash >= 20 ? 'can' : ''}">$20</span></button>${polishing(save) ? `<button class="row" id="polish" ${cash < polishing(save) ? 'disabled' : ''}><b>Polish out the scratches<small>${Math.round(save.scuffs[save.bike] * 100)}% scratched</small></b><span class="${cash >= polishing(save) ? 'can' : ''}">${dollars(polishing(save))}</span></button>` : ''}</div><h3>Rear fender</h3><button class="row" id="repair" ${save.fender >= 100 || cash < FENDER.cost ? 'disabled' : ''}><b>${save.fender >= 100 ? 'Like new' : save.fender ? `${save.fender}% left` : 'Worn away'}</b><span>${save.fender >= 100 ? '' : cash >= FENDER.cost ? `<span class="buy">Replace, ${dollars(FENDER.cost)}</span>` : `Replace, ${dollars(FENDER.cost)}`}</span></button>`);
   if (tab === 4) $('shelf').innerHTML = drawLooks(save); else if (tab === 5) $('shelf').innerHTML = drawUpgrades(save);
   $('offer').hidden = !trying;

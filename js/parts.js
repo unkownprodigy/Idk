@@ -72,11 +72,11 @@ export function soft(geometry, most = 0.9) {
 export const ring = (r, thick, wide, x, sides = 6) => new THREE.TorusGeometry(r, thick, sides, 44).scale(1, 1, wide / thick).rotateY(Math.PI / 2).translate(x, 0, 0);
 
 // A chain seen from the side: link after link between two points.
-export function links(mesher, x, a, b, color = GOLD) {
+export function links(mesher, x, a, b, color = GOLD, other = '#6b5518') {
   const long = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(long / 0.062), tilt = -Math.atan2(b[1] - a[1], b[0] - a[0]);
   for (let i = 0; i <= n; i++) {
     const t = i / n, z = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, wide = i % 2 ? 0.03 : 0.018;
-    for (const s of [1, -1]) mesher.add('metal', box(0.007, 0.036, 0.058), i % 2 ? color : '#6b5518', at(x + s * wide, y, z, tilt));
+    for (const s of [1, -1]) mesher.add('metal', box(0.007, 0.036, 0.058), i % 2 ? color : other, at(x + s * wide, y, z, tilt));
   }
 }
 // A bolt head lying on a side panel, with its washer.
@@ -87,7 +87,7 @@ export function bolt(mesher, x, z, y, side, r = 0.02) {
 export const hose = (mesher, points, r, color = '#101112', set = 'rubber') => mesher.add(set, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), points.length * 6, r, 7), color);
 
 // A knobbly tyre on a spoked rim, or a smooth one for the road (slick). wall: how thick the tyre is, half of it. disc, sprocket: [radius, x].
-export function wheel({ radius, width, wall = 0.155, rim = radius - 0.315, rimColor = '#1c1d1f', hub = 0.1, hubColor = ['#8d1418', '#a5161b'], knob = 1, disc, reach = 0.27, discColor = '#55585c', sprocket, sprocketColor = '#303236', slick = false }) {
+export function wheel({ radius, width, wall = 0.155, rim = radius - 0.315, rimColor = '#1c1d1f', hub = 0.1, hubColor = ['#8d1418', '#a5161b'], knob = 1, disc, reach = 0.27, discColor = '#55585c', sprocket, sprocketColor = '#303236', chain = GOLD, spokes = '#c9ccd0', slick = false }) {
   const m = new Mesher();
   m.add('rubber', new THREE.TorusGeometry(radius - wall - 0.02, wall, 14, 48).scale(1, 1, width / 2 / wall).rotateY(Math.PI / 2), '#141415');
   if (slick) for (const s of [1, -1]) m.add('rubber', ring(radius - wall * 1.55, 0.012, 0.02, s * width * 0.485), '#2a2b2d'); // the line round its side
@@ -104,7 +104,7 @@ export function wheel({ radius, width, wall = 0.155, rim = radius - 0.315, rimCo
   for (const s of [1, -1]) m.add('led', ring(rim - 0.045, 0.014, 0.012, s * 0.06, 5), '#fff');
   for (let i = 0; i < 36; i++) {
     const a = i / 36 * Math.PI * 2, b = a + (i % 4 < 2 ? 0.42 : -0.42), x = i % 2 ? 0.12 : -0.12;
-    m.add('metal', tube([x, Math.cos(a) * 0.13, Math.sin(a) * 0.13], [0, Math.cos(b) * rim, Math.sin(b) * rim], 0.009, 0.009, 4), '#c9ccd0');
+    m.add('metal', tube([x, Math.cos(a) * 0.13, Math.sin(a) * 0.13], [0, Math.cos(b) * rim, Math.sin(b) * rim], 0.009, 0.009, 4), spokes);
     m.add('metal', tube([x * 0.12, Math.cos(b) * (rim - 0.075), Math.sin(b) * (rim - 0.075)], [0, Math.cos(b) * (rim - 0.02), Math.sin(b) * (rim - 0.02)], 0.016, 0.018, 6), '#8f9398'); // its nipple
   }
   m.add('rubber', tube([0, rim - 0.11, 0.02], [0, rim - 0.02, 0.02], 0.014, 0.014, 6), '#101112').add('metal', tube([0, rim - 0.13, 0.02], [0, rim - 0.1, 0.02], 0.012, 0.012, 6), '#c9ccd0'); // the valve
@@ -121,7 +121,7 @@ export function wheel({ radius, width, wall = 0.155, rim = radius - 0.315, rimCo
   }
   if (sprocket) {
     const [r, x] = sprocket;
-    m.add('metal', ring(r, 0.045, 0.014, x, 4), sprocketColor).add('metal', ring(r + 0.045, 0.022, 0.03, x, 4), GOLD);
+    m.add('metal', ring(r, 0.045, 0.014, x, 4), sprocketColor).add('metal', ring(r + 0.045, 0.022, 0.03, x, 4), chain);
     for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; m.add('metal', tube([x, 0, 0], [x, Math.cos(a) * (r - 0.01), Math.sin(a) * (r - 0.01)], 0.025, 0.025, 4), sprocketColor); }
   }
   return m;

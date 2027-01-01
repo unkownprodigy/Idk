@@ -138,7 +138,7 @@ function dressAll(trying) {
   dressUp(materials(), o);
   glow = o.glow; shine = o.trail; beneath = o.under;
   setMotor(SHOP.engine[save.fit.engine || 0]?.kind);
-  fitted_ = modsOf(save, trying); { const n = Object.entries(fitted_).filter(([k, o]) => k !== 'back' && o.kind).length; if (!trying) top('parts', n); }
+  fitted_ = modsOf(save, trying); { const n = Object.entries(fitted_).filter(([k, o]) => k !== 'back' && o.kind && (k !== 'auto' || save.fit.auto)).length; if (!trying) top('parts', n); }
   if (look !== wornBefore) { wornBefore = look; rider.wear(o.look); }
 }
 const kit = new Mods(renderer, g => { mirror.show(g); studio?.light(g); });
@@ -945,7 +945,7 @@ function earn(points) {
   setTimeout(() => { toast(`Level ${now}: ${rank(now)}  +$${gift}`, 'good', 3000); chime([523, 659, 784, 1047]); kaching(0.5); }, 2200);
 }
 // The auto wheelie controller, once he has bought it and has it on the bike.
-const auto = new Auto(), hasAuto = () => !!save.fit.auto && !DEMO, autoOn = () => hasAuto() && save.auto !== false;
+const auto = new Auto(), hasAuto = () => !!(save.fit.auto || BIKES[save.bike].auto) && !DEMO, autoOn = () => hasAuto() && save.auto !== false;
 function switchAuto() { if (!hasAuto()) return; save.auto = save.auto === false; store(); chime(save.auto ? [523, 784] : [523, 392]); toast(save.auto ? 'Auto wheelie on. Give it gas' : 'Auto wheelie off', save.auto ? 'good' : '', 1800); }
 function readInput(dt) {
   want.nitro = want.slow = false;

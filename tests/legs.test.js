@@ -13,7 +13,7 @@ function apart(a, b, c, d) {
   for (let i = 0; i <= 14; i++) for (let j = 0; j <= 14; j++) best = Math.min(best, p.lerpVectors(a, b, i / 14).distanceTo(q.lerpVectors(c, d, j / 14)));
   return best;
 }
-const FITS = { Stark: { seat: [0, 0], pegs: [0, 0] }, Surron: { seat: [-0.3, 0.2], pegs: [-0.085, 0.235] }, 'City bikes': { seat: [-0.27, 0.22], pegs: [-0.055, 0.19] } };
+const FITS = { Stark: { seat: [0, 0], pegs: [0, 0] }, Surron: { seat: [-0.3, 0.2], pegs: [-0.085, 0.235] }, 'Ultra Bee': { seat: [-0.25, 0.1], pegs: [-0.03, 0.12] }, 'City bikes': { seat: [-0.27, 0.22], pegs: [-0.055, 0.19] } };
 let worst = 9, bad = 0;
 for (const [bike, fit] of Object.entries(FITS)) for (let i = 0; i < TRICKS.length; i++) for (const air of [false, true]) for (const side of [1, -1]) {
   const body = new Body(), legs = new Legs(), tricks = TRICKS.map((_, n) => ({ i: n, on: false, air, t: 0, side })), k = tricks[i];
