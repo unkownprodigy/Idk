@@ -2,38 +2,43 @@
 // y up, x to his right, forward -z, and the origin at the top of his neck.
 import * as THREE from 'three';
 import { lit } from './night.js';
-import { WRAPS, wClock } from './livery.js';
+import { WRAPS, wClock, wOwn } from './livery.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+// What the crew wears on its back: a picture, drawn by make.js, over the cloth between the shoulders. His clothes are modelled standing up, facing -z.
+export const PRINT = { image: { value: null }, on: { value: 0 } };
+const PRINTED = 'uniform sampler2D crewImage;uniform float crewOn;\n', print = (p, n, when) => `{ vec2 k=vec2(${p}.x/1.3+.5,(${p}.y-3.2)/.77); if(${when}crewOn>.5&&${n}.z>.15&&k.x>0.&&k.x<1.&&k.y>0.&&k.y<1.){ vec4 t=texture2D(crewImage,k); diffuseColor.rgb=mix(diffuseColor.rgb,t.rgb*.9,t.a*.94); } }`;
 
 // One material for many things: how rough it is, how metallic, how much it takes the chosen colour, and what else it is (a rim, or a light in
 // a wheel) are given corner by corner. On a bike it wears a wrap as well (livery.js).
 export function finish(colour = '#ffffff') {
   const m = new THREE.MeshStandardMaterial({ name: 'finish', vertexColors: true, roughness: 1, metalness: 1, side: THREE.DoubleSide });
-  const coat = { value: new THREE.Color(colour) }, rim = { value: new THREE.Vector4(0, 0, 0, 0) }, led = { value: new THREE.Vector4(0, 0, 0, 0) }, feel = { value: new THREE.Vector3(0, 0, 0) }, wrap = { value: 0 }, ink = { value: new THREE.Color('#fff') };
+  const coat = { value: new THREE.Color(colour) }, rim = { value: new THREE.Vector4(0, 0, 0, 0) }, led = { value: new THREE.Vector4(0, 0, 0, 0) }, feel = { value: new THREE.Vector3(0, 0, 0) }, wrap = { value: 0 }, ink = { value: new THREE.Color('#fff') }, worn = { value: 0 }; // worn: 1 on a person
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { coat, rim, led, feel, wrap, ink, wClock });
+    Object.assign(s.uniforms, { coat, rim, led, feel, wrap, ink, wClock, wOwn, worn, crewImage: PRINT.image, crewOn: PRINT.on });
     s.vertexShader = 'attribute vec4 finish;varying vec4 vFinish;varying vec3 vSpot,vWay;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinish=finish;vSpot=position;vWay=normal;');
-    s.fragmentShader = 'uniform vec3 coat,feel;uniform vec4 rim,led;varying vec4 vFinish;varying vec3 vSpot,vWay;\n' + s.fragmentShader.replace('#include <common>', '#include <common>' + WRAPS).replace('#include <color_fragment>', `#include <color_fragment>
+    s.fragmentShader = PRINTED + 'uniform float worn;uniform vec3 coat,feel;uniform vec4 rim,led;varying vec4 vFinish;varying vec3 vSpot,vWay;\n' + s.fragmentShader.replace('#include <common>', '#include <common>' + WRAPS).replace('#include <color_fragment>', `#include <color_fragment>
       float isRim=step(.3,vFinish.w)*step(vFinish.w,.7), isLed=step(.7,vFinish.w);
       wFace=abs(dot(normalize(vNormal),normalize(vViewPosition)));
       diffuseColor.rgb*=vFinish.z>.5?livery(coat,vSpot,normalize(vWay)):vec3(1.);
-      diffuseColor.rgb=mix(mix(diffuseColor.rgb,rim.rgb,isRim*rim.a),vec3(.01),isLed);`)
+      diffuseColor.rgb=mix(mix(diffuseColor.rgb,rim.rgb,isRim*rim.a),vec3(.01),isLed);\n` + print('vSpot', 'vWay', 'worn>.5&&'))
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(vFinish.x,feel.x,vFinish.z*feel.z);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=mix(vFinish.y,feel.y,vFinish.z*feel.z);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=led.rgb*isLed*led.a+wGlow*step(.5,vFinish.z);');
   };
   m.customProgramCacheKey = () => 'finish';
-  Object.assign(m.userData, { coat, rim, led, feel, wrap, ink, same: 'finish' });
+  Object.assign(m.userData, { worn, coat, rim, led, feel, wrap, ink, same: 'finish' });
   return lit(m, 0, 0.3);
 }
 // Cloth in another colour: its folds stay, its own colour goes. plain: how bright its picture is on average, or 0 to only tint the white of it.
-export function dyed(material, plain) {
+export function dyed(material, plain, back) { // back: with the crew's picture on it
   const m = material.clone(), dye = { value: new THREE.Color(1, 1, 1) }, much = { value: 0 }, bright = { value: 1 / (plain || 1) };
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { dye, much, bright });
-    s.fragmentShader = 'uniform vec3 dye;uniform float much,bright;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,dye*${plain ? 'min(1.35,pow(dot(diffuseColor.rgb,vec3(.3,.59,.11))*bright,.6))' : 'diffuseColor.rgb*1.15'},much);`);
+    Object.assign(s.uniforms, { dye, much, bright }, back && { crewImage: PRINT.image, crewOn: PRINT.on });
+    if (back) { s.vertexShader = 'varying vec3 vCloth,vOut;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCloth=position;vOut=normal;'); s.fragmentShader = PRINTED + 'varying vec3 vCloth,vOut;\n' + s.fragmentShader; }
+    s.fragmentShader = 'uniform vec3 dye;uniform float much,bright;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,dye*${plain ? 'min(1.35,pow(dot(diffuseColor.rgb,vec3(.3,.59,.11))*bright,.6))' : 'diffuseColor.rgb*1.15'},much);\n` + (back ? print('vCloth', 'vOut', '') : ''));
   };
-  m.customProgramCacheKey = () => 'dye' + !!plain;
+  m.customProgramCacheKey = () => 'dye' + !!plain + !!back;
   m.userData = { same: 'dye' + material.uuid, dye: colour => { much.value = colour ? 1 : 0; if (colour) dye.value.set(colour); } };
   return lit(m, 0, 0.3);
 }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { DEMO, STORE, inDemo } from './demo.js';
 import { BIKES, TUNING, FENDER, WHEELIE, COMBO, PHYSICS, UNITS, mph, per, miles, metric } from './config.js';
 import { newRide, stepRide, room, fit, tune, TUNE, STAND, UP, wrapAngle, fenderWear, LIGHT } from './physics.js';
-import { TRICKS, HOLD, HANDS, DRAG, LAY, newScore, stepScore, addMove, multiplier, judge, up, newSwerve, stepSwerve } from './score.js';
+import { TRICKS, HOLD, HANDS, DRAG, LAY, MINE, newScore, stepScore, addMove, multiplier, judge, up, newSwerve, stepSwerve } from './score.js';
 import { Body, KNOCK, GIVE } from './rider.js';
 import { TOTAL, RADIUS, EDGE, wrap, gap, rampNear, locate } from './track.js';
 import * as road from './track.js';
@@ -18,6 +18,7 @@ import { canPlay, enter, newCode } from './online.js';
 import { SHOP, drawGarage, outfit, owned, has, give, putOn, list, dressed, keepLook, wearLook, surprise, drawExclusive, tabOf, coin, shop, settleUp, onHim, modsOf } from './garage.js';
 import { PACKS, SHORT, TEST, ADULT, WHY, ask, blank, checkout, extra, known, spend, topUp, wallet, welcome } from './ryder.js';
 import { dressUp, lightUp, wClock, hue } from './livery.js';
+import { PRINT } from './wardrobe.js';
 import { materials } from './parts.js';
 import { buildSurron } from './surron.js';
 import { Auto } from './auto.js';
@@ -44,6 +45,7 @@ import { STATIONS, stationOf, after, songs, loadSongs, addSongs, dropSong } from
 import { Lens, FILMS, GRADES } from './post.js';
 import { Mods } from './mods.js';
 import { drawDash } from './dash.js';
+import { pass, wheelie, cityOf, drawPassport, drawCities, weather as weatherAt, GIFT } from './passport.js';
 import { Thrills, WORD } from './thrills.js';
 import { Finery } from './finery.js';
 import { rain, storm, snow, veil, flash as bolt, grime, soak, Shower, Snowfall } from './nature.js';
@@ -85,7 +87,7 @@ if (!BIKES[save.bike] || DEMO) save.bike = 0;
 save.name = plain(save.name) || `Rider ${10 + Math.floor(Math.random() * 90)}`;
 const mine = () => { const t = job || game || !save.fun.turbo ? save.tune : { ...save.tune, turbo: true }; return pillion() ? { ...t, mass: Math.min(TUNING.mass[1], (t.mass || 1) * 1.16) } : t; }; // his bike as he has set it up, and somebody on the back if there is
 var game = null, pal = null, wail = 0; // a game he is playing, see games.js. pal: who sits behind him. wail: a siren near him
-const pillion = () => game?.g.buddy || pal;
+const pillion = () => game?.g.buddy || (pal && mode !== 'foot' ? pal : null);
 var job = null; // the mission he is on: a Run, see missions.js
 fit(save.bike, mine());
 const motors = () => BIKES[save.bike].maps, motor = () => motors()[save.map], span = () => PHYSICS.wheelbase * UNITS; // of the bike he is on
@@ -192,7 +194,7 @@ const paint = () => {
     if (showroom) pool.matrix.makeTranslation(0, 0.05, 1.6); else pool.matrix.copy(underBike.matrix).multiply(raised);
     pool.tint((showroom || mode !== 'crash') && beneath, clock, showroom ? tab === 1 ? 0.95 : 0 : (night.value || dusk.value ? 1 : 0.5) * Math.min(1, underBike.material.opacity / 0.3));
   }
-  if (showroom) return studio.draw(clock, tall, 1 - save.fender / 100, calm, onHim(tab) ? sit : null, tab === 2, () => accessorize(Math.min(0.05, Math.max(0, clock - drawn)))), drawn = clock;
+  if (showroom) return studio.draw(clock, tall, 1 - save.fender / 100, calm, onHim(tab) ? sit : null, tab === 2, () => accessorize(Math.min(0.05, Math.max(0, clock - drawn))), page === 'mytrick' ? 1.55 : 1), drawn = clock;
   camera.updateMatrixWorld();
   mirror.draw(scene, camera, wheel.setFromMatrixPosition(bike.root.matrixWorld), free ? 99 : mode === 'crash' ? 0 : (ride.height - UP + 0.24) * UNITS, Math.max(rain.value, storm.value));
   kit.behind(scene, camera, view === EYES && mode === 'ride' && !tape.on);
@@ -372,7 +374,7 @@ function typed() { // one box for both: a code from a receipt, or his own from a
   if (save.rydkey && (w.items.length || w.have > 100) && purse.sure !== text) { purse.sure = text; return tell('This swaps your tokens for those of the other code. Save your own recovery code first, then tap again'); }
   return deal('me', { key: text }, () => { save.rydkey = text.toUpperCase(); clear(); return 'Your tokens are back'; });
 }
-const card = () => ({ name: save.name, bike: save.bike, ...outfit(save) });
+const card = () => { const o = outfit(save); return { name: save.name, bike: save.bike, ...o, wrap: o.wrap > 12 ? 0 : o.wrap }; }; // a wrap his friends' game may not know stays at home
 const share = () => friends.send(mode === 'menu' || paused ? null : { ...him(), ...mode === 'foot' && { px: park.x, pz: park.z, yaw: park.yaw }, heading, ride, tricks, down: mode === 'crash', fell: why });
 let joined = 0, bumped = 0, why = '';
 function rideAlong(dt) {
@@ -932,7 +934,7 @@ function readInput(dt) {
   if (held_ || game?.g.hold?.()) { for (const k of ['throttle', 'steer', 'weight', 'burn', 'drift']) input[k] = 0; input.brake = 1; return; }
   const on = (...c) => c.some(k => keys[k]) ? 1 : 0;
   let gas = Math.max(on('KeyW', 'ArrowUp'), touch.throttle), stop = Math.max(on('KeyS', 'ArrowDown'), touch.brake);
-  let steer = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + touch.steer;
+  let steer = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + touch.steer + (save.tilt ? tilted : 0);
   let weight = on('Space') - on('ShiftLeft', 'ShiftRight') + touch.weight;
   const held = TRICK_KEYS.map((k, i) => on(k) || touch.tricks[i]);
   want.nitro = !!on('KeyE') || !!touch.nitro; want.slow = !!on('KeyQ');
@@ -1268,6 +1270,7 @@ function step() {
     top('paid', done.cash);
     top('mult', done.mult);
     if (record) save.best = done.longest;
+    if (abroad.on && !abroad.arena && !abroad.dunes) { const w = wheelie(save, abroad.whereabouts(here.x, here.z), done.longest); if (w && !w.first) setTimeout(() => toast(`Your best in ${w.city}: ${done.longest.toFixed(1)}s`, 'good', 2200), 1900); }
     toast(`${record ? `New best ${done.longest.toFixed(1)}s` : done.count > 1 ? `x${done.mult} combo` : 'Landed'}  +$${done.cash.toLocaleString('en-US')}`, 'good');
     chime(record ? [523, 659, 784, 1047] : [523, 784]);
     if (done.cash > 60) kaching(0.5);
@@ -2178,10 +2181,12 @@ function show(name) {
   if (name !== 'photo' && shade !== null) { shade = null; hour(job ? job.job.hour : save.time); follow(); }
   if (name === 'photo') $('snapped').textContent = '';
   list.toggle('shut', !name || name === 'title' || name === 'bye'); // no panel
-  if (showroom !== (name === 'garage')) {
+  const stage_ = name === 'garage' || name === 'mytrick' || name === 'mywrap';
+  if (stage_) tab = name === 'mytrick' ? 3 : 0;
+  if (showroom !== stage_) {
     showroom = !showroom;
     list.toggle('studio', showroom);
-    if (showroom) { tab = 0; studio.open(clock); } else { tryOn(null); studio.close(); follow(); drawBike(1e-3); }
+    if (showroom) studio.open(clock); else { tryOn(null); studio.close(); follow(); drawBike(1e-3); }
   }
   native?.postMessage({ awake: !name });
   if (name) share();
@@ -2239,7 +2244,9 @@ function drawPage() {
   { const won = save.won || []; $('cups').innerHTML = `<h3>Trophies <small>${won.length} of ${TROPHIES.length}</small></h3>` + TROPHIES.map(t => { const has = won.includes(t.id), part = clamp(t.has(save) / t.need, 0, 1); return `<li class="${has ? 'won' : ''}" style="--done:${has ? 1 : part.toFixed(3)}"><svg aria-hidden="true"><use href="#i-cup"/></svg><div><b>${t.name}</b><small>${t.about}</small><i></i></div><span>${has ? 'Won' : dollars(t.cash)}</span></li>`; }).join(''); }
   $('prices').innerHTML = [['Wheelie', `$${COMBO.cashPerSecond} a second`], ['Holding a trick', `+$${COMBO.trickPerSecond} a second`], ['Swerve', `from $${COMBO.swerve + 2}`], ['Close pass', `$${COMBO.close}`], ['Inches away', `$${COMBO.inches}`], ['Over a car', `$${COMBO.jumpCar}`], ['360 spin', `$${COMBO.spin}`], ['Backflip', `$${COMBO.backflip}`], ['Frontflip', `$${COMBO.frontflip}`], ['Landing on one wheel', 'pays double'], ['Burnout', `$${COMBO.burnout}, then $${COMBO.showPerSecond} a second`], ['Donut', `from $${COMBO.donut}`], ['Popping the tire', `$${COMBO.pop}`], ['Hot launch', `from $${COMBO.launch}`], ['Stoppie', `$${COMBO.stoppie}, then $${COMBO.showPerSecond} a second`], ['Drift', `$${COMBO.drift}, then $${COMBO.showPerSecond} a second`]].map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('');
   $('stake').textContent = score.cash >= 1 ? `Loses ${dollars(Math.floor(score.cash))}` : '';
-  if (page === 'garage') drawGarage($, save, tab, trying); else if (page === 'story') drawStory($, save); else if (page === 'missions') drawJobs($, save); else if (page === 'brief') drawBrief($, save, asked); else if (page === 'result') drawResult($, save, outcome); else if (page === 'games') drawGames(); else if (page === 'over') drawOver();
+  if (page === 'garage') drawGarage($, save, tab, trying); else if (page === 'story') drawStory($, save); else if (page === 'missions') drawJobs($, save); else if (page === 'brief') drawBrief($, save, asked); else if (page === 'result') drawResult($, save, outcome); else if (page === 'games') drawGames(); else if (page === 'passport') { $('stamps').innerHTML = drawPassport(save); $('cityboard').innerHTML = drawCities(save); }
+  maker?.draw(page); if (page === 'create' && !maker) making();
+  else if (page === 'over') drawOver();
   if (page === 'powers') $('switches').innerHTML = POWERS.map(p => `<button class="row switch" role="switch" data-power="${p.id}" aria-checked="${!DEMO && !!save.powers[p.id]}"><b>${p.name}<small>${p.about}</small></b>${DEMO ? '<svg aria-hidden="true"><use href="#i-lock"/></svg>' : '<em></em>'}</button>`).join('');
   $('onjob').hidden = !job && !game; $('story_').textContent = save.stars.s16 ? 'Done' : save.stars.s1 ? 'Carry on' : 'Start here';
   $('mute').setAttribute('aria-checked', !save.muted);
@@ -2252,7 +2259,7 @@ function drawPage() {
   $('traffic').setAttribute('aria-checked', save.traffic);
   $('police').setAttribute('aria-checked', save.police);
   $('crew').setAttribute('aria-checked', save.crew);
-  for (const [id, on] of [['ghosts', save.ghosts], ['kmh', save.kmh], ['lefty', save.lefty], ['clean', save.clean], ['lights', save.lights !== false], ['moving', save.moving]]) $(id).setAttribute('aria-checked', !!on);
+  for (const [id, on] of [['ghosts', save.ghosts], ['kmh', save.kmh], ['lefty', save.lefty], ['tilt', save.tilt], ['clean', save.clean], ['lights', save.lights !== false], ['moving', save.moving]]) $(id).setAttribute('aria-checked', !!on);
   drawGift(); drawLab();
   $('help').setAttribute('aria-checked', save.help);
   $('hour').querySelector('span').textContent = HOURS[save.time][1];
@@ -2352,10 +2359,14 @@ $('menus').addEventListener('click', e => {
   if (b.id === 'join') return together('join');
   if (b.id === 'part') { said = ''; return friends.leave(); }
   if (b.dataset.peer) return meet(friends.all.get(b.dataset.peer));
+  if (b.id === 'oversend') return making().then(() => maker.send(`g=${game.def.id},${game.said.score}`, `I got ${game.def.read(game.said.score)} in ${game.def.name} on Rearbound. Beat it`, 'oversent'));
+  if (b.id === 'realsky') { save.sky = save.sky === false; store(); return drawMaps(); }
+  if (b.id === 'tilt') return tiltOn(!save.tilt);
   if (b.id === 'onward') { asked = b.dataset.job; trail = []; return show('brief'); }
   if (b.id === 'accept') return take_(asked);
   if (b.id === 'retry') return take_(b.dataset.go_);
-  if (b.dataset.play) return play(b.dataset.play);
+  if (b.dataset.play) { if (dare && dare.id !== b.dataset.play) dare = null; return b.dataset.play === 'beat' ? beat_(lastBeat[0], lastBeat[1]) : play(b.dataset.play); }
+  if (maker?.click(b)) return;
   if (b.id === 'again3') return game ? play(game.def.id) : take_(job.job.id);
   if (b.id === 'drop' || b.id === 'rideon' || b.id === 'override') { drop(); return pause(false); }
   if (b.dataset.job) { asked = b.dataset.job; if (page !== 'result') trail.push(page); return show('brief'); }
@@ -2366,7 +2377,7 @@ $('menus').addEventListener('click', e => {
   if (b.id === 'roam') { trail.push(page); return show('maps'); }
   if (b.id === 'coast') return elsewhere(() => begin(true));
   if (b.id === 'dunes_') return fly({ dunes: true, x: 0.5, y: 0.5, name: 'The Dunes' });
-  if (b.dataset.arena) return fly({ arena: b.dataset.arena, name: b.firstChild.firstChild.textContent });
+  if (b.dataset.arena) return fly({ arena: b.dataset.arena, name: b.firstChild.firstChild.textContent, o: { park: save.park } });
   if (b.dataset.place) { const p = PLACES.find(p => p.id === b.dataset.place); chosen = p; if (p.view) { chart.show(...p.view); drawMaps(); return $('chart').scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' }); } return fly(p.spots[0]); }
   if (b.dataset.spot) { const [i, k] = b.dataset.spot.split('-'); return fly(PLACES[i].spots[k]); }
   if (b.id === 'there') return fly({ ...pinned });
@@ -2496,7 +2507,7 @@ const seated2 = { body: new Body(), last: 0 };
 function sit() {
   const b = guest || bike, dt = clamp(clock - seated2.last, 0, 0.05), { body } = seated2, still = { ...stand(), rel: 0.52, pitch: 0.52, body: 0.4, speed: 0 };
   seated2.last = clock;
-  const grips = b.grips.map(g => b.root.worldToLocal(g.getWorldPosition(V(0, 0, 0)))), none = tricks.map((k, i) => ({ ...k, on: tab === 2 && i === HANDS })); // his arms out of the way when it is his face we look at
+  const grips = b.grips.map(g => b.root.worldToLocal(g.getWorldPosition(V(0, 0, 0)))), none = tricks.map((k, i) => ({ ...k, on: page === 'mytrick' ? i === MINE : tab === 2 && i === HANDS, t: clock % 60 })); // his arms out of the way when it is his face we look at
   const p = body.step({ ride: still, crouch: 0.3, slide: 0.2, sink: 0, tricks: none, grips, clock, road: () => null, fit: b.fit }, dt || 1 / 60), want = pose(p.hip, p.bend, p.hands, p.feet, p.tip, p.twist, p.knees, p.trunk, p.turn);
   for (const k in want) want[k].applyMatrix4(b.root.matrixWorld);
   const turnedTo = Math.sin(clock * 0.32 + 0.6);
@@ -2558,7 +2569,7 @@ function drawMaps() {
     $('cities').innerHTML = PLACES.map(p => `<button class="b" data-place="${p.id}"><svg aria-hidden="true"><use href="#i-globe"/></svg><span>${p.name}<small>${p.small}</small></span><svg aria-hidden="true"><use href="#i-next"/></svg></button>`).join('');
     $('spots').innerHTML = PLACES.map((p, i) => `<h3>${p.name}</h3><div class="chips">${p.spots.map((s, k) => `<button data-spot="${i}-${k}">${s.name}</button>`).join('')}</div>`).join('');
   }
-  $('there').hidden = !pinned; chart.draw();
+  $('there').hidden = !pinned; chart.draw(); $('realsky').setAttribute('aria-checked', save.sky !== false);
   if (!$('made').childElementCount && !DEMO) import('./places.js').then(({ ARENAS }) => { $('made').innerHTML = ARENAS.filter(a => a.id !== 'home').map(a => `<button class="b" data-arena="${a.id}"><span>${a.name}<small>${a.small}</small></span></button>`).join(''); }).catch(() => {});
   if (abroad.on && !flying_) { const { lat, lon } = abroad.whereabouts(here.x, here.z); if (lat !== undefined && !pinned) { chart.mark(lat, lon); if (!drawMaps.seen) { drawMaps.seen = 1; chart.show(lat, lon, 12); } } }
 }
@@ -2581,7 +2592,8 @@ async function fly(where, to) {
     elsewhere(() => {}); show('maps');
     if (abroad.on) goHome();
     abroad.progress = p => $('flybar').style.setProperty('--done', p);
-    at = await abroad.go(where);
+    const sky = where.lat !== undefined && save.sky !== false && !DEMO ? weatherAt(where).catch(() => null) : null;
+    at = await abroad.go(where); const now = await sky; if (now) { at.hour = now.hour; at.now = now.text; }
     land.abroad(abroad.globe); streets.net = abroad.dunes ? NOBODY : abroad.drive; if (at.hour !== undefined) hour(at.hour);
     people.group.visible = false; free = true; world.open(true); setOpen(true); d = x = heading = 0;
     Object.assign(here, { x: at.x, z: at.z, yaw: at.yaw, bend: 0 }); Object.assign(safe, here, { level: at.y }); been.length = 0; nitro = 0; modes(); glide.forget(); tape.clear();
@@ -2595,7 +2607,7 @@ async function fly(where, to) {
   if (!at) { show('maps'); $('mapsaid').textContent = navigator.onLine === false ? 'The real maps need the internet' : 'The map server did not answer. Try again in a moment'; return; }
   $('mapsaid').textContent = ''; pinned = null; streetNow = ''; last = performance.now();
   setOff(to);
-  toast(where.name || 'Here you are', 'good', 2400);
+  toast(`${where.name || 'Here you are'}${at.now ? `. ${at.now}` : ''}`, 'good', 2400);
 }
 const NOBODY = { chart() {}, send() {}, step(all) { for (const c of all.cars) c.on = false; } }; // no traffic between the dunes
 function goHome() {
@@ -2841,16 +2853,18 @@ const G = {
     const [paint, kind, wrap_, light] = RIVALS[name], m = gang.against({ name, bike: kind, paint, wrap: wrap_, glow: light, look: dressed(name) }, him(), pace);
     if (ahead) { m.d = m.was = wrap(d + ahead); m.ride.speed = 60; } fit(save.bike, mine()); return m;
   },
-  over(r) { if (!game || game.done !== undefined) return; game.done = 1.4; game.said = { ...r, best: r.score !== null && r.score > 0 && record_(r.score) }; save.cash += r.cash || 0; store(); if (r.won) { chime([523, 659, 784, 1047]); cheer(0.7); } else thud(0.4, 160, 0.4); toast(r.title, r.won ? 'good' : 'hot', 1600); },
+  over(r) { if (!game || game.done !== undefined) return; game.done = 1.4; const d_ = dare?.id === game.def.id && r.score > 0 && dare; if (d_) { const won = game.def.less ? r.score < d_.n : r.score > d_.n; r = { ...r, title: won ? 'You beat your friend' : r.title, lines: [...r.lines, ['Your friend', game.def.read(d_.n)]] }; } game.said = { ...r, best: r.score !== null && r.score > 0 && record_(r.score) }; save.cash += r.cash || 0; store(); if (r.won) { chime([523, 659, 784, 1047]); cheer(0.7); } else thud(0.4, 160, 0.4); toast(r.title, r.won ? 'good' : 'hot', 1600); },
 };
 // Whether it is better than he ever did.
 function record_(v) { const { id, less } = game.def, had = (save.records ||= {})[id]; if (had !== undefined && (less ? v >= had : v <= had)) return false; save.records[id] = v; store(); return true; }
+let dare = null, lastBeat = [null, 5]; // a friend's score to beat, from a link
+function beat_(where, sec) { lastBeat = [where, sec]; return play('beat'); }
 async function play(id) {
   if (!ready || flying_ || play.busy) return;
   if (DEMO) { trail.push(page); return show('full'); }
   play.busy = true;
   try {
-    const { gameOf, path } = await games_(), def = gameOf(id), w = def.where;
+    const { gameOf, beatIt } = await games_(), def = id === 'beat' ? beatIt(lastBeat[1], lastBeat[0]) : gameOf(id), w = def.where;
     elsewhere(() => {}); lastGame = id;
     if (w === 'road' || w === 'coast') begin(w === 'coast', null); else { await fly(w.arena ? { ...w, name: def.name } : w, null); if (!abroad.on) return; }
     if (def.hour !== undefined) hour(def.hour);
@@ -2881,10 +2895,31 @@ function drawGames() {
 function drawOver() {
   const r = game?.said; if (!r) return; const best = save.records?.[game.def.id];
   $('overt').textContent = r.title; $('overs').innerHTML = r.lines.map(([a, b]) => `<li><span>${a}</span><b>${b}</b></li>`).join('') + (best !== undefined ? `<li class="best"><span>${r.best ? 'New best' : 'Your best'}</span><b>${game.def.read(best)}</b></li>` : '');
-  $('overpaid').textContent = r.cash ? `+$${r.cash.toLocaleString('en-US')}` : ''; $('overagain').dataset.play = game.def.id;
+  $('overpaid').textContent = r.cash ? `+$${r.cash.toLocaleString('en-US')}` : ''; $('overagain').dataset.play = game.def.id; $('oversend').hidden = r.score === null || !(r.score > 0) || game.def.id === 'beat'; $('oversent').textContent = '';
 }
+// ---- What he makes himself, and who comes along: make.js, fetched when it is first wanted.
+var maker = null; let making_ = null;
+function making() {
+  return making_ ||= import('./make.js').then(({ Maker }) => {
+    maker = new Maker({ $, save, store, show, back, phone: PHONE, games: true, bike: () => bike, G, click: () => click(0.4), fly, draw: drawPage,
+      pal: b => { pal = b; fit(save.bike, mine()); }, wrapOn: i => { give(save, 'wrap', SHOP.wrap[i].name); putOn(save, 'wrap', i); dressAll(); if (showroom) paint(); },
+      named(i, n) { TRICKS[i].ground.short = TRICKS[i].air.short = n; shownAir = null; },
+print(c) { PRINT.image.value ||= new THREE.CanvasTexture(c); PRINT.image.value.colorSpace = THREE.SRGBColorSpace; PRINT.image.value.anisotropy = 8; PRINT.image.value.needsUpdate = true; PRINT.on.value = 1; },
+      coats(hex) { gang.riders.forEach((who, i) => { const look = { ...dressed(who.name), ...hex && { top: hex } }; if (JSON.stringify(look) !== JSON.stringify(who.look)) { gang.riders[i] = { ...who, look }; gang.puppets[i].change(wheelOut(who.bike), gang.riders[i]); } }); },
+      spot() { const at = abroad.on && !abroad.arena && !abroad.dunes ? abroad.whereabouts(here.x, here.z) : null, best = Math.max(1, (at && Object.values(save.cities || {}).length && wheelieAt(at)) || save.best || 1).toFixed(1); return at ? { hash: `s=${at.lat.toFixed(5)},${at.lon.toFixed(5)},${here.yaw.toFixed(2)},${best}`, text: `Beat my ${best} second wheelie on this street in Rearbound` } : { hash: `b=${best}`, text: `Beat my ${best} second wheelie in Rearbound` }; },
+      beat: beat_, dare(id, n) { const g = arcade?.gameOf(id); return g && n > 0 && n < 1e6 ? { text: `A friend got ${g.read(n)} in ${g.name}. Beat it.`, do: 'Play', take: () => { dare = { id, n }; play(id); } } : null; } });
+    if (page) drawPage(); return maker;
+  }).catch(e => { making_ = null; console.error(e); });
+}
+const wheelieAt = at => { const o = { cities: { ...save.cities } }; const w = wheelie(o, at, 1); return w ? 0 : Object.entries(save.cities).find(([c]) => c === cityOf(at))?.[1]; };
+// What a friend's link brought.
+async function unfold() { const hash = location.hash; if (!/^#[a-z]=/.test(hash)) return; history.replaceState(null, '', location.pathname + location.search); if (DEMO) return; if (hash[1] === 'g') await games_(); await making(); if (page === 'title') maker.open(hash); }
+// Steering by leaning the phone. iPhones ask him first.
+let tilted = 0, tiltOff = null;
+const lean_ = e => { const a = (screen.orientation?.angle ?? window.orientation ?? 0), v = a === 90 ? e.beta : a === 270 || a === -90 ? -e.beta : e.gamma; if (v === null || v === undefined) return; const t = clamp(v / 27, -1, 1), s = Math.sign(t) * Math.max(0, Math.abs(t) - 0.07) / 0.93; tilted += (s - tilted) * 0.4; };
+async function tiltOn(on) { try { if (on && typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== 'granted') on = false; } catch { on = false; } save.tilt = on; store(); tilted = 0; removeEventListener('deviceorientation', lean_); if (on) addEventListener('deviceorientation', lean_); if (page) drawPage(); }
 // A trophy he has just won: one at a time, and not in the middle of something.
-let cupAt = 0; const cups = [];
+let stampAt = 0, cupAt = 0; const cups = [];
 function trophies() {
   if (clock < cupAt && cupAt - clock < 3) return;
   cupAt = clock + 1;
@@ -2910,6 +2945,7 @@ function watch(dt) {
     if ((second.t += dt) > 1) { daily('up', second.up); daily('miles', second.far / UNITS / 1609.34); second = { up: 0, far: 0, t: 0 }; }
   }
   if (game) playOn(dt);
+  if (abroad.on && !abroad.arena && !abroad.dunes && clock > stampAt) { stampAt = clock + 1; const s = pass(save, abroad.whereabouts(here.x, here.z)); if (s) { save.cash += 500; if (!s.left) { give(save, 'wrap', GIFT[s.place.id]); save.cash += 5000; celebrate(6, true); } store(); toast(s.left ? `Stamp: ${s.name}. ${s.of - s.left} of ${s.of}  +$500` : `${s.place.name} finished. ${GIFT[s.place.id]} wrap is yours  +$5,500`, 'good', 3200); chime([659, 784, 988, 1319]); kaching(0.5); } } else if (!abroad.on) stampAt = 0;
   if (!job) return;
   if (job.over) { if ((job.over -= dt) <= 0) { job.over = Infinity; settled(); } return; }
   if (job.wait > 0) {
@@ -3064,7 +3100,7 @@ function tick(dt, undoing = false) {
   empower(undoing ? 0 : dt);
   if (undoing) fleet.draw(0, onRoad().d, busy_()); else drive(dt);
   tumble(dt);
-  between(() => { drawBike(dt); accessorize(dt); const b = pillion(); if (b) { if (mode === 'ride') b.draw(dt, bike.root.matrixWorld, ride, clock); else b.figure.group.visible = false; } });
+  between(() => { drawBike(dt); accessorize(dt); const b = pillion(); if (b) { if (mode === 'ride') b.draw(dt, bike.root.matrixWorld, ride, clock); else b.figure.group.visible = false; } maker?.ride(dt, bike.root.matrixWorld, ride, clock, mode === 'ride' && !game?.g.buddy, !!pal); });
   rideAlong(dt);
   watch(dt);
   if (abroad.on) abroad.tick(dt, mode === 'foot' ? { x: walker.x, y: walker.y, z: walker.z, up: false } : watched_(), clock); else
@@ -3161,6 +3197,9 @@ if (!save.muted) prime();
 last = performance.now();
 requestAnimationFrame(loop);
 friends.card = card();
+if (save.tilt) tiltOn(typeof DeviceOrientationEvent !== 'undefined' && !DeviceOrientationEvent.requestPermission);
+if (!DEMO && (save.mine || save.paint || save.crewname || save.crewcoat || save.pal || save.dog)) making();
+unfold(); addEventListener('hashchange', () => { if (page === 'title') unfold(); });
 
 // The picture on the main menu stands still, so the garage and the open world are made ready behind it, a bit at a time.
 // That way neither stutters the first time he goes there.

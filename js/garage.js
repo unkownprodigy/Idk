@@ -70,6 +70,8 @@ export const EXCLUSIVE = [
   ['trail', 'Miami', 'Pink runs into blue', { hex: 'miami' }], ['smoke', 'Miami', 'Pink and blue burnouts', { hex: 'miami' }],
   ['glow', 'Siren', 'Red to blue and back', { hex: 'siren' }], ['under', 'Fire', 'It flickers like a flame', { hex: 'fire' }], ['horn', 'Stadium', 'The one from the game', { kind: 'stadium' }],
 ].map(([kind, name, about, more]) => { const item = { name, cost: null, ryd: PRICES[`${kind}:${name}`], about, ...more }; return { kind, item, i: SHOP[kind].push(item) - 1 }; });
+export const PAINTED = SHOP.wrap.push({ name: 'Your own', cost: 0 }) - 1; // the wrap he painted: see make.js
+for (const name of ['Yellow cab', 'Tricolore', 'Rising sun', 'Stars', 'Riviera']) SHOP.wrap.push({ name, cost: null, how: 'Stamps' }); // for finishing a city: see passport.js
 export const coin = '<svg class="ryd" aria-hidden="true"><use href="#i-ryd"/></svg>';
 const PARTS = ['skin', 'hair', 'dye', 'beard', 'face', 'build', 'head', 'shell', 'top', 'legs', 'shoes', 'gloves']; // what a whole rider changes
 const placeOf = (kind, name) => Math.max(0, SHOP[kind].findIndex(o => o.name === name));
@@ -128,7 +130,7 @@ function sample(kind, i, { hex, kind: gear }) {
   if (kind === 'engine' || kind === 'horn') return `<svg class="wave" viewBox="0 0 44 26" aria-hidden="true"><path d="${Array.from({ length: 11 }, (_, k) => { const h = 2 + 10 * Math.abs(Math.sin((k + 1) * (1.3 + i * 0.83) + i * 2 + (kind === 'horn' ? 1 : 0))); return `M${2 + k * 4} ${(13 - h).toFixed(1)}v${(2 * h).toFixed(1)}`; }).join('')}"/></svg>`;
   if (kind === 'under') return hex ? `<i style="border-radius:50%;width:54px;height:20px;margin:7px 0;box-shadow:none;background:radial-gradient(closest-side,${two ? `#fff,${two[1]} 30%,${two[0]} 62%` : hex === 'rainbow' ? '#fff,#f3a 30%,#53f 55%,#0ff8 75%' : `#fff,${hex} 45%`},#0000)"></i>` : '<i class="none"></i>';
   if (MODS.includes(kind)) return i ? `<svg class="mod" aria-hidden="true" style="color:${hex ? metal(hex)[0] === '#' ? hex : '#d9a62e' : MOD[gear] || '#cfd4da'}"><use href="#m-${kind === 'back' ? gear : kind === 'charm' ? gear : kind}"/></svg>` : '<i class="none"></i>';
-  if (kind === 'wrap') return `<i style="background:${WRAP[i]}"></i>`;
+  if (kind === 'wrap') return `<i style="background:${WRAP[i] || ['conic-gradient(#f33,#fb3,#3f4,#3cf,#a3f,#f33)', 'conic-gradient(#111 25%,#f2b318 0 50%,#111 0 75%,#f2b318 0) 0 0/18px 18px', 'linear-gradient(90deg,#14308a 33%,#f2f2ee 33% 66%,#c8102e 66%)', 'radial-gradient(circle at 50% 60%,#c8102e 0 28%,#0000 30%),repeating-conic-gradient(from 0deg at 50% 60%,#c8102e 0 11deg,#f4f2ee 11deg 22deg)', 'linear-gradient(90deg,#14245c 45%,#0000 45%),repeating-linear-gradient(0deg,#b8142c 0 5px,#f2f2ee 5px 10px)', 'linear-gradient(0deg,#0b5c8a 25%,#f2f2ee 25% 32%,#2ba7b8 32% 55%,#f59a5a 55% 78%,#e8484e 78%)'][i - PAINTED]}"></i>`;
   const own = OWN[kind], c = metal(hex || own || '#0000');
   if (!hex && !own) return '<i class="none"></i>';
   if (kind === 'rim') return `<i class="ring" style="background:${c}"></i>`;
@@ -143,8 +145,8 @@ export function drawGarage($, save, tab, trying) {
   const { cash } = save;
   $('tabs').innerHTML = ORDER.map(i => [TABS[i][0], i]).map(([name, i]) => `<button role="tab" id="tab-${i}" data-tab="${i}" aria-selected="${tab === i}">${name}</button>`).join('');
   const button = (kind, i, look, inside) => `<button class="${look}${trying?.kind === kind && trying.i === i ? ' try' : ''}" id="${kind}-${i}" data-kind="${kind}" data-i="${i}" aria-pressed="${fitted(save, kind) === i}">${inside}</button>`;
-  const tag = (kind, i, item, on = 'On', off = '') => fitted(save, kind) === i ? on : shut(kind, i) ? 'Full game' : has(save, kind, i) ? off : item.ryd ? `<span class="ryds">${coin}${item.ryd}</span>` : item.cost === null ? 'Story' : `<span class="${cash >= item.cost ? 'can' : ''}">${dollars(item.cost)}</span>`;
-  const all = kind => list(save, kind).map((item, i) => item.ryd && !shop.open && !has(save, kind, i) ? '' : kind === 'bike' ? button(kind, i, 'row bike', `<div><b>${item.name}</b><small>${item.about}</small></div><span>${tag(kind, i, item, 'Riding', 'Ride')}</span>`)
+  const tag = (kind, i, item, on = 'On', off = '') => fitted(save, kind) === i ? on : shut(kind, i) ? 'Full game' : has(save, kind, i) ? off : item.ryd ? `<span class="ryds">${coin}${item.ryd}</span>` : item.cost === null ? item.how || 'Story' : `<span class="${cash >= item.cost ? 'can' : ''}">${dollars(item.cost)}</span>`;
+  const all = kind => list(save, kind).map((item, i) => item.ryd && !shop.open && !has(save, kind, i) || kind === 'wrap' && i === PAINTED && !save.paint ? '' : kind === 'bike' ? button(kind, i, 'row bike', `<div><b>${item.name}</b><small>${item.about}</small></div><span>${tag(kind, i, item, 'Riding', 'Ride')}</span>`)
     : kind === 'map' ? button(kind, i, 'row hp', `<b>${item.hp}<small>hp</small></b><div><b>${item.name}</b><small>${mph(item.top)} ${per()}</small><i style="--w:${item.hp / 0.8}%"></i></div><span>${tag(kind, i, item, 'Fitted', 'Fit')}</span>`)
       : button(kind, i, 'tile', `${sample(kind, i, item)}${item.name}<span>${tag(kind, i, item) || '&nbsp;'}</span>`)).join('');
   $('shelf').innerHTML = TABS[tab][1].map(([kind, title]) => kind === 'shell' && !['beanie', 'cap', 'helmet', 'cross'].includes(outfit(save, trying).look.head) ? '' : `<h3>${title}</h3><div class="${kind === 'bike' || kind === 'map' ? 'rows' : ['head', 'hair', 'beard', 'face', 'build', 'who'].includes(kind) ? 'tiles few' : 'tiles'}">${all(kind)}</div>`).join('')
@@ -179,7 +181,7 @@ export function keepLook(save, i) {
 }
 export function wearLook(save, i) { const l = save.looks_?.[i]; if (!l) return false; for (const k in l.fit) if (LOOK.includes(k) && has(save, k, l.fit[k])) save.fit[k] = l.fit[k]; if (has(save, 'color', l.color)) save.color = l.color; save.fit.who = -1; return true; }
 export function surprise(save, random = Math.random) {
-  for (const k of LOOK) { const mine = SHOP[k].map((_, i) => i).filter(i => has(save, k, i)), i = mine[Math.floor(random() * mine.length)]; if (k === 'color') save.color = i; else save.fit[k] = i; }
+  for (const k of LOOK) { const mine = SHOP[k].map((_, i) => i).filter(i => has(save, k, i) && !(k === 'wrap' && i === PAINTED && !save.paint)), i = mine[Math.floor(random() * mine.length)]; if (k === 'color') save.color = i; else save.fit[k] = i; }
   save.fit.who = -1;
 }
 // What the workshop can do to any bike.

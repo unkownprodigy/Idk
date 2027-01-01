@@ -223,3 +223,34 @@ export class Slide {
   step(dt, z, G) { this.mat.uniforms.t.value += dt; this.mat.uniforms.high.value = G.high_(); this.points.position.set(G.here.x, 0, z); const p = this.points.geometry.attributes.position; if ((this.due = (this.due || 0) - dt) < 0) { this.due = 0.1; for (let i = 0; i < this.n; i++) this.y[i] = land.height(G.here.x + p.getX(i) * 150, z + p.getZ(i) * 120); this.points.geometry.attributes.y.needsUpdate = true; } }
   dispose() { this.points.removeFromParent(); this.points.geometry.dispose(); this.mat.dispose(); }
 }
+
+// ---------------------------------------------------------------- a dog that comes along, in goggles
+const furry = m => { // short hair: streaks that run down the coat, and a soft edge of light
+  m.onBeforeCompile = s => { s.vertexShader = 'varying vec3 vFur;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFur=position;'); s.fragmentShader = `varying vec3 vFur; float fh(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5); } float fn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(fh(i),fh(i+vec3(1,0,0)),f.x),mix(fh(i+vec3(0,1,0)),fh(i+vec3(1,1,0)),f.x),f.y),mix(mix(fh(i+vec3(0,0,1)),fh(i+vec3(1,0,1)),f.x),mix(fh(i+vec3(0,1,1)),fh(i+vec3(1,1,1)),f.x),f.y),f.z); }\n` + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    float hair=fn(vFur*vec3(85.,16.,85.)), clump=fn(vFur*vec3(17.,7.,17.)); diffuseColor.rgb*=.52+.5*hair+.36*clump; diffuseColor.rgb*=1.+.5*pow(1.-abs(dot(normalize(vNormal),normalize(vViewPosition))),2.);`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    { vec3 e=vec3(dFdx(hair+clump*.8),dFdy(hair+clump*.8),0.); normal=normalize(normal-e*.5); }`); }; m.customProgramCacheKey = () => 'fur'; return m;
+};
+const COATS = { Gold: ['#8f5a24', '#c9a06a'], Black: ['#1b1a1a', '#9b6a3c'], Husky: ['#555b63', '#eceae4'], Brown: ['#4f3220', '#7a5538'] };
+export const DOGS = Object.keys(COATS);
+const ball = (r, x, y, z) => new THREE.SphereGeometry(1, 18, 13).scale(...(Array.isArray(r) ? r : [r, r, r])).applyMatrix4(at(x, y, z));
+export class Dog {
+  constructor(G, kind = 'Gold') {
+    this.G = G; const [coat, light] = COATS[kind] || COATS.Gold, mat = this.mat = lit(furry(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })), 0, 0.3), part = (make, x = 0, y = 0, z = 0, to = this.group) => { const m = new Mesher(); make(m); const o = new THREE.Mesh(m.geometry('a'), mat); o.castShadow = o.receiveShadow = true; o.position.set(x, y, z); to?.add(o); return o; };
+    this.group = new THREE.Group(); this.group.matrixAutoUpdate = false; G.scene.add(this.group);
+    // Sitting, looking ahead (-z). The origin is where he sits.
+    this.trunk = part(m => { m.add('a', ball([0.33, 0.36, 0.42], 0, 0.3, 0.12), coat).add('a', ball([0.3, 0.52, 0.31], 0, 0.66, -0.12), coat).add('a', ball([0.22, 0.42, 0.2], 0, 0.7, -0.27), light); for (const s of [-1, 1]) m.add('a', ball([0.15, 0.27, 0.3], s * 0.27, 0.22, 0.08), coat).add('a', ball([0.09, 0.07, 0.19], s * 0.29, 0.03, -0.2), light).add('a', tube([s * 0.17, 0.62, -0.3], [s * 0.18, 0.06, -0.42], 0.1, 0.07, 10), coat).add('a', ball([0.085, 0.065, 0.13], s * 0.18, 0.04, -0.47), light); m.add('a', new THREE.TorusGeometry(0.22, 0.045, 8, 24).rotateX(1.25), '#c0262e', at(0, 0.98, -0.16)).add('a', ball(0.05, 0, 0.9, -0.38), '#d9a62e'); });
+    this.head = part(m => { m.add('a', ball([0.25, 0.24, 0.27], 0, 0.16, -0.06), coat).add('a', ball([0.13, 0.11, 0.21], 0, 0.09, -0.34), light).add('a', ball([0.115, 0.05, 0.17], 0, 0.0, -0.3), light).add('a', ball([0.055, 0.045, 0.04], 0, 0.14, -0.54), '#0b0b0c').add('a', new THREE.TorusGeometry(0.245, 0.028, 6, 26).rotateX(Math.PI / 2 - 0.15), '#111214', at(0, 0.24, -0.06)); for (const s of [-1, 1]) m.add('a', tube([s * 0.105, 0.23, -0.24], [s * 0.125, 0.235, -0.325], 0.095, 0.088, 16), '#141518').add('a', ball([0.075, 0.075, 0.02], s * 0.125, 0.236, -0.325), '#ff9a3a'); }, 0, 1.06, -0.16);
+    this.ears = [-1, 1].map(s => part(m => { m.add('a', ball([0.05, 0.19, 0.11], s * 0.02, -0.15, 0.03), coat); }, s * 0.23, 0.3, 0, this.head));
+    this.tongue = part(m => { m.add('a', ball([0.055, 0.018, 0.13], 0, 0, -0.1), '#d8607a'); }, 0.03, 0.0, -0.42, this.head); this.tail = part(m => { m.add('a', tube([0, 0, 0], [0, 0.32, 0.4], 0.075, 0.03, 9), coat); }, 0, 0.16, 0.48, this.trunk);
+    this.nod = this.nodV = 0; this.was = 0; this.pin = new THREE.Matrix4(); this.turn = 0;
+  }
+  // root: what he sits on. place: where on it. ride: may be missing, when he is at home.
+  draw(dt, root, place, ride, clock) {
+    const v = ride?.speed || 0, push = clamp((v - this.was) / Math.max(dt, 1e-3), -60, 60), up = clamp(ride?.rel || 0, 0, 1.2), wind = clamp(v / 90, 0, 1); this.was = v; this.nodV += ((clamp(push * 0.006, -0.3, 0.3) - this.nod) * 70 - this.nodV * 7) * Math.min(dt, 0.03); this.nod += this.nodV * Math.min(dt, 0.03);
+    this.pin.makeTranslation(...place).multiply(N.makeRotationX(-up * 0.55)); this.group.matrix.multiplyMatrices(root, this.pin); this.group.visible = true;
+    const look = Math.sin(clock * 0.43) * Math.sin(clock * 0.17 + 2); this.turn += (look * 0.9 - this.turn) * Math.min(1, dt * 3); this.trunk.rotation.x = this.nod * 0.5; this.head.rotation.set(-up * 0.35 + this.nod + Math.sin(clock * 7) * 0.015 * (1 - wind), this.turn, Math.sin(clock * 0.9) * 0.08);
+    this.ears.forEach((e, i) => { const flap = wind * (1.15 + Math.sin(clock * 23 + i * 2) * 0.22); e.rotation.set(flap + this.nod, 0, (i ? 1 : -1) * (0.16 + wind * 0.5)); });
+    this.tongue.rotation.set(-0.5 + Math.sin(clock * 9) * 0.12, wind * (0.7 + Math.sin(clock * 17) * 0.25), 0); this.tail.rotation.set(-wind * 0.4, Math.sin(clock * 11) * 0.55 * (1 - wind * 0.5), 0);
+  }
+  dispose() { this.group.removeFromParent(); this.group.traverse(o => o.geometry?.dispose()); this.mat.dispose(); }
+}

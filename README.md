@@ -63,7 +63,9 @@ lights, give way on a left turn and brake for him. Trees, rocks, ramp sides, car
 ## Real maps
 
 Open world opens the Maps page: Coast City, New York, Paris, Tokyo, the United States, France, an endless desert, and a map of the whole world to tap anywhere on.
-Streets, buildings with their real heights, water, parks and street names come from OpenStreetMap through OpenFreeMap, and hills from Terrain Tiles, square by square as you ride. They need the internet; the desert doesn't.
+Streets, buildings with their real heights, water, parks and street names come from OpenStreetMap through OpenFreeMap, and hills from Terrain Tiles, square by square as you ride. They need the internet; the desert doesn't. The time and weather there come from Open-Meteo: only the place on the map is sent, and Real weather on the map page turns it off.
+
+**Create** holds what you make yourself: a trick, a wrap, a skatepark, a crew with its logo. Wraps, parks and scores can be sent to a friend as a link; everything is in the link, nothing is stored.
 `js/auto.js` is the auto wheelie controller ($10,000 in the garage, Parts): Auto on the screen or Z turns it on and off.
 
 `js/games.js` holds the other ways to play (Games on the menu): police chase, be the cop, rideout, game of BIKE, drag race, street races, motocross, endless run, the floor is lava, hill climb, avalanche, zombies, taxi, food runs, the Brooklyn Bridge wheelie and a stunt show. Each is a small object with a `step`. `js/actors.js` draws whoever they need: a pack of up to thirty riders, patrol cars, a helicopter, zombies and a passenger.

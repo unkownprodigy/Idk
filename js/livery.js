@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 // The wraps, drawn in the shader from where a point lies on the bike. c: the paint. p, n: the point and the way it faces. ink: black on light paint, white on dark.
 export const WRAPS = /* glsl */`
-  uniform int wrap; uniform vec3 ink; uniform float wClock; float wFace=1.; vec3 wGlow=vec3(0.); // wFace: 1 where it faces us, 0 at its edge
+  uniform int wrap; uniform vec3 ink; uniform float wClock; uniform sampler2D wOwn; float wFace=1.; vec3 wGlow=vec3(0.); // wFace: 1 where it faces us, 0 at its edge
   float wHash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
   float wFuzz(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(wHash(i),wHash(i+vec2(1.,0.)),f.x),mix(wHash(i+vec2(0.,1.)),wHash(i+1.),f.x),f.y); }
   float wCut(float edge,float v){ float w=fwidth(v)*.75+1e-5; return smoothstep(edge-w,edge+w,v); }
@@ -61,12 +61,20 @@ export const WRAPS = /* glsl */`
       float t=(1.-wFace)*1.15+dot(n,vec3(.22,.3,.18))+wFuzz(q*.8)*.12; vec3 a=vec3(.02,.36,.42), b=vec3(.2,.03,.52), d=vec3(.72,.03,.3), e=vec3(.95,.42,.05);
       c=mix(a,b,smoothstep(.0,.35,t)); c=mix(c,d,smoothstep(.35,.7,t)); c=mix(c,e,smoothstep(.7,1.1,t)); return c*(.9+.35*wHash(floor(q*150.)));
     }
+    if(wrap==13){ vec4 t=texture2D(wOwn,vec2((1.1-p.z)/5.2,(p.y-.5)/2.6)); return mix(c,t.rgb,t.a); } // what he painted himself: see make.js
+    if(wrap==14){ vec2 g=floor(q*2.9); vec3 y=vec3(.93,.55,.02); float k=mod(g.x+g.y,2.); return q.y>1.15&&q.y<1.84?(k<.5?vec3(.012):y):y; } // a cab
+    if(wrap==15){ float f=q.x*.9+q.y*.25; return f<-1.35?vec3(.006,.03,.22):f<-.35?vec3(.86):vec3(.62,.008,.02); } // three colours
+    if(wrap==16){ vec2 o=q-vec2(-1.2,1.9); float a=atan(o.y,o.x)*16./6.2832, r=length(o); return r<.5||fract(a)<.5&&r>.5?vec3(.68,.008,.016):vec3(.87); } // a rising sun
+    if(wrap==17){ vec2 g=q*3.6, i=floor(g), d=fract(g)-.5; d.x+=mod(i.y,2.)*.0; float a=atan(d.x,d.y), r=length(d), st=cos(floor(.5+a/1.2566)*1.2566-a)*r; return q.x>-1.4?(st<.17?vec3(.86):vec3(.007,.022,.13)):(fract(q.y*2.3)<.5?vec3(.6,.008,.02):vec3(.86)); } // stars and stripes
+    if(wrap==18){ float w=q.y+.13*sin(q.x*5.); return w<1.05?vec3(.0,.13,.3):w<1.22?vec3(.86):w<1.7?vec3(.02,.42,.52):w<2.1?vec3(.95,.5,.24):vec3(.9,.16,.2); } // the coast at dusk
     // a night sky
     float a=wFuzz(q*1.5)*.6+wFuzz(q*3.6+5.)*.4, b=wFuzz(q*2.2+31.); vec2 g=q*13., i=floor(g); float h=wHash(i);
     c=mix(vec3(.006,.008,.035),vec3(.2,.025,.34),smoothstep(.35,.75,a)); c=mix(c,vec3(.015,.2,.42),smoothstep(.55,.9,b)*.8);
     vec2 d=fract(g)-.5-(vec2(wHash(i+3.),wHash(i+7.))-.5)*.6;
     return c+vec3(.9,.94,1.)*step(.72,h)*smoothstep(.16*(h-.4),0.,length(d))*2.;
   }`;
+const bare_ = new THREE.DataTexture(new Uint8Array(4), 1, 1); bare_.needsUpdate = true;
+export const wOwn = { value: bare_ }, OWN = [1.1, 5.2, 0.5, 2.6]; // his own wrap, and the part of the bike it covers: from the back, how long, from the bottom, how high
 export const wClock = { value: 0 }; // seconds, for the wraps that move
 const V3 = '\nvSpot=position;vWay=normal;';
 // Lets a material wear a wrap.
@@ -74,7 +82,7 @@ export function wrapped(m) {
   const wrap = { value: 0 }, ink = { value: new THREE.Color('#fff') }, before = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = (s, r) => {
     before.call(m, s, r);
-    Object.assign(s.uniforms, { wrap, ink, wClock });
+    Object.assign(s.uniforms, { wrap, ink, wClock, wOwn });
     s.vertexShader = 'varying vec3 vSpot,vWay;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + V3);
     s.fragmentShader = 'varying vec3 vSpot,vWay;\n' + s.fragmentShader.replace('#include <common>', '#include <common>' + WRAPS).replace('#include <color_fragment>', '#include <color_fragment>\nwFace=abs(dot(normalize(vNormal),normalize(vViewPosition)));diffuseColor.rgb=livery(diffuseColor.rgb,vSpot,normalize(vWay));').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=wGlow;');
   };

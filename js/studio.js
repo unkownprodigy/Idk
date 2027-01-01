@@ -104,7 +104,7 @@ export function buildStudio(renderer, scene, light) {
       kept = null;
     },
     // tall: the panel covers the bottom of the screen instead of the left. sit: puts the rider on the bike, when it is him we look at.
-    draw(clock, tall, wear, still, sit, face_, fit) { // fit: hangs his parts on it, once it stands as it will; // face_: near enough to see who it is
+    draw(clock, tall, wear, still, sit, face_, fit, away = 1) { // fit: hangs his parts on it, once it stands as it will; // face_: near enough to see who it is
       near += (!!sit - near) * (still ? 1 : 1 - Math.exp(-Math.max(0, clock - before) * 6));
       close += (!!face_ - close) * (still ? 1 : 1 - Math.exp(-Math.max(0, clock - before) * 6));
       before = clock;
@@ -119,7 +119,7 @@ export function buildStudio(renderer, scene, light) {
       fit?.();
       // Swings gently round from the side, the way the picture on the main menu faces.
       const a = Math.PI / 2 - 0.06 + 0.72 * near + Math.sin(s) * 0.62, free = tall ? 1 : 0.58; // share of the width beside the panel
-      const far = Math.max(tall ? 28.5 : 15.5, 8.4 / (Math.tan(camera.fov * Math.PI / 360) * 2 * aspect * free)) * bike.near * (1 - 0.4 * near) , up = 2.55 * bike.near + 1.75 * near   , z = 1.1 * near;
+      const far = Math.max(tall ? 28.5 : 15.5, 8.4 / (Math.tan(camera.fov * Math.PI / 360) * 2 * aspect * free)) * bike.near * (1 - 0.4 * near) * away, up = 2.55 * bike.near + 1.75 * near * (away > 1 ? 1.75 : 1), z = 1.1 * near;
       eye.set(Math.sin(a) * far, 0.95 + 0.25 * Math.sin(s * 0.7) + 2.2 * near, Math.cos(a) * far + z);
       camera.aspect = under.aspect = aspect;
       camera.position.copy(eye);

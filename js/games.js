@@ -196,6 +196,9 @@ function bridge(G) { // the whole way over, on one wheel
   let t = 0, far = 0, down = 0, was = null; const LONG = 1400, g = { goal: { text: 'Lift the front wheel', left: '' }, step(dt) { const me = { x: G.here.x, z: G.here.z }; if (G.up) { if (was) far += Math.min(6, near(me, was)); t += dt; down = 0; } else if (far && (down += dt) > 0.7) { if (m(far) > 40) G.toast(`${m(far)} m. Again from the start`, 'hot', 2200); G.best(m(far)); far = t = down = 0; } was = me; g.goal.text = far ? `${m(far)} of ${m(LONG)} m` : 'Lift the front wheel'; g.goal.left = far ? clockOf(t) : ''; if (far > LONG) { G.fireworks(6); G.over({ title: 'The whole bridge', won: true, score: m(far), lines: [['On one wheel', metres(m(far))], ['Time', clockOf(t)]], cash: 2500 }); } } }; return g;
 }
 
+// A friend's wheelie to beat, from a link.
+export const beatIt = (sec, where) => ({ group: '', id: 'beat', name: 'Beat your friend', where: where || 'road', less: false, read: v => `${v.toFixed(1)} s`, make(G) { let best = 0, left = 180; return { fair: true, goal: { text: '', left: '' }, step(dt) { left -= dt; best = Math.max(best, G.wheel); this.goal.text = `Beat ${sec.toFixed(1)} s`; this.goal.left = `${(G.wheel || best).toFixed(1)} s  ${clockOf(left)}`; if (G.wheel > sec && !this.won) { this.won = true; G.fireworks(5); G.cheer(1); G.toast('You beat it. Keep going', 'good', 2200); } if (left < 0 && !G.up || this.won && !G.up) G.over({ title: best > sec ? 'You beat your friend' : 'Not this time', won: best > sec, score: Math.round(best * 10) / 10, lines: [['You', `${best.toFixed(1)} s`], ['Your friend', `${sec.toFixed(1)} s`]], cash: best > sec ? 600 : 50 }); } }; } });
+
 // group, id, name, what it is, where, how a record reads, whether less is better, and the game itself. Records are kept by id.
 const ENTRIES = [
   ['Chases', 'chase', 'Police chase', 'Five wanted levels, roadblocks, a helicopter', 'coast', secs, 0, chase()],
