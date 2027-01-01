@@ -12,7 +12,7 @@ import { buildBike } from './bike.js';
 import { Legs } from './limbs.js';
 import { Glide } from './glide.js';
 import { loadRider, Figure, pose, FUN } from './figure.js';
-import { Gang, away } from './mates.js';
+import { Gang, away, forget as forgetBike } from './mates.js';
 import { Friends, plain } from './friends.js';
 import { canPlay, enter, newCode } from './online.js';
 import { polishing, SHOP, drawGarage, outfit, owned, has, give, putOn, list, dressed, keepLook, wearLook, surprise, drawExclusive, tabOf, coin, shop, settleUp, onHim, modsOf } from './garage.js';
@@ -1737,6 +1737,7 @@ function lookAround(dt) {
   if (rooms.inside && rooms.plan.lift) { const q = Rooms.world(rooms.unit, ...rooms.plan.lift); see(q.x, q.z, 4.5, () => ({ text: 'Elevator to the roof', go: () => lift(true) })); }
   if (upstairs) { const r = roofSpot(upstairs); see(r.x, r.z, 9, () => ({ text: 'Elevator down', go: () => lift(false) })); }
   else if (!rooms.inside) for (const k of KIOSKS) if (Math.abs(k.z - w.z) < 12) { const [what, cost, does] = GOODS[k.name], n = cost || 10; see(k.x - 5.4, k.z, 7, () => ({ text: `Buy ${what}  $${n}`, go: () => { const e = talk.errand; if (!talk.hooks.buy(n)) return toast('Not enough cash', 'hot'); if (e && !e.done && e.kind === 'fetch' && e.what === k.name) talk.finish(); else talk.hooks.got(does === 'roof' || does === 'rider' ? 'boost' : does, what); } })); }
+  if (house?.at) house.reach(see);
   near = best && best();
 }
 function readFeet() {
@@ -2254,7 +2255,7 @@ function drawPage() {
   $('prices').innerHTML = [['Wheelie', `$${COMBO.cashPerSecond} a second`], ['Holding a trick', `+$${COMBO.trickPerSecond} a second`], ['Swerve', `from $${COMBO.swerve + 2}`], ['Close pass', `$${COMBO.close}`], ['Inches away', `$${COMBO.inches}`], ['Over a car', `$${COMBO.jumpCar}`], ['360 spin', `$${COMBO.spin}`], ['Backflip', `$${COMBO.backflip}`], ['Frontflip', `$${COMBO.frontflip}`], ['Landing on one wheel', 'pays double'], ['Burnout', `$${COMBO.burnout}, then $${COMBO.showPerSecond} a second`], ['Donut', `from $${COMBO.donut}`], ['Popping the tire', `$${COMBO.pop}`], ['Hot launch', `from $${COMBO.launch}`], ['Stoppie', `$${COMBO.stoppie}, then $${COMBO.showPerSecond} a second`], ['Drift', `$${COMBO.drift}, then $${COMBO.showPerSecond} a second`]].map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('');
   $('stake').textContent = score.cash >= 1 ? `Loses ${dollars(Math.floor(score.cash))}` : '';
   if (page === 'garage') drawGarage($, save, tab, trying); else if (page === 'story') drawStory($, save); else if (page === 'missions') drawJobs($, save); else if (page === 'brief') drawBrief($, save, asked); else if (page === 'result') drawResult($, save, outcome); else if (page === 'games') drawGames(); else if (page === 'dyno') drawDyno(); else if (page === 'passport') { $('stamps').innerHTML = drawPassport(save); $('cityboard').innerHTML = drawCities(save); }
-  maker?.draw(page); if (page === 'create' && !maker) making();
+  maker?.draw(page); if (page === 'create' && !maker) making(); if (page === 'house') house ? house.draw() : homing();
   else if (page === 'over') drawOver();
   if (page === 'powers') $('switches').innerHTML = POWERS.map(p => `<button class="row switch" role="switch" data-power="${p.id}" aria-checked="${!DEMO && !!save.powers[p.id]}"><b>${p.name}<small>${p.about}</small></b>${DEMO ? '<svg aria-hidden="true"><use href="#i-lock"/></svg>' : '<em></em>'}</button>`).join('');
   $('onjob').hidden = !job && !game; $('story_').textContent = save.stars.s16 ? 'Done' : save.stars.s1 ? 'Carry on' : 'Start here';
@@ -2385,6 +2386,8 @@ $('menus').addEventListener('click', e => {
   if (b.id === 'accept') return take_(asked);
   if (b.id === 'retry') return take_(b.dataset.go_);
   if (b.dataset.play) { if (dare && dare.id !== b.dataset.play) dare = null; return b.dataset.play === 'beat' ? beat_(lastBeat[0], lastBeat[1]) : play(b.dataset.play); }
+  if (b.dataset.go_home !== undefined) return homing().then(() => house.go());
+  if (house?.click(b)) return;
   if (maker?.click(b)) return;
   if (b.id === 'again3') return game ? play(game.def.id) : take_(job.job.id);
   if (b.id === 'drop' || b.id === 'rideon' || b.id === 'override') { drop(); return pause(false); }
@@ -2455,7 +2458,7 @@ $('menus').addEventListener('click', e => {
     take(kind, i);
   } else if (b.id === 'wash') { if (save.cash < 20 || washing > 0) return; save.cash -= 20; washing = 1.6; startAudio(); pour(0.9); count('washes'); drawPage(); return;
   } else if (b.id === 'polish') { const n = polishing(save); if (save.cash < n) return; save.cash -= n; save.scuffs[save.bike] = 0; chime([523, 659, 988]);
-  } else if (b.dataset.part_ !== undefined) { const i = +b.dataset.part_, cost = RESTORE[i][2]; if (save.cash < cost || (save.rust ||= []).includes(i)) return; save.cash -= cost; save.rust.push(i); bike.restore?.(save.rust); fit(save.bike, mine()); kaching(0.7); chime([392, 523, 659]); if (save.rust.length === RESTORE.length) { top('restored', 1); toast('Good as new. Nobody will believe it was in a barn', 'good', 3600); }
+  } else if (b.dataset.part_ !== undefined) { const i = +b.dataset.part_, cost = RESTORE[i][2]; if (save.cash < cost || (save.rust ||= []).includes(i)) return; save.cash -= cost; save.rust.push(i); bike.restore?.(save.rust); forgetBike(bike); fit(save.bike, mine()); kaching(0.7); chime([392, 523, 659]); if (save.rust.length === RESTORE.length) { top('restored', 1); toast('Good as new. Nobody will believe it was in a barn', 'good', 3600); }
   } else if (b.id === 'repair') { save.cash -= FENDER.cost; save.fender = 100; bike.fender.visible = true; chime([392, 523]); }
   else if (b.id === 'mute') mute();
   else if (b.id === 'music') { save.music = !save.music; setMusic(save.music); }
@@ -2629,12 +2632,12 @@ async function fly(where, to) {
   if (!at) { show('maps'); $('mapsaid').textContent = navigator.onLine === false ? 'The real maps need the internet' : 'The map server did not answer. Try again in a moment'; return; }
   $('mapsaid').textContent = ''; pinned = null; streetNow = ''; last = performance.now();
   setOff(to);
-  toast(`${where.name || 'Here you are'}${at.now ? `. ${at.now}` : ''}`, 'good', 2400);
+  house?.stand(); toast(`${where.name || 'Here you are'}${at.now ? `. ${at.now}` : ''}`, 'good', 2400);
 }
 const NOBODY = { chart() {}, send() {}, step(all) { for (const c of all.cars) c.on = false; } }; // no traffic between the dunes
 function goHome() {
   if (!abroad.on) return;
-  const built = !!abroad.arena; abroad.leave(); land.abroad(null); stick.off(); if (built) { hour(save.time); modes(); } streets.net = null; roadLevel.value = 0; people.group.visible = true; been.length = 0; glide.forget(); tape.clear(); for (const c of streets.cars) c.fy = c.by = 0;
+  const built = !!abroad.arena; house?.leave(); abroad.leave(); land.abroad(null); stick.off(); if (built) { hour(save.time); modes(); } streets.net = null; roadLevel.value = 0; people.group.visible = true; been.length = 0; glide.forget(); tape.clear(); for (const c of streets.cars) c.fy = c.by = 0;
 }
 // So far from where he began that numbers get coarse: everything is moved back together.
 function recentre() {
@@ -2921,6 +2924,12 @@ function drawOver() {
 }
 // ---- What he makes himself, and who comes along: make.js, fetched when it is first wanted.
 var maker = null; let making_ = null;
+// His place: js/house.js, fetched the first time.
+let house = null, homing_ = null;
+function homing() {
+  return homing_ ||= import('./house.js').then(({ House }) => { house = new House({ $, save, store, show, fly, abroad, wheelOut, swap, toast, drawPage, trophy: top, level: () => levelOf(save.points), chime, kaching,
+    park: (x, z, yaw) => Object.assign(park, { x, z, yaw }), ride(i) { swap(i); store(); pause(false); follow(); }, pause: () => pause(true), wash() { dirt = save.dirt = 0; pour(0.5); setTimeout(() => pour(0), 900); store(); } }); if (page) drawPage(); return house; }).catch(e => { homing_ = null; console.error(e); });
+}
 function making() {
   return making_ ||= import('./make.js').then(({ Maker }) => {
     maker = new Maker({ $, save, store, show, back, phone: PHONE, games: true, bike: () => bike, G, click: () => click(0.4), fly, draw: drawPage,

@@ -24,6 +24,9 @@ const SETS = {
   plastic: ['c*=.96+.06*g1;', 0.28, 0],
   glass: ['c*=.7;', 0.08, 0.2],
   book: ['c*=.88+.16*g1; if(abs(n.y)<.5) c=mix(vec3(.9,.87,.78),vec3(.75,.71,.62),step(.5,fract(q.y*1.7)));', 0.6, 0],
+  parquet: ['vec2 w=q.yx; float k=floor(w.y/(1.5*size)); c*=.78+.34*h21(vec2(k,3.)); c*=.8+.5*texture2D(grain,vec2(w.x*.012,w.y*.19)/size).g; c*=1.-.55*smoothstep(.47,.5,abs(fract(w.y/(1.5*size))-.5)); c*=1.-.4*smoothstep(.494,.5,abs(fract((w.x+k*5.)/(13.*size))-.5));', 0.72, 0],
+  clean: ['c*=.95+.07*g1; if(q.y<1.2&&n.y<.5) c*=.55;', 0.9, 0],
+  cloth: ['c*=.92+.08*sin(q.x*9.)*sin(q.y*9.); c*=.93+.1*g1;', 1, 0],
   fabric: ['c*=.8+.2*sin(q.x*5.)*sin(q.y*5.); c*=.82+.3*vn(q*.07);', 1, 0],
   shutter: ['c*=.72+.35*abs(sin(q.y*2.6)); c*=.8+.3*g2;', 0.55, 0.4],
   asphalt: ['c*=.6+.8*g1;', 0.92, 0],
@@ -48,6 +51,7 @@ function skin(name, world, lamps, size = 1) {
       roughnessmap_fragment: 'roughnessFactor=rough_;',
       emissivemap_fragment: `totalEmissiveRadiance+=glow_; { vec3 wn=inverseTransformDirection(normal,viewMatrix); for(int i=0;i<${ROWS};i++){ vec3 to=lampAt[i].xyz-vSpot; float d=dot(to,to), w=lampAt[i].w; if(w>0.) totalEmissiveRadiance+=diffuseColor.rgb*lampTint[i]*w*w/(w*w*.25+d)*(.35+.65*max(0.,dot(wn,to)/sqrt(d+.01))); } }`,
     }), 0);
+  if (['clean', 'cloth', 'parquet', 'plastic', 'tile', 'glass'].includes(name)) { const was = m.onBeforeCompile, k = m.customProgramCacheKey(); m.customProgramCacheKey = () => k + 'kept'; m.onBeforeCompile = (s, r) => { was.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('vec2 marks=weather(', 'vec2 marks=vec2(1.,0.)+0.*weather('); }; } // indoors: no rain has run down it
   skins.set(key, m); return m;
 }
 
@@ -129,7 +133,7 @@ export class Stage {
       if (!r.flat) for (let i = 0, n = Math.max(1, Math.round(l / 11)); i <= n; i++) { const q = i / n, x = a[0] + (b[0] - a[0]) * q, y = a[1] + (b[1] - a[1]) * q, z = a[2] + (b[2] - a[2]) * q; arena.level = y; const low = arena.height(x, z + 20000); if (y - low < 9 && y > low) m.add('trims', tube([x, low, z], [x, y, z], 0.14, 0.14, 6), '#6f7378'); }
     }
     for (const s of spec.posts) {
-      const y = s.y ?? (spec.land ? spec.land(s.x, s.z) : 0);
+      if (s.bare) continue; const y = s.y ?? (spec.land ? spec.land(s.x, s.z) : 0);
       if (s.rock) { const g = new THREE.IcosahedronGeometry(s.r * 1.12, 2), p = g.attributes.position, v = V(0, 0, 0); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.multiplyScalar(0.84 + 0.22 * Math.sin(v.x * 1.7 / s.r + s.x) * Math.cos(v.y * 2.1 / s.r + s.z)); p.setXYZ(i, v.x, v.y * 0.85, v.z); } g.computeVertexNormals(); m.add('rock', g, spec.floor.color, at(s.x, y + s.r * 0.25, s.z)); }
       else if (s.ball) m.add('plain', new THREE.SphereGeometry(s.r, 32, 20), s.ball, at(s.x, y + s.r, s.z));
       else if (s.tank) { m.add('wood', new THREE.CylinderGeometry(s.r, s.r, 14, 24), '#8d6a4a', at(s.x, y + 17, s.z)).add('wood', new THREE.ConeGeometry(s.r * 1.1, 5, 24), '#5a4636', at(s.x, y + 26.5, s.z)); for (const a of [-1, 1]) for (const b of [-1, 1]) m.add('trims', tube([s.x + a * 5, y, s.z + b * 5], [s.x + a * 5, y + 10, s.z + b * 5], 0.35, 0.35, 6), '#4a4d52'); }

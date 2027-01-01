@@ -253,34 +253,55 @@ export const DECOR = [
   { id: 'lights', name: 'Neon lights', cost: 800 }, { id: 'sofa', name: 'Sofa and TV', cost: 1200 }, { id: 'tools', name: 'Tool wall', cost: 600 }, { id: 'flag', name: 'Crew flag', cost: 400 }, { id: 'arcade', name: 'Arcade machine', cost: 2500 },
   { id: 'rug', name: 'Racing rug', cost: 500 }, { id: 'speakers', name: 'Big speakers', cost: 1500 }, { id: 'trophy', name: 'Trophy shelf', cost: 900 }, { id: 'palm', name: 'Palm trees', cost: 700 }, { id: 'car', name: 'Parked sports car', cost: 9000 },
 ];
-function home({ level = 0, decor = [], bikes = 2, crew = '' } = {}) {
+export const WALLS = [['White', '#e8e4da'], ['Charcoal', '#3a3c42'], ['Brick red', '#8a3a2c'], ['Navy', '#22385c'], ['Sand', '#c9ad80']], FLOORS = [['Grey tile', 'tile', '#4b4e55'], ['Wood', 'parquet', '#9a7550'], ['White tile', 'tile', '#c9c9c4'], ['Black', 'plastic', '#17181b'], ['Steel', 'metal', '#8b9098']];
+function home({ level = 0, decor = [], bikes = 2, crew = '', wall = 0, deck = 0 } = {}) {
   const s = kit(17), on = n => level >= n, got = id => decor.includes(id); s.half = [230, 260]; s.start = { x: -60, z: 150, yaw: 0 };
-  const W = '#e8e4da', G = 18;
+  const W = (WALLS[wall] || WALLS[0])[1], G = 15, under = FLOORS[deck] || FLOORS[0];
   // The garage: open at the front.
-  s.box(-60, -62, 124, 4, G, { set: 'plaster', color: W }); for (const a of [-1, 1]) s.box(-60 + a * 60, 0, 4, 120, G, { set: 'plaster', color: W }); s.box(-60, 0, 128, 132, 2, { y: G, thick: 2, set: 'plaster', color: '#3c3e43' });
-  s.box(-60, 0, 120, 120, 0.25, { set: 'tile', color: '#4b4e55', soft: true });
-  s.spots = Array.from({ length: bikes }, (_, i) => [-106 + i % 6 * 18, i < 6 ? -42 : -14, 0.5]); // where his bikes stand
-  for (let i = 0; i < 3; i++) s.lamp(-100 + i * 40, G - 1, 10, '#fff3dd', 12);
-  s.signs.push({ x: -60, y: 15, z: -59.8, w: 60, h: 7, yaw: PI, text: crew || 'REARBOUND', back: '#101114', color: '#fff', lit: true });
-  // The house beside it.
-  if (on(3)) { s.box(90, -40, 140, 110, 20, { set: 'plaster', color: W }); s.signs.push({ x: 90, y: 9.5, z: 15.4, w: 90, h: 14, yaw: 0, glass: true }); }
-  if (on(10)) { s.box(100, -48, 110, 80, 20, { y: 20, set: 'plaster', color: '#d8d2c4' }); s.signs.push({ x: 100, y: 30, z: -7.6, w: 76, h: 13, yaw: 0, glass: true }); }
-  if (on(20)) { for (const [x, z, w, l] of [[100, -9, 110, 1], [45.5, -48, 1, 80], [154.5, -48, 1, 80]]) s.box(x, z, w, l, 4, { y: 40, set: 'glass', color: '#a9c4cc' }); for (let i = 0; i < 5; i++) s.people(70 + i * 14, -40 + i % 2 * 14, 0, 'cheer', 40); }
+  const C = { set: 'clean', color: W };
+  s.box(-60, -43, 88, 2, G, C); for (const a of [-1, 1]) s.box(-60 + a * 43, 0, 2, 84, G, C); s.box(-60, 0, 92, 92, 2, { y: G, thick: 2, set: 'clean', color: '#3c3e43' }); s.box(-60, 42, 88, 1.6, 2.6, { y: G - 2.6, thick: 2.6, set: 'metal', color: '#1d1f23' });
+  s.box(-60, 0, 84, 84, 0.25, { set: under[1], color: under[2], soft: true });
+  s.spots = Array.from({ length: bikes }, (_, i) => [-92 + i % 5 * 16, i < 5 ? -25 : -3, PI + 0.5]); // where his other bikes stand
+  for (const [x, z] of s.spots) { s.post(x, z, 1.1, 4, 'Into your own bikes', { bare: true }); s.box(x, z, 5, 11, 0.12, { y: 0.25, set: 'metal', color: '#2b2d31', soft: true, yaw: 0.5 }); }
+  for (let i = 0; i < 3; i++) { s.lamp(-86 + i * 26, G - 1, 6, '#fff3dd', 10); s.box(-86 + i * 26, 6, 16, 1, 0.5, { y: G - 0.7, thick: 0.5, set: 'plastic', color: '#fffdf4' }); }
+  s.box(-60, -39, 44, 5, 3, { y: 0.25, set: 'metal', color: '#2b2d31' }); s.box(-60, -39, 45, 5.6, 0.3, { y: 3.2, set: 'parquet', color: '#9a7550' }); // the bench
+  s.signs.push({ x: -60, y: 12.6, z: -41.8, w: 42, h: 4.4, yaw: PI, text: crew || 'REARBOUND', back: '#101114', color: '#fff', lit: true });
+  // The house beside it, hollow: walls with a doorway on the garden side, and a floor of glass front. Each floor is a slab one can walk on.
+  const storey = (x, z, w, l, y, h, door) => { const o = { set: 'clean', color: y ? '#d8d2c4' : W, y }; s.box(x, z - l / 2, w, 2, h, o); for (const a of [-1, 1]) s.box(x + a * w / 2, z, 2, l, h, o); // back and sides
+    const d = x + door, left = d - 7 - (x - w / 2), right = x + w / 2 - d - 7, zf = z + l / 2; for (const [c, n] of [[x - w / 2 + left / 2, left], [x + w / 2 - right / 2, right]]) { s.box(c, zf, n, 0.5, h - 4, { set: 'glass', color: '#a9c4cc', y: y + 1 }); s.box(c, zf, n, 1.4, 1, o); } s.box(x, zf, w, 1.6, 3.4, { ...o, y: y + h - 3.4, thick: 3.4 });
+    for (const a of [-7, 7]) s.box(d + a, zf, 1, 1.6, h, { set: 'metal', color: '#1d1f23', y }); s.box(x, z, w + 6, l + 6, 1.6, { y: y + h, thick: 1.6, set: 'clean', color: '#3c3e43' }); s.box(x, z, w - 1, l - 1, 0.25, { y, set: 'parquet', color: '#9a7550', soft: true, thick: y ? 0.25 : undefined });
+    for (const a of [-1, 1]) for (const b of [-1, 1]) s.lamp(x + a * w * 0.25, y + h - 1.2, z + b * l * 0.25, '#ffe0b0', 9); };
+  const sofa = (x, z, yaw, y = 0, color = '#3a3f4a') => { const c = Math.cos(yaw), n = Math.sin(yaw), put = (a, b, w, l, h, k = 0) => s.box(x + a * c + b * n, z - a * n + b * c, w, l, h, { yaw, y: y + k, set: 'cloth', color }); put(0, 0, 15, 6, 1.5); for (const a of [-1, 1]) { put(a * 3.7, 0.3, 7, 5, 0.6, 1.5); put(a * 3.7, -2, 7, 1, 1.7, 2); } put(0, -3.2, 15, 1.4, 3.4); for (const a of [-1, 1]) put(a * 8.2, -0.4, 1.5, 7, 2.5); };
+  const plant = (x, z, y = 0) => { s.box(x, z, 2, 2, 2, { y, set: 'stone', color: '#d8d4ca' }); for (let i = 0; i < 11; i++) { const a = i * 0.57, r = 0.3 + i % 3 * 0.45; s.box(x + Math.cos(a) * r, z + Math.sin(a) * r, 0.9, 0.12, 5.5 - i % 3 * 1.4, { y: y + 2, yaw: a, set: 'plastic', color: i % 2 ? '#2c6b35' : '#3d8544' }); } };
+  if (on(3)) {
+    storey(62, -20, 100, 76, 0, 15, -24);
+    sofa(36, -22, 0, 0, '#77746d'); sofa(21, -34, PI / 2, 0, '#77746d'); s.box(36, -32, 9, 5, 1.2, { set: 'parquet', color: '#5a3d28' }); s.box(36, -32, 34, 26, 0.4, { set: 'cloth', color: '#b9ab92', soft: true }); s.box(36, -55, 22, 4, 2, { set: 'parquet', color: '#4a3324' }); s.signs.push({ x: 36, y: 7, z: -56.8, w: 17, h: 8.6, yaw: 0, text: 'REARBOUND', back: '#0c1420', color: '#8fd0ff', lit: true }); // the living room
+    s.box(92, -55, 34, 5, 3, { set: 'plastic', color: '#e6e3dc' }); s.box(92, -55, 34, 5.4, 0.3, { y: 3, set: 'plastic', color: '#2b2d31' }); s.box(92, -56.4, 34, 2.4, 3, { y: 7.5, thick: 3, set: 'plastic', color: '#e6e3dc' }); s.box(72, -55, 5, 5, 6.3, { set: 'plastic', color: '#b9bec4' }); s.box(90, -40, 20, 6, 3, { set: 'parquet', color: '#33353a' }); s.box(90, -40, 21, 7, 0.3, { y: 3, set: 'plastic', color: '#e9e6df' }); for (let i = 0; i < 3; i++) s.box(83 + i * 7, -35, 1.8, 1.8, 2.3, { set: 'plastic', color: '#b3261e' }); // the kitchen
+    s.box(90, -8, 18, 8, 0.3, { y: 2.2, thick: 0.3, set: 'parquet', color: '#6a4630' }); for (const a of [-1, 1]) for (const b of [-1, 1]) { s.box(90 + a * 8, -8 + b * 3, 0.6, 0.6, 2.2, { set: 'parquet', color: '#6a4630' }); for (const k of [0, 1]) { s.box(90 + a * (2 + k * 4), -8 + b * 6.2, 2, 2, 1.5, { set: 'parquet', color: '#2d2f33' }); s.box(90 + a * (2 + k * 4), -8 + b * 7.2, 2, 0.3, 3, { set: 'parquet', color: '#2d2f33' }); } } // a table and chairs
+    plant(17, 12); plant(107, 12); plant(17, -52);
+  }
+  if (on(10)) { // stairs up the side, on to the first roof, which is the terrace of the second floor
+    const y = 16.9; storey(72, -34, 72, 48, 16.6, 14, -14); s.stairs(120, 2, 9, 36, 16.6, { yaw: 0, set: 'stone', color: '#cfc9bb' }); s.box(118, -24, 14, 16, 1.6, { y: 15, thick: 1.6, set: 'stone', color: '#cfc9bb' });
+    s.box(94, -46, 14, 17, 1.6, { y, set: 'cloth', color: '#e8e6e0' }); s.box(94, -55, 15, 1.4, 4, { y, set: 'parquet', color: '#4a3324' }); s.box(94, -42, 14.3, 9, 0.5, { y: y + 1.6, set: 'cloth', color: '#8d1418' }); for (const a of [-1, 1]) { s.box(94 + a * 3.5, -52, 5, 3, 0.7, { y: y + 1.6, set: 'cloth', color: '#ffffff' }); s.box(94 + a * 10, -54, 3.4, 3.4, 2, { y, set: 'parquet', color: '#4a3324' }); } // his bed
+    sofa(56, -40, 0, y, '#8d1418'); s.signs.push({ x: 56, y: y + 7, z: -56.8, w: 20, h: 8, yaw: 0, text: crew || 'REARBOUND', back: '#111214', color: '#fff', lit: true }); plant(40, -54, y);
+    for (const [x, z, w, l] of [[62, 19.5, 103, 0.3], [10.5, 5, 0.3, 28]]) s.box(x, z, w, l, 3, { y: 16.6, set: 'glass', color: '#a9c4cc' }); sofa(40, 8, PI, 16.6, '#d8d2c4');
+  }
+  if (on(20)) { const y = 32.2; s.stairs(22, -33, 8, 34, 15.6, { y: 16.6, yaw: 0, set: 'metal', color: '#3a3d43' }); s.box(26, -53, 16, 8, 1.6, { y: y - 1.6, thick: 1.6, set: 'metal', color: '#3a3d43' }); for (const [x, z, w, l] of [[72, -7.5, 78, 0.3], [110.6, -34, 0.3, 53], [72, -60.6, 78, 0.3]]) s.box(x, z, w, l, 3.4, { y, set: 'glass', color: '#a9c4cc' }); for (let i = 0; i < 7; i++) s.people(48 + i * 8, -38 + i % 3 * 9, i * 0.9, i % 2 ? 'cheer' : 'film', y); sofa(88, -52, 0, y, '#d8d2c4'); for (const x of [42, 57, 72, 87, 102]) s.lamp(x, y + 6, -10, '#ffd9a0', 6); }
   if (on(6)) { s.pool = [90, 90, 90, 50]; s.box(90, 90, 96, 56, 0.6, { set: 'stone', color: '#cfc9bb', soft: true, ring: true }); }
   if (on(15)) { s.ramp(-160, 60, 'kicker'); s.curve(-160, -170, 70, 26, 12, { set: 'wood' }); s.hump(-160, -60, 50, 40, 5, { set: 'concrete' }); s.rail(-190, 2, 120, -190, 2, 0); }
   if (on(25)) for (const a of [-1, 1]) s.box(a * 26, 236, 10, 10, 34, { set: 'metal', color: '#d9a62e' });
   // What he bought for it.
-  if (got('tools')) { s.box(-60, -58, 46, 3, 8, { y: 4, set: 'metal', color: '#b3261e' }); s.box(-112, -50, 10, 16, 6, { set: 'metal', color: '#b3261e' }); }
-  if (got('sofa')) { s.box(-20, 30, 10, 26, 3, { set: 'fabric', color: '#3a3f4a' }); s.box(-15, 30, 3, 26, 6, { set: 'fabric', color: '#3a3f4a' }); s.signs.push({ x: -2.3, y: 9, z: 0, w: 20, h: 11, yaw: -PI / 2, text: 'REPLAY', back: '#101a2a', color: '#8fd0ff', lit: true }); }
-  if (got('arcade')) s.box(-112, 36, 8, 8, 12, { set: 'plastic', color: '#6a2fb0' });
-  if (got('speakers')) for (const a of [-1, 1]) s.box(-60 + a * 50, -54, 9, 8, 13, { set: 'plastic', color: '#15161a' });
-  if (got('trophy')) { s.box(-8, -46, 4, 22, 9, { set: 'wood', color: '#7a4e30' }); for (let i = 0; i < 4; i++) s.box(-8, -52 + i * 4, 1.4, 1.4, 2.4, { y: 9, set: 'metal', color: '#d9a62e' }); }
-  if (got('rug')) s.box(-60, 10, 50, 40, 0.35, { set: 'fabric', color: '#8d1b1b', soft: true });
-  if (got('flag')) s.signs.push({ x: -117.7, y: 12, z: 0, w: 26, h: 13, yaw: PI / 2, text: crew || 'CREW', back: '#8d1418', color: '#fff' });
-  if (got('lights')) for (const z of [-40, 0, 40]) for (const a of [-1, 1]) s.lamp(-60 + a * 57, 12, z, z ? '#ff2fa0' : '#2fd0ff', 16);
+  if (got('tools')) { s.box(-60, -41.6, 40, 0.5, 6, { y: 4.4, set: 'plastic', color: '#26282d' }); for (let i = 0; i < 16; i++) s.box(-78 + i * 2.4, -41.2, i % 3 ? 0.35 : 0.9, 0.3, 1.6 + i % 4 * 0.6, { y: 5.4 + i % 2, set: 'metal', color: i % 3 ? '#c3c8cf' : '#b3261e' }); s.box(-98, -34, 6, 10, 5, { set: 'plastic', color: '#b3261e' }); for (let i = 0; i < 4; i++) s.box(-94.9, -34, 0.2, 9, 0.12, { y: 0.9 + i * 1.1, set: 'metal', color: '#d8dce2' }); }
+  if (got('sofa')) { sofa(-32, 24, -PI / 2); s.signs.push({ x: -18.3, y: 7, z: 24, w: 17, h: 9, yaw: PI / 2, text: 'REPLAY', back: '#101a2a', color: '#8fd0ff', lit: true }); }
+  if (got('arcade')) { s.box(-98, 26, 6, 4.4, 3.2, { set: 'plastic', color: '#6a2fb0' }); s.box(-99.4, 26, 3.2, 4.4, 6.4, { set: 'plastic', color: '#6a2fb0' }); s.box(-98.6, 26, 4.8, 4.4, 1.3, { y: 6.4, thick: 1.3, set: 'plastic', color: '#101114' }); s.signs.push({ x: -97.7, y: 4.9, z: 26, w: 3.6, h: 2.5, yaw: -PI / 2, text: 'PLAY', back: '#071c10', color: '#5dff8f', lit: true }); }
+  if (got('speakers')) for (const a of [-1, 1]) { s.box(-60 + a * 34, -38, 5, 5, 9, { set: 'plastic', color: '#15161a' }); for (const k of [2, 5.6]) s.box(-60 + a * 34, -35.4, k > 3 ? 2 : 3.4, 0.2, k > 3 ? 2 : 3.4, { y: k - 1, set: 'metal', color: '#3a3d43' }); }
+  if (got('trophy')) { s.box(-20, -18, 3, 20, 7, { set: 'parquet', color: '#7a4e30' }); for (let i = 0; i < 6; i++) { s.box(-20, -25.5 + i * 3, 1, 1, 0.5, { y: 7, set: 'parquet', color: '#22150c' }); s.box(-20, -25.5 + i * 3, 0.8, 0.8, 1.2 + i % 3 * 0.5, { y: 7.5, set: 'metal', color: '#e2b13c' }); } }
+  if (got('rug')) { s.box(-60, 22, 34, 22, 0.35, { set: 'cloth', color: '#8d1b1b', soft: true }); s.box(-60, 22, 6, 22, 0.4, { set: 'cloth', color: '#e9e6df', soft: true }); }
+  if (got('flag')) s.signs.push({ x: -101.8, y: 10, z: -2, w: 20, h: 9, yaw: -PI / 2, text: crew || 'CREW', back: '#8d1418', color: '#fff' });
+  if (got('lights')) for (const z of [-34, 0, 34]) for (const a of [-1, 1]) { s.lamp(-60 + a * 40, 11, z, z ? '#ff2fa0' : '#2fd0ff', 11); }
   if (got('palm')) for (const [x, z] of [[20, 80], [-130, 90], [20, 160], [160, 150]]) { s.trees.push([x, z, 1, 'palm']); s.post(x, z, 1, 30, 'Hit a palm'); }
   if (got('car')) { s.cars.push([24, 110, 0, '#b3121f', 'sedan']); s.post(24, 110, 3.4, 4.5, 'Into your own car'); }
-  s.land = () => 0; s.tint = (x, z) => x > -125 && x < 40 && z > 62 || Math.abs(x + 60) < 64 && z > 60 ? '#8f8f8c' : '#4f7a36'; s.firm = (x, z) => x < 40 && z > 60 || Math.abs(x + 60) < 64 ? 1 : 0.6;
+  s.land = () => 0; s.tint = (x, z) => x > -105 && x < 40 && z > 44 ? '#8f8f8c' : '#4f7a36'; s.firm = (x, z) => x > -105 && x < 40 && z > 44 || Math.abs(x + 60) < 44 ? 1 : 0.6;
   return Object.assign(s, { floor: { set: 'yard', color: '#4f7a36', cell: 10 }, fence: 8, around: 'city' });
 }
 

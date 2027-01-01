@@ -42,7 +42,7 @@ export class Abroad {
     this.globe = new Globe(); this.drive = new Drive(this.globe);
     this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group);
     this.reach = phone ? 2300 : 4300;
-    this.on = false; this.id = 0; this.asked = new Map(); this.waiting = new Map(); this.jobs = []; this.crowds = new Map(); this.since = 9; this.nearest = 999; this.trouble = '';
+    this.on = false; this.id = this.trip = 0; this.asked = new Map(); this.waiting = new Map(); this.jobs = []; this.crowds = new Map(); this.since = 9; this.nearest = 999; this.trouble = '';
   }
 
   // ---- The worker, or the same code here if there can't be one.
@@ -263,9 +263,9 @@ export class Abroad {
   }
   // Somewhere that was made for the game: arena.js says what is where, and stage.js draws it. Both are fetched the first time he goes.
   async build(where) {
-    const turn = ++this.id, [{ arenaOf }, { Arena }, { Stage }] = await Promise.all([import('./places.js'), import('./arena.js'), import('./stage.js')]); this.progress?.(0.3); await new Promise(ok => setTimeout(ok, 30));
-    if (this.id !== turn) throw new Error('stopped');
-    this.leave(); this.id = turn; const a = arenaOf(where.arena), arena = new Arena(a.make(where.o || {})), { start } = arena.spec; this.stage ||= new Stage(this);
+    const turn = ++this.trip, [{ arenaOf }, { Arena }, { Stage }] = await Promise.all([import('./places.js'), import('./arena.js'), import('./stage.js')]); this.progress?.(0.3); await new Promise(ok => setTimeout(ok, 30));
+    if (this.trip !== turn) throw new Error('stopped');
+    this.leave(); this.trip = turn; const a = arenaOf(where.arena), arena = new Arena(a.make(where.o || {})), { start } = arena.spec; this.stage ||= new Stage(this);
     Object.assign(this, { on: true, place: where, dunes: true, arena, home: this.globe, globe: arena, trouble: '', nearest: 999 });
     const far = (a.far || 1) * (this.phone ? 0.8 : 1); this.world.leave(true, far * 1.4); this.camera.far = Math.min(9000, 2800 * far); this.camera.updateProjectionMatrix();
     const { level } = arena; this.stage.build(arena); arena.level = level; this.progress?.(0.7);

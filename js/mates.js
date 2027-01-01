@@ -23,7 +23,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.min
 function weld(node, paint, apart = []) {
   const out = { position: [], normal: [], color: [], finish: [] }, back = node.matrixWorld.clone().invert(), m = new THREE.Matrix4(), v = V(0, 0, 0), white = new THREE.Color(1, 1, 1);
   (function walk(o) {
-    if (apart.includes(o) || o.userData.apart) return;
+    if (apart.includes(o) || o.userData.apart || !o.visible && o !== node) return;
     if (o.isMesh) {
       const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, { position: P, normal: N, color: C } = g.attributes, { material: s } = o, coat = s === paint, { rim, led } = materials(), kind = s === rim ? 128 : s === led ? 255 : 0, tone = coat || kind ? white : s.color || white;
       const rough = (coat ? 0.38 : kind ? 0.36 : s.roughness ?? 1) * 255, metal = (coat ? 0 : kind ? 0.7 : s.metalness || 0) * 255, own = C && s.vertexColors;
@@ -61,7 +61,8 @@ export function shapesOf(bike) {
 }
 
 const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-class Copy {
+export const forget = bike => cut.delete(bike); // it looks different now
+export class Copy {
   constructor(shapes, who) {
     const paint = finish(who.paint), mesh = (g, to) => { const m = new THREE.Mesh(g, paint); m.receiveShadow = true; m.frustumCulled = false; to.add(m); return m; };
     Object.assign(this, { shapes, paint, root: new THREE.Group(), rear: new THREE.Group(), turn: new THREE.Group(), slider: new THREE.Group(), front: new THREE.Group() });
