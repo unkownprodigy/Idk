@@ -52,7 +52,7 @@ import { Finery } from './finery.js';
 import { rain, storm, snow, veil, flash as bolt, grime, soak, scuff as scars, Shower, Snowfall } from './nature.js';
 import { Round, clockOf, gift, claim, GIFTS, has as step_, improve } from './extras.js';
 import { Verge, Ghost, underLight } from './verge.js';
-import { Tape } from './tape.js';
+import { Tape, CAMERAS } from './tape.js';
 import { record, recording, stop as cut, keep, canRecord } from './clip.js';
 import { Run, FUN as MODES, COINS, find, opened, total, fill, dayOf, levelOf, rank, rankAt } from './missions.js';
 import { drawStory, drawJobs, drawBrief, drawResult } from './story.js';
@@ -212,10 +212,11 @@ picture();
 let ratio = Math.min(devicePixelRatio, PHONE ? 1.6 : 2);
 let tall = false; // panels sit below him on a tall screen, and next to him on a wide one; same rule as in index.html
 const TALL = matchMedia('(max-aspect-ratio:5/6),(max-aspect-ratio:1/1) and (max-width:600px)');
+let frame_ = null; // [wide, high] in pixels while a film is made in a shape of its own
 function resize() {
-  const w = innerWidth, h = innerHeight;
+  const w = frame_ ? frame_[0] : innerWidth, h = frame_ ? frame_[1] : innerHeight;
   tall = TALL.matches;
-  renderer.setPixelRatio(ratio);
+  renderer.setPixelRatio(frame_ ? 1 : ratio); document.body.classList.toggle('framed', !!frame_);
   renderer.setSize(w, h, false);
   high.value = renderer.domElement.height;
   camera.aspect = w / h;
@@ -1245,6 +1246,7 @@ function step() {
       if (name) move(name, cash, clean ? ' to wheelie' : ''); else if (score.active) { score.cash += cash; score.down = 0; }
       if (clean && name && !calm) kick = 1;
       if (flips) celebrate(1 + Math.min(4, Math.abs(flips)));
+      if (name) goodOne(cash * 2, name);
     }
   }
   if (!ride.air && wasAir) { top('air', wasAir); job?.tell('air', wasAir); }
@@ -1276,6 +1278,7 @@ function step() {
     if (abroad.on && !abroad.arena && !abroad.dunes) { const w = wheelie(save, abroad.whereabouts(here.x, here.z), done.longest); if (w && !w.first) setTimeout(() => toast(`Your best in ${w.city}: ${done.longest.toFixed(1)}s`, 'good', 2200), 1900); }
     toast(`${record ? `New best ${done.longest.toFixed(1)}s` : done.count > 1 ? `x${done.mult} combo` : 'Landed'}  +$${done.cash.toLocaleString('en-US')}`, 'good');
     chime(record ? [523, 659, 784, 1047] : [523, 784]);
+    if (done.cash > 40) goodOne(done.cash, done.count > 1 ? `x${done.mult} combo` : `${done.longest.toFixed(1)}s wheelie`);
     if (done.cash > 60) kaching(0.5);
     if (done.cash > 150) celebrate(Math.min(6, 1 + Math.floor(done.cash / 250)));
     store();
@@ -2179,12 +2182,12 @@ function show(name) {
   list.toggle('stopped', !!name && mode !== 'menu');
   list.toggle('snapping', name === 'photo' || name === 'replay');
   if (name === 'replay' && !tape.on) { tape.play(free); pauseAudio(false); updateAudio(0, 0, false, false, 0, 0, 0, BIKES[save.bike].whine); }
-  else if (name !== 'replay' && tape.on) { tape.stop(); filming = false; if (paused) pauseAudio(true); follow(); }
+  else if (name !== 'replay' && tape.on) { movie?.end(); tape.stop(); filming = false; if (paused) pauseAudio(true); follow(); }
   if (name === 'radio') { startAudio(); updateAudio(0, 0, false, false, 0, 0, 0, BIKES[save.bike].whine); } // so he can listen while he chooses
   else if (listening && (paused || mode === 'menu') && name !== 'replay') pauseAudio(true);
   listening = name === 'radio';
   if (name !== 'gamepad' && asking) { asking = null; waitFor(null); }
-  $('watch').hidden = tape.seconds < 2;
+  $('watch').hidden = tape.seconds < 2; $('bestclip').hidden = !tape.best || !canRecord(); if (tape.best) $('bestclip').querySelector('small').textContent = tape.best.name;
   orbit = name === 'photo' ? orbit || { turn: going() + 0.9, tilt: 0.12, far: 13 } : null;
   if (name === 'ryd') visit();
   if (name !== 'clip') $('footage').pause();
@@ -2382,6 +2385,8 @@ $('menus').addEventListener('click', e => {
   if (b.id === 'oversend') return making().then(() => maker.send(`g=${game.def.id},${game.said.score}`, `I got ${game.def.read(game.said.score)} in ${game.def.name} on Rearbound. Beat it`, 'oversent'));
   if (b.id === 'realsky') { save.sky = save.sky === false; store(); return drawMaps(); }
   if (b.id === 'tilt') return tiltOn(!save.tilt);
+  if (b.id === 'bestclip') return bestClip();
+  if (b.id === 'cutown') return movie?.open ? movie.end(true) : cutting();
   if (b.id === 'onward') { asked = b.dataset.job; trail = []; return show('brief'); }
   if (b.id === 'accept') return take_(asked);
   if (b.id === 'retry') return take_(b.dataset.go_);
@@ -2693,7 +2698,7 @@ loadSongs().then(() => { if (save.radio === 'mine' && !songs.length) { save.radi
 var filmed = null, orbit = null; // the file, and where the camera stands for a photo
 function film() {
   record($('view'), 30, file => {
-    document.body.classList.remove('filming');
+    document.body.classList.remove('filming'); if (frame_) { frame_ = null; resize(); }
     if (!file) return toast('That clip didn\'t work', 'hot');
     filmed = file;
     if (mode === 'menu') return;
@@ -2704,7 +2709,15 @@ function film() {
   });
   document.body.classList.add('filming');
 }
-$('save').onclick = e => { e.currentTarget.blur(); if (filming) return; tape.stop(); tape.play(free); filming = true; film(); };
+// plan: see tape.js. shape: 'up' for a phone held upright, 'square', or nothing for the screen as it is.
+const SHAPES = { up: [720, 1280], square: [960, 960], wide: [1280, 720] };
+function shootFilm(plan, shape) { if (filming || recording()) return; frame_ = SHAPES[shape] || null; if (frame_) resize(); tape.play(free, plan); startAudio(); filming = true; film(); }
+$('save').onclick = e => { e.currentTarget.blur(); shootFilm(movie?.open ? movie.plan() : {}, movie?.open ? movie.shape : ''); };
+// One tap: the best thing he did, upright, with the music, ready to post.
+function bestClip() { if (!tape.best || !canRecord()) return; const { frames } = tape.best; trail.push(page); show('replay'); shootFilm({ frames, in: 0, out: frames.length - 1 }, 'up'); }
+// Cutting his own film: js/movie.js, fetched the first time.
+let movie = null;
+const cutting = () => import('./movie.js').then(m => { movie ||= new m.Movie({ $, tape, CAMERAS, free: () => free, click: () => click(0.35) }); movie.start(); }).catch(e => console.error(e));
 $('save').hidden = !canRecord();
 $('tape').onclick = e => { cut(); e.currentTarget.blur(); };
 $('film').hidden = !canRecord();
@@ -3152,10 +3165,13 @@ function tick(dt, undoing = false) {
   teach();
 }
 // Watching the last few seconds again.
-const remember = dt => tape.take(dt, [bike.root, rider.group, underBike, underWheel, ...gang.shown()], { d: onRoad().d, air: ride.air > 0.12 || mode === 'crash', middle: V(0, 2.4, -1.6).applyMatrix4(bike.root.matrixWorld) });
+// Something worth keeping: put aside a moment later, so that how it ended is on it too.
+let keep_ = null; const goodOne = (worth, name) => { if (!keep_ || worth > keep_.worth) keep_ = { worth, name, at: clock + 0.9 }; };
+const remember = dt => { if (keep_ && clock > keep_.at) { tape.mark(keep_.worth, keep_.name); keep_ = null; } tapeOn(dt); };
+const tapeOn = dt => tape.take(dt, [bike.root, rider.group, underBike, underWheel, ...gang.shown()], { d: onRoad().d, air: ride.air > 0.12 || mode === 'crash', middle: V(0, 2.4, -1.6).applyMatrix4(bike.root.matrixWorld) });
 let seenFrom = 0, filming = false; // how far off the camera is focused, if it is, and whether it is being saved
 function again(real) {
-  const o = tape.step(real, camera);
+  const o = tape.step(real, camera); movie?.tick();
   if (o.over && filming) { filming = false; return cut(); }
   clock += o.dt;
   seenFrom = o.focus;
