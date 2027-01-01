@@ -14,8 +14,11 @@ export const TRICKS = [
   { ground: { name: 'Side saddle', short: 'Side saddle' }, air: { name: 'Nac-nac', short: 'Nac-nac' }, hard: true },
   { ground: { name: 'Lay back', short: 'Lay back' }, air: { name: 'Rock solid', short: 'Rock solid' }, hard: true },
   { ground: { name: 'Knee ride', short: 'Knee ride' }, air: { name: 'Arabesque', short: 'Arabesque' }, hard: true },
+  { ground: { name: 'Crowd wave', short: 'Wave' }, air: { name: 'Bar spin', short: 'Bar spin' } },
+  { ground: { name: 'Heel drag', short: 'Heel drag' }, air: { name: 'Tail whip', short: 'Tail whip' }, hard: true },
+  { ground: { name: 'My trick', short: 'My trick' }, air: { name: 'My trick', short: 'My trick' }, hard: true }, // the one he made himself: see trickmaker.js
 ];
-export const [KNEES, , HANDS, DRAG, , CHAIR, SADDLE, LAY, KNEEL] = TRICKS.keys();
+export const [KNEES, , HANDS, DRAG, , CHAIR, SADDLE, LAY, KNEEL, WAVE, HEELS, MINE] = TRICKS.keys();
 export const HOLD = 0.35; // seconds before a trick counts
 
 export const newScore = () => ({ active: false, time: 0, longest: 0, cash: 0, down: 0, moves: 0, count: 0, recent: [], last: '' });

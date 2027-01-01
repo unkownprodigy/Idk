@@ -40,6 +40,19 @@ export class Drive {
     }
     return false;
   }
+  // A way along the streets from a place, this long: a point every 12 units. Bigger streets first, and never straight back.
+  path(me, long, random = Math.random) {
+    this.chart(); let c = null, best = 1e9; const s = Math.sin(me.yaw), k = Math.cos(me.yaw);
+    for (const e of this.edges) { if (e.long < 24) continue; for (const dir of e.one ? [1] : [1, -1]) for (let u = 0; u < e.long; u += 12) { this.at(e, dir, u, o1); const far = Math.hypot(o1.x - me.x, o1.z - me.z) - (o1.dx * -s + o1.dz * -k) * 26 - e.rank * 3; if (far < best) { best = far; c = { edge: e, dir, s: u }; } } }
+    if (!c || best > 160) return null; const out = [], been = new Set();
+    while (out.length * 12 < long) {
+      this.at(c.edge, c.dir, c.s, o1); out.push({ x: o1.x, z: o1.z, y: o1.y }); c.s += 12; if (c.s < c.edge.long) continue;
+      been.add(c.edge); this.at(c.edge, c.dir, c.edge.long, o2); const list = (this.from.get(c.dir > 0 ? c.edge.kb : c.edge.ka) || []).filter(([e]) => e !== c.edge); if (!list.length) break;
+      let most = -99, next = null; for (const [e, dir] of list) { this.at(e, dir, Math.min(14, e.long), o3); const k = e.rank * 0.5 + Math.min(1, e.long / 200) + (o2.dx * o3.dx + o2.dz * o3.dz) * 0.8 - (been.has(e) ? 5 : 0) + random() * 2.2; if (k > most) { most = k; next = [e, dir]; } }
+      c.s -= c.edge.long; [c.edge, c.dir] = next;
+    }
+    return out;
+  }
   // Whether the light at the end of a street is against him: streets that cross take turns.
   red(e, dir, time) {
     const k = dir > 0 ? e.kb : e.ka, arms = this.from.get(k); if (!arms || arms.length < 3) return false;
@@ -50,8 +63,9 @@ export class Drive {
   }
   step(all, dt, things, me) {
     this.chart(); all.time += dt;
-    const lanes = new Map(); for (const c of all.cars) if (c.on) { const k = (c.edge.id ||= ++ids) * 2 + (c.dir > 0 ? 1 : 0); let a = lanes.get(k); if (!a) lanes.set(k, a = []); a.push(c); }
+    const lanes = new Map(); for (const c of all.cars) if (c.on && !c.taken) { const k = (c.edge.id ||= ++ids) * 2 + (c.dir > 0 ? 1 : 0); let a = lanes.get(k); if (!a) lanes.set(k, a = []); a.push(c); }
     for (const c of all.cars) {
+      if (c.taken) continue;
       if (!c.on || !this.globe.tiles.has(this.globe.key(c.edge.t.tx, c.edge.t.ty)) || Math.hypot(c.fx - me.x, c.fz - me.z) > 860) { if ((c.wait = (c.wait || 0) - dt) < 0) { c.wait = 0.4 + all.random(); this.send(all, c, me); } if (!c.on) continue; }
       const left = c.edge.long - c.s, force = (room, v) => { const near = c.room + Math.max(0, c.v * c.headway + c.v * (c.v - v) / (2 * Math.sqrt(c.go * c.stop))); return -c.go * (near / Math.max(room, 0.4)) ** 2; };
       // As fast as the street allows, and slower into a bend or a turn.

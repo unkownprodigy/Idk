@@ -57,9 +57,10 @@ export class Streets {
   }
   between(a, b) { return a + (b - a) * this.random(); }
   // net: in a real place, the streets there (drive.js) say where the cars go.
-  fill(me) { this.me = me; for (const c of this.cars) c.on = false; for (const c of this.cars) this.send(c, me); }
+  fill(me) { this.me = me; for (const c of this.cars) if (!c.taken) c.on = false; for (const c of this.cars) this.send(c, me); }
   // Puts a car somewhere free, and out of the way of the rider.
   send(c, me) {
+    if (c.taken) return; // the police have it: see actors.js
     if (this.net) return this.net.send(this, c, me || this.me);
     const k = KINDS[c.kind];
     Object.assign(c, k, { a: 0, brake: false, signal: 0, hazard: 0, hit: 0, flash: 0, held: 0, still: 0, passed: false, rolled: this.random() * 6, mood: this.random() * 100, dust: this.random(), x: 0, d: 0, xr: 0, xt: 0, go: k.go * 1.3 });
@@ -74,6 +75,13 @@ export class Streets {
     return c.on = false;
   }
   choose(c) { c.way_ = c.edge.out[this.random() * c.edge.out.length | 0]; }
+  // A way through the streets from a place, this long: a point every 12 units.
+  path(me, long) {
+    const s = Math.sin(me.yaw), k = Math.cos(me.yaw), c = { over: false }; let best = 1e9; for (const e of EDGES) for (let u = 0; u < e.long; u += 12) { const far = Math.hypot(e.x + e.ux * u - me.x, e.z + e.uz * u - me.z) + (e.ux * s + e.uz * k) * 30; if (far < best) { best = far; c.edge = e; c.s = u; } }
+    if (!c.edge) return null; this.choose(c); const out = []; let last = null;
+    while (out.length * 12 < long) { const p = {}; spot(c, p); out.push({ x: p.x, z: p.z, y: 0 }); c.s += 12; if (!c.over && c.s >= c.edge.long) { c.s -= c.edge.long; c.over = true; } if (c.over && c.s >= c.way_.long) { c.s -= c.way_.long; c.over = false; last = c.edge; c.edge = c.way_.f; do this.choose(c); while (c.way_.f === last && c.edge.out.length > 1); } }
+    return out;
+  }
   // How far ahead of one car another is along its way, and on which part of it; or nothing.
   lead(c, o) {
     if (!c.over) {
@@ -102,14 +110,14 @@ export class Streets {
     if (this.net) return this.net.step(this, dt, things, me || this.me || { x: 0, z: 0 });
     this.time += dt;
     for (const c of this.cars) {
-      if (!c.on) continue;
+      if (!c.on || c.taken) continue;
       const force = (room, v) => { const near = c.room + Math.max(0, c.v * c.headway + c.v * (c.v - v) / (2 * Math.sqrt(c.go * c.stop))); return -c.go * (near / Math.max(room, 0.4)) ** 2; };
       const left = c.over ? 0 : c.edge.long - c.s, bend = c.way_.turn ? c.way_.turn > 0 ? 12.5 : 15 : 99;
       const want = Math.min(c.want, c.over ? bend : Math.sqrt(bend * bend + 2 * 5 * left));
       let push = c.go * (1 - (c.v / want) ** 4), room = 1e9;
       push = Math.max(push, -9);
       for (const o of this.cars) {
-        if (!o.on || o === c) continue;
+        if (!o.on || o === c || o.taken) continue;
         const far = this.lead(c, o);
         if (far && far < 130) room = Math.min(room, push = Math.min(push, c.go + force(far - o.len - c.len - (c.len - c.front) + (o.len - o.front), o.v)));
       }

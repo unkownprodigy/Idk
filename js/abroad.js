@@ -229,6 +229,7 @@ export class Abroad {
 
   // ---- Going there. where: { lat, lon, yaw } or { dunes: true }. Gives back where he starts: { x, z, yaw }.
   async go(where) {
+    if (where.arena) return this.build(where);
     this.leave(); this.make();
     const { globe } = this, turn = ++this.id; this.turn = turn; this.on = true; this.place = where; this.dunes = globe.dunes = !!where.dunes; this.trouble = '';
     const side = 2 ** Z, cx = this.dunes ? where.x ?? 0.5 : across(where.lon) * side, cy = this.dunes ? where.y ?? 0.5 : down(where.lat) * side;
@@ -260,7 +261,18 @@ export class Abroad {
     const sight = where.face && SIGHTS.find(o => o.name === where.face); if (where.face === 'way') yaw = where.yaw; else if (sight) yaw = Math.atan2(x - (across(sight.lon) * 2 ** Z * globe.size - globe.ox), z - (down(sight.lat) * 2 ** Z * globe.size - globe.oz));
     return { x, z, yaw };
   }
+  // Somewhere that was made for the game: arena.js says what is where, and stage.js draws it. Both are fetched the first time he goes.
+  async build(where) {
+    const turn = ++this.id, [{ arenaOf }, { Arena }, { Stage }] = await Promise.all([import('./places.js'), import('./arena.js'), import('./stage.js')]); this.progress?.(0.3); await new Promise(ok => setTimeout(ok, 30));
+    if (this.id !== turn) throw new Error('stopped');
+    this.leave(); this.id = turn; const a = arenaOf(where.arena), arena = new Arena(a.make(where.o || {})), { start } = arena.spec; this.stage ||= new Stage(this);
+    Object.assign(this, { on: true, place: where, dunes: true, arena, home: this.globe, globe: arena, trouble: '', nearest: 999 });
+    const far = (a.far || 1) * (this.phone ? 0.8 : 1); this.world.leave(true, far * 1.4); this.camera.far = Math.min(9000, 2800 * far); this.camera.updateProjectionMatrix();
+    const { level } = arena; this.stage.build(arena); arena.level = level; this.progress?.(0.7);
+    return { x: start.x, z: start.z + 20000, yaw: start.yaw, y: level, hour: a.hour };
+  }
   leave() {
+    if (this.arena) { this.stage.clear(); this.globe = this.home; this.arena = null; }
     this.turn = 0; if (!this.on) return;
     this.on = false; this.group.visible = false; for (const t of [...this.globe.tiles.values()]) this.drop(t); this.asked.clear(); this.jobs.length = 0; for (const c of this.crowds.values()) this.group.remove(c.group), c.dispose(); this.crowds.clear(); for (const s of this.sights || []) this.group.remove(s.mesh), s.mesh.geometry.dispose(); this.sights = [];
     this.world.leave(false); this.camera.far = 2600; this.camera.updateProjectionMatrix(); this.nearest = 999;
@@ -355,6 +367,7 @@ export class Abroad {
   // ---- Every frame. me: where he is.
   tick(dt, me, clock) {
     if (!this.on) return;
+    if (this.arena) { this.stage.tick(dt, me, clock, this.camera.position); this.nearest = this.stage.nearest; return; }
     const { globe, camera } = this, eye = camera.position;
     this.waves.value = clock % 3000; this.show.value = clock % 5600; if (this.stuff.shops[this.signs]) this.stuff.shops[this.signs].emissiveIntensity = this.world.parts.shopfronts.emissiveIntensity * 1.15;
     this.jobs.shift()?.();
@@ -422,18 +435,19 @@ export class Abroad {
 
   // How much of a city it is, 0 to 1. And whether the ground ahead of him is still on its way.
   busy(x, z) { const t = this.globe.at(x, z); return t && !this.dunes ? Math.min(1, t.bins.reduce((n, b) => n + (b.walls ? b.walls.pos.length : 0), 0) / 260000) : 0; }
-  edge(x, z) { return this.wanted(x, z, 700).some(([i, j]) => !this.globe.tiles.has(this.globe.key(i, j))); }
+  edge(x, z) { return !this.arena && this.wanted(x, z, 700).some(([i, j]) => !this.globe.tiles.has(this.globe.key(i, j))); }
   // Every material made ready before he sees it, a few at a time.
   async warm(renderer, scene, camera) {
-    this.since = 9; this.fill(camera.position); this.lights();
-    const looks = new Map(); this.group.traverse(o => { if (o.material) looks.set(o.material.userData.same || o.material.uuid + !!o.isInstancedMesh, o); }); const all = [...looks.values()];
+    if (!this.arena) { this.since = 9; this.fill(camera.position); this.lights(); }
+    const looks = new Map(); (this.arena ? this.stage.group : this.group).traverse(o => { if (o.material) looks.set(o.material.userData.same || o.material.uuid + !!o.isInstancedMesh, o); }); const all = [...looks.values()];
     while (all.length) { const some = all.splice(0, 5); await Promise.race([renderer.compileAsync({ traverse: f => some.forEach(f), traverseVisible() {} }, camera, scene).catch(() => {}), new Promise(ok => setTimeout(ok, 6000))]); }
   }
 
   // Where he is on the real map, and back.
-  whereabouts(x, z) { const [a, b] = this.globe.spot(x, z); return this.dunes ? { dunes: true, x: a, y: b } : { lat: latOf(b / 2 ** Z), lon: lonOf(a / 2 ** Z) }; }
+  whereabouts(x, z) { if (this.arena) return { dunes: true, arena: this.place.arena }; const [a, b] = this.globe.spot(x, z); return this.dunes ? { dunes: true, x: a, y: b } : { lat: latOf(b / 2 ** Z), lon: lonOf(a / 2 ** Z) }; }
   // Far from where he began the numbers get coarse: everything is moved back to the middle. Gives back how far.
   recentre(x, z) {
+    if (this.arena) return [0, 0];
     const { globe } = this, dx = -x, dz = 20000 - z; globe.ox -= dx; globe.oz -= dz;
     for (const t of globe.tiles.values()) { const [cx, cz] = globe.corner(t); t.group.position.set(cx, 0, cz); t.soil.userData.corner.value.set(cx, cz, t.size); }
     for (const p of this.crowds.values()) { const [cx, cz] = globe.corner(p.at); p.group.position.set(cx, 0, cz); }

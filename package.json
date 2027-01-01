@@ -4,6 +4,6 @@
   "type": "module",
   "scripts": {
     "start": "npx serve .",
-    "test": "node tests/legs.test.js && node tests/physics.test.js && node tests/physics.test.js 1 && node tests/physics.test.js 3 && node tests/physics.test.js 4 && node tests/physics.test.js 5 && node tests/traffic.test.js && node tests/land.test.js && node tests/land.test.js 1 && node tests/land.test.js 5 && node tests/server.test.js && node tests/ryder.test.js && node tests/radio.test.js && node tests/pad.test.js && node tests/verlet.test.js && node tests/thrills.test.js && node tests/tokens.test.js && node tests/globe.test.js && node tests/auto.test.js"
+    "test": "node tests/legs.test.js && node tests/physics.test.js && node tests/physics.test.js 1 && node tests/physics.test.js 3 && node tests/physics.test.js 4 && node tests/physics.test.js 5 && node tests/traffic.test.js && node tests/land.test.js && node tests/land.test.js 1 && node tests/land.test.js 5 && node tests/server.test.js && node tests/ryder.test.js && node tests/radio.test.js && node tests/pad.test.js && node tests/verlet.test.js && node tests/thrills.test.js && node tests/tokens.test.js && node tests/globe.test.js && node tests/auto.test.js && node tests/arena.test.js"
   }
 }

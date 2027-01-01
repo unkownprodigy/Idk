@@ -65,6 +65,14 @@ function reachDown(side, grip, road, [rise, set]) {
 // trunk (which way his body points, when bend and tip can't say it).
 const swap = (side, moving, other) => side > 0 ? [moving, other] : [other, moving];
 export const KNOCK = 2.1; // knee knocks a second
+// The trick he makes himself, each part from 0 to 1: how high and how far back he is, how he leans and twists, how far up, out and back each leg goes, what his hands do, and how much it all moves.
+export const MAKE = { high: 0.55, back: 0.4, bend: 0.3, twist: 0.5, legR: 0.9, outR: 0.8, backR: 0.3, legL: 0, outL: 0, backL: 0, hands: 0.5, beat: 0.4 };
+function made(t, side) {
+  const m = MAKE, k = Math.sin(t * 6) * m.beat * 0.28, leg = (s, up, out, back) => up + out + back < 0.06 ? V(s * 0.52, 0.16, -1.55) : V(s * (0.45 + out * 1.9), 0.2 + up * 3.4 + k * s, -1.5 - up * 1 + back * 3.6), on = (up, out, back) => up + out + back < 0.06 ? 1 : 0;
+  const hand = s => m.hands < 0.2 ? null : m.hands < 0.45 ? (s > 0 ? V(1.6, 5.3 + k, -1.3) : null) : m.hands < 0.72 ? V(s * 2.1, 4.5 + k * s, -0.9) : V(s * 0.75, 6.1 + k, -1.1);
+  return { hip: V(0, 2.1 + m.high * 2.1 + k * 0.3, -1.9 + m.back * 1.6), bend: -0.15 + m.bend * 1.7, twist: (m.twist - 0.5) * 1.3, turn: (m.twist - 0.5) * 0.9, hands: [hand(1), hand(-1)],
+    feet: [leg(1, m.legR, m.outR, m.backR), leg(-1, m.legL, m.outL, m.backL)], knees: [V(0.4 + m.outR, 0.7, -0.8 + m.backR), V(-0.4 - m.outL, 0.7, -0.8 + m.backL)], free: [on(m.legR, m.outR, m.backR), on(m.legL, m.outL, m.backL)] };
+}
 export const POSES = [
   { // Knee knocker: off the seat to one side, that foot planted. The other leg comes over the back
     // to the same side and swings, its knee knocking into the back of the planted one.
@@ -183,6 +191,20 @@ export const POSES = [
       };
     },
   },
+  { // Crowd wave: sat up tall with one arm over his head, waving at whoever is watching
+    ground(t, side) { const beat = Math.sin(t * 8); return { hip: V(0, 2.5, -1.3), bend: 0.3, twist: -side * 0.18, hands: swap(side, V(side * (1.05 + beat * 0.55), 6.1 - Math.abs(beat) * 0.15, -1.1), null), head: -0.1 }; },
+    // Bar spin: knees on the seat hold the bike while the bars go round
+    air: () => ({ hip: V(0, 2.75, -1.1), bend: 0.34, feet: [1, -1].map(s => V(s * 0.5, 0.3, -1.45)), knees: [1, -1].map(s => V(s * 0.16, 0.5, -1)), free: [1, 1], hands: [1, -1].map(s => V(s * 1.15, 4.35, -2.2)), head: 0.35 }),
+  },
+  { // Heel drag: both feet off the back, heels skating along the road
+    ground(t, side, { ride }) {
+      const a = clamp(ride.rel, 0, 1.15), skip = Math.abs(Math.sin(t * 17)) * 0.05, z = 1.35 - a * 0.25, y = (-0.92 + z * Math.sin(a)) / Math.cos(a) + skip;
+      return { hip: V(0, 1.95, -0.62), bend: 0.72, feet: [1, -1].map(s => V(s * 0.72, y, z)), knees: [1, -1].map(s => V(s * 0.5, 0.9, -0.6)), free: [0, 0], head: -0.2 };
+    },
+    // Tail whip: he stays with the bars, feet tucked up out of the way, and the bike goes round under him
+    air: () => ({ hip: V(0, 3.75, -1.25), bend: 0.72, feet: [1, -1].map(s => V(s * 0.38, 2.55, -1.05)), knees: [1, -1].map(s => V(s * 0.55, 0.9, -1)), free: [0, 0], head: 0.4 }),
+  },
+  { ground: (t, side) => made(t, side), air: (t, side) => made(t, side) },
 ];
 
 const ROUND = [0, 6]; // the ones where a leg has to come all the way round the back take a little longer

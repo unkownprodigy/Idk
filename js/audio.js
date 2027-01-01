@@ -234,6 +234,14 @@ export function siren(level, pitch = 1) {
   for (const o of b.voices) set(o.frequency, 980 * o.k * pitch, 0.1);
   set(b.sweep.frequency, Math.floor(ctx.currentTime / 5) % 2 ? 3.1 : 0.42, 0.01); // a long wail, then a quick yelp
 }
+// A helicopter: air chopped by the blades, and its turbine above it.
+export function chopper(level) {
+  bed('chopper', level * 0.5, to => {
+    const air = white(), low = sieve('lowpass', 210, 0.8, to), chop = vol(0.55, low), beat = ctx.createOscillator(), deep = vol(0.5, chop.gain), whine = ctx.createOscillator(), high = vol(0.014, to);
+    beat.type = 'sawtooth'; beat.frequency.value = 11.5; beat.connect(deep); air.connect(chop); whine.type = 'triangle'; whine.frequency.value = 1180; whine.connect(high);
+    air.start(0, 0.4); beat.start(); whine.start(); return { stop: [air, beat, whine] };
+  });
+}
 export function thunder(power, wait) {
   if (!ctx) return;
   const t = ctx.currentTime + wait, s = white(), f = sieve('lowpass', 500, 0.6, vol(1, master)), g = vol(0, f);
