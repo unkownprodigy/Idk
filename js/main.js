@@ -56,6 +56,8 @@ import { Verge, Ghost, underLight } from './verge.js';
 import { Tape, CAMERAS } from './tape.js';
 import { Phone } from './phone.js';
 import { GAME_NAMES } from './config.js';
+import { season, collect, left as unfound, CHOICES, SEASONS } from './season.js';
+import { Wild, Treats, onRoadAt } from './wild.js';
 import { record, recording, stop as cut, keep, canRecord } from './clip.js';
 import { Run, FUN as MODES, COINS, find, opened, total, fill, dayOf, levelOf, rank, rankAt } from './missions.js';
 import { drawStory, drawJobs, drawBrief, drawResult } from './story.js';
@@ -2272,6 +2274,7 @@ function drawPage() {
   $('music').setAttribute('aria-checked', save.music);
   drawRadio();
   if (page === 'gamepad') drawPad();
+  $('season').lastElementChild.textContent = { auto: now_ ? now_.name : 'By date', off: 'Off' }[save.season_ || 'auto'] || SEASONS[save.season_].name;
   $('looks').lastElementChild.textContent = LOOKS[save.looks] || LOOKS.auto;
   $('grade').lastElementChild.textContent = GRADES[save.grade || 0][0]; $('shutter').lastElementChild.textContent = ['Off', 'Film', 'Strong'][save.shutter ?? 1];
   $('slowmo').setAttribute('aria-checked', save.slowmo);
@@ -2474,6 +2477,7 @@ $('menus').addEventListener('click', e => {
   } else if (b.id === 'repair') { save.cash -= FENDER.cost; save.fender = 100; bike.fender.visible = true; chime([392, 523]); }
   else if (b.id === 'mute') mute();
   else if (b.id === 'music') { save.music = !save.music; setMusic(save.music); }
+  else if (b.id === 'season') { save.season_ = CHOICES[(CHOICES.indexOf(save.season_ || 'auto') + 1) % CHOICES.length]; now_ = season(new Date(), save.season_); hinted = false; }
   else if (b.id === 'looks') { const k = Object.keys(LOOKS); save.looks = k[(k.indexOf(save.looks) + 1) % k.length]; save.level = 3; picture(); aside(); }
   else if (b.id === 'slowmo') save.slowmo = !save.slowmo;
   else if (b.id === 'normal') save.tune = {};
@@ -2635,7 +2639,7 @@ async function fly(where, to) {
     people.group.visible = false; free = true; world.open(true); setOpen(true); d = x = heading = 0;
     Object.assign(here, { x: at.x, z: at.z, yaw: at.yaw, bend: 0 }); Object.assign(safe, here, { level: at.y }); been.length = 0; nitro = 0; modes(); glide.forget(); tape.clear();
     settle(); fillTraffic(); abroad.tick(0.2, { x: here.x, y: floor(), z: here.z }, clock); world.tick(1 / 60, camera, axle(floor())); roadLevel.value = floor(); follow();
-    await abroad.warm(renderer, scene, camera);
+    if (!abroad.arena) wild.ready(abroad.dunes ? 'camel' : 'deer'); await abroad.warm(renderer, scene, camera);
   } catch (e) {
     if (e?.message !== 'map' && e?.message !== 'stopped') console.error(e);
     goHome(); Object.assign(here, land.START, { bend: 0 }); travel(true); at = null;
@@ -2654,7 +2658,7 @@ function goHome() {
 // So far from where he began that numbers get coarse: everything is moved back together.
 function recentre() {
   if (mode !== 'ride' || ride.air || Math.hypot(here.x, here.z - 20000) < FAR) return;
-  const from = { x: here.x, z: here.z }, [dx, dz] = abroad.recentre(from.x, from.z), by = o => { o.x += dx; o.z += dz; };
+  const from = { x: here.x, z: here.z }, [dx, dz] = abroad.recentre(from.x, from.z), by = o => { o.x += dx; o.z += dz; }; wild.move(dx, dz); for (const o of treats.all) by(o.position);
   by(here); by(safe); by(camera.position); by(eye); by(aim); for (const p of been) { p[0] += dx; p[1] += dz; }
   for (const m of [...gang.crew.mates, ...gang.friends]) if (Number.isFinite(m.px)) { m.px += dx; m.pz += dz; }
   for (const c of streets.cars) { c.fx += dx; c.fz += dz; if (c.bx !== undefined) { c.bx += dx; c.bz += dz; } }
@@ -2806,6 +2810,18 @@ function told(name) { // a move
 }
 // thrills.js: what is out there, and what he gets for it.
 const thrills = new Thrills(), finery = new Finery(scene); let drawnIn = 0, taped = false;
+// Animals, and what the season laid out.
+const wild = new Wild(scene), treats = new Treats(scene); let lives = '', livesAt = 0, now_ = season(new Date(), save.season_), hinted = false;
+function nature_(dt) {
+  const out = mode === 'ride' || mode === 'foot' || mode === 'crash', on = out && !rooms.inside && !(abroad.on && abroad.arena), p = mode === 'foot' ? { x: walker.x, y: walker.y, z: walker.z, yaw: walker.yaw || 0, v: 0 } : free ? { x: here.x, y: floor() + ride.height * UNITS - 2, z: here.z, yaw: here.yaw, v: ride.speed } : (q => ({ x: q.x, y: q.y, z: q.z, yaw: 0, v: ride.speed }))(axle(ride.height * UNITS - 2));
+  if (clock > livesAt || clock < livesAt - 3) { livesAt = clock + 2; lives = !on || !free || game && !game.def.id.startsWith('ride') ? '' : !abroad.on ? 'city' : abroad.dunes ? 'camel' : cityOf(abroad.whereabouts(here.x, here.z)) && !land.loose(here.x, here.z) ? 'city' : 'deer'; }
+  if (wild.step(dt, on ? lives : '', p, clock)) whoosh(0.5, 900);
+  treats.use(now_ && unfound(save, now_) ? now_.key : ''); const play_ = on && mode === 'ride' && !game && !job && save.learned; if (!now_ || !play_ || !unfound(save, now_)) return treats.clear();
+  const place = free ? `f${abroad.on ? abroad.place?.id || 'a' : ''}` : 'r'; if (place !== treats.place) { treats.place = place; treats.clear(); treats.wait = 1.5; }
+  const got = treats.step(dt, clock, p, n => { if (!free) return [0, 1, 2].slice(0, n).map(i => onRoadAt(wrap(d + 330 + i * 260 + Math.random() * 120), [-11, -4, 4, 11][Math.random() * 4 | 0])); const w = (abroad.on ? abroad.drive : streets).path?.(here, 900); return w && [0, 1, 2].map(i => w[Math.min(w.length - 1, 24 + i * 22)]).filter((q, i, l) => q && l.indexOf(q) === i); });
+  if (got) { const { n, all } = collect(save, now_); save.cash += now_.cash; if (all) { const h = give(save, 'head', now_.hat); save.cash += 1500; toast(`All ${now_.of}! The ${h.name} is in your garage  +$1,500`, 'good', 5000); celebrate(4); cheer(1); } else toast(`${now_.thing[0].toUpperCase() + now_.thing.slice(1)} ${n} of ${now_.of}  +$${now_.cash}`, 'good', 2000); emit(got, velocity(), 20, 20); chime(all ? [523, 659, 784, 1047, 1319] : [988, 1319]); store(); }
+  else if (!hinted && !toastUp && clock > 8) { hinted = true; toast(`${now_.name}: find ${unfound(save, now_)} ${now_.thing}s, win a ${now_.hat}`, 'good', 3400); }
+}
 function thrill(dt) {
   const playing = !free && !job && save.learned && mode === 'ride' && !rewind.on, got = save.word ||= [], lifted = up(ride, score), p = axle(ride.height * UNITS - 2);
   if (round.lap && round.lap.far > TOTAL * 0.5) taped = true; if (!round.lap || free || job) taped = false;
@@ -2894,7 +2910,7 @@ const RIVALS = { Rico: ['#2a62a8', 1, 0, '#19d8ff'], Roxy: ['#e8408f', 1, 8, '#f
 let arcade = null, lastGame = null; // games.js, once it is here
 const games_ = () => arcade ? Promise.resolve(arcade) : import('./games.js').then(m => arcade = m);
 const G = {
-  scene, world, camera, fleet, streets, abroad, here, ride: null, clothes, wheelOut, dressed, night, calm, phone: PHONE,
+  save, scene, world, camera, fleet, streets, abroad, here, ride: null, clothes, wheelOut, dressed, night, calm, phone: PHONE,
   get d() { return d; }, get x() { return x; }, get floor() { return floor(); }, get up() { return mode === 'ride' && up(ride, score); }, get wheel() { return up(ride, score) ? score.time : 0; }, get riding() { return mode === 'ride'; },
   get top() { return motor().top * TUNE.top / TUNE.gear; }, get high() { return (ride.height - UP) * UNITS; }, high_: () => renderer.domElement.height,
   toast, chime, buzz, thud, siren: v => { wail = v; }, chopper, cheer: (v = 0.6) => cheer(v), fireworks: n => celebrate(n, true), mph: v => `${mph(v)} ${per()}`,
@@ -2995,7 +3011,7 @@ function trophies() {
 }
 function watch(dt) {
   trophies(); street_(); { const on = abroad.on && mode !== 'menu'; write('street', on ? abroad.trouble && abroad.edge(here.x, here.z) ? 'Loading the road ahead' : streetNow : ''); }
-  along_(dt); thrill(dt);
+  along_(dt); thrill(dt); nature_(dt);
   const spot = rearSpot(0.9);
   if (mode === 'ride' && !ride.air) spot.y = floor() + 0.95; else spot.copy(bike.rear.getWorldPosition(V(0, 0, 0)));
   beacons.group.visible = true;
@@ -3288,7 +3304,7 @@ setTimeout(function next() {
 }, 1500);
 
 // Used by tests/browser.js
-window.game = { phone, show, stick, play, get playing() { return game; }, G, abroad, fly, get chart() { return chart; }, dressAll, kit, thrills, finery, begin, round, kerbside, ghost, pool, suit, hour, get gold() { return goldCar; }, set goldAt(v) { goldAt = v; }, set film(n) { film_ = n; }, act, honk, flames, fireworks, puffs, trophies, get heading() { return heading; }, set heading(v) { heading = v; }, get kickoff() { return kickoff; }, rewind, remembered, launch, echoes, twister, meteors, get powers() { return { neon, past, charge }; }, paint, walker, rooms, walls, talk, people, furnish, getOff, getOn, dismount, saddle, lift, greet, knocked, FRONTS, get near() { return near; }, get hop() { return hop; }, get fallen() { return fallen; }, get park() { return park; }, fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt, back) { world.tick(dt, camera); tick(dt, back); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
+window.game = { hat: n => { give(save, 'head', n); putOn(save, 'head', SHOP.head.findIndex(o => o.name === n)); dressAll(); }, wild, treats, phone, show, stick, play, get playing() { return game; }, G, abroad, fly, get chart() { return chart; }, dressAll, kit, thrills, finery, begin, round, kerbside, ghost, pool, suit, hour, get gold() { return goldCar; }, set goldAt(v) { goldAt = v; }, set film(n) { film_ = n; }, act, honk, flames, fireworks, puffs, trophies, get heading() { return heading; }, set heading(v) { heading = v; }, get kickoff() { return kickoff; }, rewind, remembered, launch, echoes, twister, meteors, get powers() { return { neon, past, charge }; }, paint, walker, rooms, walls, talk, people, furnish, getOff, getOn, dismount, saddle, lift, greet, knocked, FRONTS, get near() { return near; }, get hop() { return hop; }, get fallen() { return fallen; }, get park() { return park; }, fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt, back) { world.tick(dt, camera); tick(dt, back); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === window.top && 'serviceWorker' in navigator && location.protocol === 'https:') {

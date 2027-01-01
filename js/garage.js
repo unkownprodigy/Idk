@@ -72,6 +72,7 @@ export const EXCLUSIVE = [
 ].map(([kind, name, about, more]) => { const item = { name, cost: null, ryd: PRICES[`${kind}:${name}`], about, ...more }; return { kind, item, i: SHOP[kind].push(item) - 1 }; });
 export const PAINTED = SHOP.wrap.push({ name: 'Your own', cost: 0 }) - 1; // the wrap he painted: see make.js
 for (const name of ['Yellow cab', 'Tricolore', 'Rising sun', 'Stars', 'Riviera']) SHOP.wrap.push({ name, cost: null, how: 'Stamps' }); // for finishing a city: see passport.js
+for (const [name, kind, how] of [['Santa hat', 'santa', 'Christmas'], ['Witch hat', 'witch', 'Halloween'], ['Straw hat', 'straw', 'Summer']]) SHOP.head.push({ name, kind, cost: null, how }); // for finding all that a season laid out: see season.js
 export const coin = '<svg class="ryd" aria-hidden="true"><use href="#i-ryd"/></svg>';
 const PARTS = ['skin', 'hair', 'dye', 'beard', 'face', 'build', 'head', 'shell', 'top', 'legs', 'shoes', 'gloves']; // what a whole rider changes
 const placeOf = (kind, name) => Math.max(0, SHOP[kind].findIndex(o => o.name === name));

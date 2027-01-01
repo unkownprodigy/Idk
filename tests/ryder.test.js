@@ -11,7 +11,7 @@ test('ten things, each for tokens and never for cash', () => {
   assert.equal(EXCLUSIVE.length, 10);
   for (const { kind, i, item } of EXCLUSIVE) { assert.equal(SHOP[kind][i], item); assert.equal(item.cost, null); assert.ok(item.ryd > 0 && item.about); assert.ok(!has(fresh(), kind, i)); }
   // Saves remember by number, so nothing already out may ever move: new ones go at the end.
-  for (const kind in SHOP) { const first = SHOP[kind].findIndex(o => o.ryd), until = kind === 'wrap' ? 13 : undefined; if (first > 0) assert.ok(SHOP[kind].slice(first, until).every(o => o.ryd), kind + ': new ones go at the end'); }
+  for (const kind in SHOP) { const first = SHOP[kind].findIndex(o => o.ryd), until = { wrap: 13, head: 7 }[kind]; if (first > 0) assert.ok(SHOP[kind].slice(first, until).every(o => o.ryd), kind + ': new ones go at the end'); }
   assert.deepEqual(SHOP.wrap.slice(10).map(o => o.name), ['Lava', 'Circuit', 'Chameleon', 'Your own', 'Yellow cab', 'Tricolore', 'Rising sun', 'Stars', 'Riviera']);
 });
 test('the shop is only open with a server, and what is in this file is not a test', () => { assert.equal(TEST, false); assert.equal(OPEN, false); });

@@ -6,6 +6,7 @@ import { place, wrap, gap, EDGE } from './ramps.js';
 import { TRICKS } from './score.js';
 import { Pack, Squad, Chopper, Horde, Buddy, Trail, Slide } from './actors.js';
 import { PLACES } from './maps.js';
+import { school } from './school.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), pick = l => l[Math.random() * l.length | 0], TAU = Math.PI * 2, near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const clockOf = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
@@ -201,6 +202,7 @@ export const beatIt = (sec, where) => ({ group: '', id: 'beat', name: 'Beat your
 
 // group, id, name, what it is, where, how a record reads, whether less is better, and the game itself. Records are kept by id.
 const ENTRIES = [
+  ['Learn', 'school', 'Trick school', 'Twelve lessons, one trick at a time', 'road', v => `${v} lessons`, 0, school],
   ['Chases', 'chase', 'Police chase', 'Five wanted levels, roadblocks, a helicopter', 'coast', secs, 0, chase()],
   ['Chases', 'cop', 'Be the cop', 'Lights on. Stop the riders who run', 'road', points, 0, cop],
   ['Chases', 'manhattan', 'Outrun the cops in Manhattan', 'The same chase on the real streets', 'Times Square', secs, 0, chase()],

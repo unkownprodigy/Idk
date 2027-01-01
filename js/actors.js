@@ -225,7 +225,7 @@ export class Slide {
 }
 
 // ---------------------------------------------------------------- a dog that comes along, in goggles
-const furry = m => { // short hair: streaks that run down the coat, and a soft edge of light
+export const furry = m => { // short hair: streaks that run down the coat, and a soft edge of light
   m.onBeforeCompile = s => { s.vertexShader = 'varying vec3 vFur;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFur=position;'); s.fragmentShader = `varying vec3 vFur; float fh(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5); } float fn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(fh(i),fh(i+vec3(1,0,0)),f.x),mix(fh(i+vec3(0,1,0)),fh(i+vec3(1,1,0)),f.x),f.y),mix(mix(fh(i+vec3(0,0,1)),fh(i+vec3(1,0,1)),f.x),mix(fh(i+vec3(0,1,1)),fh(i+vec3(1,1,1)),f.x),f.y),f.z); }\n` + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
     float hair=fn(vFur*vec3(85.,16.,85.)), clump=fn(vFur*vec3(17.,7.,17.)); diffuseColor.rgb*=.52+.5*hair+.36*clump; diffuseColor.rgb*=1.+.5*pow(1.-abs(dot(normalize(vNormal),normalize(vViewPosition))),2.);`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
     { vec3 e=vec3(dFdx(hair+clump*.8),dFdy(hair+clump*.8),0.); normal=normalize(normal-e*.5); }`); }; m.customProgramCacheKey = () => 'fur'; return m;

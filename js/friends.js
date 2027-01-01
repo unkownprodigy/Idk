@@ -11,7 +11,7 @@ const EVERY = 80, DELAY = 170, LOST = 2600; // milliseconds: between two message
 // What is sent of a ride, and between which limits it has to be.
 const FIELDS = { speed: [0, 220], height: [-20, 300], rise: [-90, 90], pitch: [-40, 40], pitchVel: [-20, 20], rel: [-7, 7], lean: [-2, 2], leanVel: [-20, 20], body: [-2, 2], legs: [-1, 1], squat: [-0.3, 0.3], dive: [-0.3, 0.3],
   turn: [-60, 60], shake: [-1, 1], slide: [-2, 2], air: [0, 20], left: [0, 20], ahead: [-2, 2], above: [-2, 2], balance: [0.2, 1.6], rearSpin: [-90, 90], frontSpin: [-90, 90] };
-const NAMES = Object.keys(FIELDS), HEADS = ['helmet', 'cross', 'mask', 'beanie', 'cap', 'crown'], FALLS = ['Fell', 'Hit a car', 'Into something'];
+const NAMES = Object.keys(FIELDS), HEADS = ['helmet', 'cross', 'mask', 'beanie', 'cap', 'crown', 'santa', 'witch', 'straw'], FALLS = ['Fell', 'Hit a car', 'Into something'];
 const KNOWN = { hair: ['bald', 'buzz', 'flat', 'afro', 'rows', 'locs', 'mohawk', 'bun', 'pony', 'long'], beard: ['goatee', 'full'], face: ['shades', 'round', 'wrap', 'bandana'], build: ['slim', 'strong', 'big', 'petite'] };
 export const plain = s => typeof s === 'string' ? s.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 12) : '';
 const colour = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : undefined;

@@ -142,7 +142,7 @@ export const BUILDS = {
 };
 const LOCKS = '#141517'; // the colour of new hair he hasn't dyed
 // A cap is made to sit on his own big hair, and comes down a size for anybody else's.
-const size = (head, hair) => (head === 'cap' || head === 'beanie') && hair && hair !== 'afro' ? 0.9 : 1;
+const size = (head, hair) => ['cap', 'beanie', 'santa', 'witch', 'straw'].includes(head) && hair && hair !== 'afro' ? 0.9 : 1;
 export const FUN = { head: 1 }; // how big everybody's head is
 const covers = head => head === 'helmet' || head === 'cross';
 
