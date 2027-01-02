@@ -20,9 +20,12 @@ export class Sound {
     const nb = this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), nd = nb.getChannelData(0); let b = 0; for (let i = 0; i < nd.length; i++) { b = b * .97 + (Math.random() * 2 - 1) * .2; nd[i] = b; }
     // Breeze: soft noise whose loudness drifts.
     const w = c.createBufferSource(), f = c.createBiquadFilter(), g = gain(.035, this.sfx), lfo = c.createOscillator(); w.buffer = nb; w.loop = true; f.type = 'lowpass'; f.frequency.value = 520; w.connect(f).connect(g); lfo.frequency.value = .09; lfo.connect(gain(.018, g.gain)); lfo.start(); w.start();
+    // Rain: brighter noise, silent until a shower comes.
+    const rs = c.createBufferSource(), rf = c.createBiquadFilter(); this.wet = gain(0, this.sfx); rs.buffer = nb; rs.loop = true; rs.playbackRate.value = 1.7; rf.type = 'highpass'; rf.frequency.value = 900; rs.connect(rf).connect(this.wet); rs.start();
     this.bar = 0; this.at = c.currentTime + .25; this.nextSong = c.currentTime + 3; this.timer = setInterval(() => this.plan(), 120);
   }
   set(music, fx) { this.music = music; this.fx = fx; if (this.ctx) { const t = this.ctx.currentTime; this.mus.gain.setTargetAtTime(music ? .85 : 0, t, .15); this.sfx.gain.setTargetAtTime(fx ? .8 : 0, t, .1); } }
+  rain(v) { if (this.ctx && Math.abs(v - (this.rainy || 0)) > .03) { this.rainy = v; this.wet.gain.setTargetAtTime(v * .16, this.ctx.currentTime, .8); } }
   sleep(yes) { if (this.ctx) (yes ? this.ctx.suspend() : this.ctx.resume()).catch(() => {}); }
   tone(f, t, len, vol, type, to, room, attack = .006) {
     const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(.0004, t + len);

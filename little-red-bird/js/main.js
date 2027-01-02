@@ -1,10 +1,12 @@
 // Little Red Bird: ties the world, the bird, the camera and the buttons together.
 import * as THREE from '../vendor/three.module.min.js';
-import { time } from './geo.js';
-import { W, near, heightAt, surfaceAt, buildTerrain } from './terrain.js';
-import { buildFlora } from './flora.js';
-import { buildSky, buildSun, buildWater, buildFences, buildBranch, buildButterflies, buildFlocks } from './scenery.js';
-import { Bird } from './bird.js';
+import { time, data, loaded, progress } from './nature.js';
+import { W, near, heightAt, surfaceAt, floorAt, buildTerrain } from './terrain.js';
+import { buildSky } from './sky.js';
+import { buildTrees } from './trees.js';
+import { buildPlants } from './plants.js';
+import { buildWater, buildFences, buildBranch, buildDrift, buildButterflies, buildFlocks } from './scenery.js';
+import { Bird, SIZE } from './bird.js';
 import { Stars } from './stars.js';
 import { Sound } from './audio.js';
 
@@ -12,34 +14,34 @@ const $ = id => document.getElementById(id), clamp = (v, a, b) => Math.min(b, Ma
 const mobile = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- Things we remember between visits ---------- */
-const KEY = 'little-red-bird', save = { music: true, sound: true, obstacles: true, help: true, slow: false, total: 0, seen: false };
+const KEY = 'little-red-bird', save = { music: true, sound: true, obstacles: true, help: true, slow: false, weather: true, total: 0, seen: false };
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* private browsing: nothing is remembered */ }
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* as above */ } };
 
 const sound = new Sound(); sound.music = save.music; sound.fx = save.sound;
 
-function boot() {
+async function boot(models) {
   const canvas = $('view');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
+  const renderer = new THREE.WebGLRenderer({ canvas, context: canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' }) });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, .1, 1400);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, .12, 1400);
 
-  const sky = buildSky(scene), sunAt = buildSun(scene, mobile), flora = buildFlora(scene, mobile);
-  const fences = buildFences(scene, flora.trees), tiles = [...buildTerrain(scene), ...buildWater(scene), ...fences];
-  const butterflies = buildButterflies(scene), flocks = buildFlocks(scene), bird = new Bird(scene), stars = new Stars(scene, flora.trees);
+  const sky = buildSky(scene, renderer, mobile), trees = buildTrees(scene, renderer, mobile), plants = buildPlants(scene, trees, mobile, models);
+  const fences = buildFences(scene, trees.all.filter(t => !t.small)), water = buildWater(scene, renderer, mobile, () => plants.floor), tiles = [...buildTerrain(scene, mobile), ...water.list, ...fences]; buildDrift(scene, mobile);
+  const butterflies = buildButterflies(scene), flocks = buildFlocks(scene), bird = new Bird(scene), stars = new Stars(scene, trees.open);
 
-  const PERCH = new THREE.Vector3(0, heightAt(0, 0) + 5.2, 0), branch = buildBranch(); branch.position.copy(PERCH); scene.add(branch);
+  const PERCH = new THREE.Vector3(0, heightAt(0, 0) + 4.3, 0), branch = buildBranch(); branch.position.copy(PERCH); scene.add(branch);
   tiles.push({ mesh: branch, x: 0, z: 0 });
 
   /* ---------- State ---------- */
   const pos = PERCH.clone(), vel = new THREE.Vector3(), cam = new THREE.Vector3(), aim = new THREE.Vector3();
   let mode = 'menu', yaw = 0, vy = 0, turn = 0, bank = 0, pitch = 0, speed = 0, camYaw = 0, sinceFlap = 9, air = 0, bumped = 0, count = 0, frame = 0, shift = 1, settle = 0;
-  const SIT = .53;                       // how high her middle is above the branch
+  const SIT = .53 * SIZE;                       // how high her middle is above the branch
   const input = { left: false, right: false, keyL: false, keyR: false, drag: 0, held: false, again: 0 };
 
   function applySettings() {
-    sound.set(save.music, save.sound); flora.setObstacles(save.obstacles); stars.obstacles = save.obstacles; for (const f of fences) f.mesh.visible = save.obstacles;
+    sound.set(save.music, save.sound); trees.setObstacles(save.obstacles); sky.weather.change = save.weather; stars.obstacles = save.obstacles; for (const f of fences) f.mesh.visible = save.obstacles;
     for (const b of document.querySelectorAll('[data-set]')) b.setAttribute('aria-checked', save[b.dataset.set]);
     $('music').textContent = save.music ? 'Music: on' : 'Music: off'; $('music').setAttribute('aria-pressed', save.music); keep();
   }
@@ -104,6 +106,7 @@ function boot() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); sound.sleep(document.hidden); });
 
   /* ---------- Flying ---------- */
+  const close = []; let over = 0;
   function fly(dt) {
     air += dt; sinceFlap += dt; input.again -= dt; if (input.held && input.again <= 0) flap();
     const fx = Math.sin(yaw), fz = Math.cos(yaw), steer = clamp(+(input.right || input.keyR) - +(input.left || input.keyL) + input.drag, -1, 1), goal = stars.target(pos, yaw), help = save.help && air > 1.5;
@@ -111,21 +114,20 @@ function boot() {
     if (help && !steer && goal) { let d = Math.atan2(goal.x - pos.x, goal.z - pos.z) - yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); want = clamp(d * 1.1, -.5, .5); }
     // Trees: lean away early when helping, and if she does brush one, slide softly round it.
     bumped = Math.max(0, bumped - dt);
-    if (save.obstacles) for (const t of flora.trees) {
-      if (t.home) continue;
+    if (save.obstacles) for (const t of trees.near(pos.x, pos.z, close)) {
       const dx = near(t.x, pos.x) - pos.x, dz = near(t.z, pos.z) - pos.z, d = Math.hypot(dx, dz); if (d > 24) continue;
-      const h = pos.y - t.y; if (h > t.top + .6) continue; const leafy = h > t.low - 1, rad = (leafy ? t.r * .9 : t.trunk) + .75, side = dx * fz - dz * fx, ahead = dx * fx + dz * fz;
+      const h = pos.y - t.y; if (h > t.top + .6) continue; const rad = t.r + 1, side = dx * fz - dz * fx, ahead = dx * fx + dz * fz;
       if (help && ahead > 0 && Math.abs(side) < rad + 1) want += (side > 0 ? -1 : 1) * (1 - ahead / 24) * 1.5 * (1 - Math.abs(side) / (rad + 1) * .6);
       if (d < rad) {
         const k = Math.min((rad - d) * 7, 7) * dt, sx = side > 0 ? -fz : fz, sz = side > 0 ? fx : -fx; pos.x += (-dx / (d || 1) * .5 + sx * .8) * k; pos.z += (-dz / (d || 1) * .5 + sz * .8) * k; want += (side > 0 ? -1 : 1) * .9;
-        if (!bumped) { stars.burst(pos, t.kind === 'blossom' ? '#ffb9d0' : '#8fce4a', 16, 2.4); sound.rustle(); } bumped = 1.2;
+        if (!bumped) { stars.burst(pos, '#6f8f3a', 16, 2.4); sound.rustle(); } bumped = 1.2;
       }
     }
     turn = lerp(turn, clamp(want, -1.15, 1.15), 1 - Math.exp(-3.6 * dt)); yaw += turn * dt; speed = lerp(speed, save.slow ? 6 : 9, 1 - Math.exp(-1.6 * dt));
 
     // Up and down: a slow glide, a soft cushion over the ground, and a soft ceiling.
-    let ground = -1e9; for (const a of [0, 4, 9, 15]) ground = Math.max(ground, surfaceAt(pos.x + fx * a, pos.z + fz * a) - a * .06);
-    const above = pos.y - ground; let sink = -1.25;
+    let ground = -1e9; for (const a of [0, 5, 11, 18, 27]) ground = Math.max(ground, floorAt(pos.x + fx * a, pos.z + fz * a) - a * .1);
+    const above = over = pos.y - ground; let sink = -1.25;
     if (help && goal && sinceFlap > 1.1) sink = clamp((goal.y - pos.y) * .55, -1.5, 1.7);
     if (above < 3) sink = Math.max(sink, (3 - above) * 1.9);
     if (above > 15) sink = Math.min(sink, (15 - above) * .6);
@@ -148,21 +150,20 @@ function boot() {
   /* ---------- Camera ---------- */
   let reach = 1;
   /** Is this point among the leaves of a tree? */
-  const leafy = (x, y, z, gap = .7) => save.obstacles && flora.trees.find(t => !t.home && y > t.y + t.low - 1 && y < t.y + t.top + .5 && Math.hypot(near(t.x, x) - x, near(t.z, z) - z) < t.r + gap);
+  const near2 = [], leafy = (x, y, z, gap = .7) => save.obstacles && trees.near(x, z, near2).find(t => y > t.y + t.low - 1 && y < t.y + t.top + .5 && Math.hypot(near(t.x, x) - x, near(t.z, z) - z) < t.r + gap);
   let tall = false, baseFov = 50;
-  function placeMenuCamera() { const k = tall ? 1.28 : 1, sway = calm ? 0 : Math.sin(time.value * .25) * .18; cam.set(PERCH.x - 3.55 * k, PERCH.y + .72 * k + sway * .3, PERCH.z + 2.15 * k + sway); aim.set(PERCH.x, PERCH.y + .5, PERCH.z); }
+  function placeMenuCamera() { const k = tall ? 1.28 : 1, sway = calm ? 0 : Math.sin(time.value * .25) * .18; cam.set(PERCH.x - 2.1 * k, PERCH.y + .42 * k + sway * .2, PERCH.z + 1.3 * k + sway * .6); aim.set(PERCH.x, PERCH.y + .3, PERCH.z); }
   function moveCamera(dt) {
     if (mode === 'menu') { placeMenuCamera(); baseFov = tall ? 52 : 42; }
     else {
-      settle = Math.min(1, settle + dt * .55); const k = settle * settle * (3 - 2 * settle), back = tall ? 8.2 : 6.7, up = 3;
+      settle = Math.min(1, settle + dt * .55); const k = settle * settle * (3 - 2 * settle), back = tall ? 5.1 : 4.2, up = 1.75;
       camYaw = lerp(camYaw, yaw, 1 - Math.exp(-2.6 * dt)); const cx = Math.sin(camYaw), cz = Math.cos(camYaw);
       // Come in closer, rather than look out from inside a tree.
       const clear = [1, .8, .62, .46, .34].find(f => !leafy(pos.x - cx * back * f, pos.y + up * f, pos.z - cz * back * f)) || .34; reach = lerp(reach, clear, 1 - Math.exp(-(clear < reach ? 14 : 2) * dt));
-      const x = pos.x - cx * back * reach, z = pos.z - cz * back * reach, y = Math.max(pos.y + up * reach - vy * .12 + (1 - k) * 1.6, surfaceAt(x, z) + 1.3), e = 1 - Math.exp(-lerp(1.6, 9, k) * dt), e2 = 1 - Math.exp(-lerp(2.5, 11, k) * dt);
+      const x = pos.x - cx * back * reach, z = pos.z - cz * back * reach, y = Math.max(pos.y + up * reach - vy * .12 + (1 - k) * .9, surfaceAt(x, z) + 1, floorAt(x, z) + .6), e = 1 - Math.exp(-lerp(1.6, 9, k) * dt), e2 = 1 - Math.exp(-lerp(2.5, 11, k) * dt);
       cam.x = lerp(cam.x, x, e); cam.z = lerp(cam.z, z, e); cam.y = lerp(cam.y, y, 1 - Math.exp(-lerp(4, 4.5, k) * dt)); cam.y = Math.max(cam.y, surfaceAt(cam.x, cam.z) + .9);
-      const tree = leafy(cam.x, cam.y, cam.z, .5);
-      if (tree) { const dx = cam.x - near(tree.x, cam.x), dz = cam.z - near(tree.z, cam.z), d = Math.hypot(dx, dz) || 1, out = (tree.r + .5 - d) * (1 - Math.exp(-14 * dt)); cam.x += dx / d * out; cam.z += dz / d * out; }
-      aim.x = lerp(aim.x, pos.x + cx * 4 * k, e2); aim.z = lerp(aim.z, pos.z + cz * 4 * k, e2); aim.y = lerp(aim.y, pos.y + .75 * k, e2); baseFov = lerp(baseFov, tall ? 68 : 56, 1 - Math.exp(-1.5 * dt)); shift = lerp(shift, 0, 1 - Math.exp(-2 * dt));
+      for (let i = 0; i < 2; i++) { const tree = leafy(cam.x, cam.y, cam.z, .5); if (!tree) break; const dx = cam.x - near(tree.x, cam.x), dz = cam.z - near(tree.z, cam.z), d = Math.hypot(dx, dz) || 1, out = (tree.r + .5 - d) * (1 - Math.exp(-22 * dt)); cam.x += dx / d * out; cam.z += dz / d * out; }
+      aim.x = lerp(aim.x, pos.x + cx * 3 * k, e2); aim.z = lerp(aim.z, pos.z + cz * 3 * k, e2); aim.y = lerp(aim.y, pos.y + .5 * k, e2); baseFov = lerp(baseFov, tall ? 68 : 56, 1 - Math.exp(-1.5 * dt)); shift = lerp(shift, 0, 1 - Math.exp(-2 * dt));
     }
     camera.position.copy(cam); camera.lookAt(aim); if (!calm) camera.rotateZ(-bank * .1); camera.fov = baseFov;
     const w = innerWidth, h = innerHeight; if (shift > .002) camera.setViewOffset(w, h, tall ? 0 : -w * .21 * shift, tall ? h * .02 * shift : h * .02 * shift, w, h); else camera.clearViewOffset(); camera.updateProjectionMatrix();
@@ -172,7 +173,7 @@ function boot() {
   let stale = true, ratio = Math.min(devicePixelRatio || 1, mobile ? 1.6 : 2), slowFor = 0, level = 0;
   function resize() { const w = innerWidth, h = innerHeight; tall = h > w; camera.aspect = w / h; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); stale = true; for (const d of [stars.halo, stars.spark]) d.mat.uniforms.px.value = h * ratio * .9; }
   addEventListener('resize', resize); canvas.addEventListener('webglcontextrestored', () => { stale = true; });
-  function watchSpeed(raw) { if (raw > .2) return; slowFor = raw > 1 / 28 ? slowFor + raw : Math.max(0, slowFor - raw * 2); if (slowFor > 2 && level < 4) { level++; slowFor = 0; ratio = Math.max(.75, ratio * .82); flora.setDetail([1, .75, .55, .4, .3][level]); if (level === 4) renderer.shadowMap.autoUpdate = false, renderer.shadowMap.needsUpdate = true; resize(); } }
+  function watchSpeed(raw) { if (raw > .2) return; slowFor = raw > 1 / 28 ? slowFor + raw : Math.max(0, slowFor - raw * 2); if (slowFor > 2 && level < 4) { level++; slowFor = 0; ratio = Math.max(.75, ratio * .82); { const f = [1, .75, .55, .4, .28][level]; plants.setDetail(f); trees.setDetail(Math.max(.5, f)); } if (level === 4) renderer.shadowMap.autoUpdate = false, renderer.shadowMap.needsUpdate = true; resize(); } }
 
   const dir = new THREE.Vector3(); let last = performance.now();
   function step(dt) {
@@ -183,7 +184,7 @@ function boot() {
       moveCamera(dt); camera.getWorldDirection(dir); dir.y = 0; dir.normalize();
       for (const t of tiles) { t.mesh.position.x = near(t.x, cam.x); t.mesh.position.z = near(t.z, cam.z); }
       const fx = mode === 'menu' ? dir.x : Math.sin(yaw), fz = mode === 'menu' ? dir.z : Math.cos(yaw);
-      flora.update(cam.x, cam.z, dir.x, dir.z); butterflies(pos, fx, fz, dt); flocks(cam); sky.update(cam, dt); sunAt(pos.x + fx * 20, surfaceAt(pos.x, pos.z), pos.z + fz * 20);
+      trees.update(cam.x, cam.y, cam.z, dir.x, dir.z); plants.update(cam.x, cam.z, dir.x, dir.z); butterflies(pos, fx, fz, dt); flocks(cam); sky.update(cam, dt, pos.x + fx * 26, surfaceAt(pos.x, pos.z), pos.z + fz * 26); sound.rain(sky.weather.rain);
       stars.update(dt, time.value, pos, yaw, vel, mode === 'play' && air > .6, save.help ? 5.2 : 3.4, collect);
       if (sayTimer > 0 && (sayTimer -= dt) <= 0) { if (hint >= 0 && hint < 2) nextHint(); else hush(); }
       // On the slowest devices shadows are redrawn every third frame.
@@ -191,17 +192,19 @@ function boot() {
     }
     frame++;
   }
+  function draw() { sky.paint(); water.reflect(camera, sky.weather.rain, level < 3); renderer.render(scene, camera); }
   function loop(now) { const raw = (now - last) / 1000; last = now; step(Math.min(raw, .05));
     // A resting game is a still picture, so leave the battery alone.
-    if (mode !== 'paused' || stale) { if (mode === 'paused') moveCamera(0); renderer.render(scene, camera); stale = mode !== 'paused'; } if (mode !== 'paused') watchSpeed(raw); requestAnimationFrame(loop); }
+    if (mode !== 'paused' || stale) { if (mode === 'paused') moveCamera(0); draw(); stale = mode !== 'paused'; } if (mode !== 'paused') watchSpeed(raw); requestAnimationFrame(loop); }
 
-  resize(); applySettings(); toMenu(); step(.016); renderer.render(scene, camera);
+  resize(); applySettings(); toMenu(); await loaded(); trees.ready(); step(.016); draw();
   $('loading').classList.add('gone'); setTimeout(() => $('loading').remove(), 1000); requestAnimationFrame(t => { last = t; loop(t); });
   // Used by the automatic test, and harmless to players.
-  window.littleRedBird = { get state() { return { mode, count, x: pos.x, y: pos.y, z: pos.z, yaw, above: pos.y - surfaceAt(pos.x, pos.z), stars: stars.list.length, bumped, level, leafy: !!leafy(cam.x, cam.y, cam.z, 0), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; }, step, trees: flora.trees, put(x, y, z, a) { pos.set(x, y, z); yaw = camYaw = a; vy = turn = 0; speed = 9; stars.clear(); } };
+  window.littleRedBird = { get state() { return { mode, count, x: pos.x, y: pos.y, z: pos.z, yaw, above: pos.y - surfaceAt(pos.x, pos.z), over, stars: stars.list.length, bumped, level, leafy: !!leafy(cam.x, cam.y, cam.z, 0), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; }, step, trees: trees.open, all: trees.all, sky, put(x, y, z, a) { pos.set(x, y, z); yaw = camYaw = a; vy = turn = 0; speed = 9; stars.clear(); } };
 }
 
 // Let the loading message appear before the countryside is built.
-requestAnimationFrame(() => setTimeout(() => {
-  try { boot(); } catch (e) { console.error(e); $('loading').querySelector('p').textContent = 'Sorry, this device could not start the 3D picture. Please try another browser, or a newer phone or tablet.'; }
+progress.call = f => { $('bar').style.width = Math.round(f * 100) + '%'; };
+requestAnimationFrame(() => setTimeout(async () => {
+  try { const models = await data; await boot(models); } catch (e) { console.error(e); $('loading').querySelector('p').textContent = 'Sorry, this device could not start the 3D picture. Please try another browser, or a newer phone or tablet.'; }
 }, 30));

@@ -48,14 +48,14 @@ const parts = {
         const p = await c.newPage(); p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
         p.ready = async () => { await p.waitForFunction('window.littleRedBird'); await p.waitForSelector('#loading', { state: 'detached' }); }; p.state = () => p.evaluate('littleRedBird.state'); p.run = s => p.evaluate(n => { for (let i = 0; i < n; i++) littleRedBird.step(1 / 60); }, s * 60 | 0);
         p.journey = async (secs, wild) => { const r = await p.evaluate(([secs, wild]) => {
-          const g = littleRedBird, key = (t, code) => dispatchEvent(new KeyboardEvent(t, { code })); let low = 99, high = 0, bumps = 0, was = 0, far = 0, seen = 0, fail = '', prev = g.state, t0 = performance.now(), n = secs * 30;
+          const g = littleRedBird, key = (t, code) => dispatchEvent(new KeyboardEvent(t, { code })); let low = 99, high = 0, bumps = 0, was = 0, far = 0, seen = 0, fail = '', up = 0, aloft = 0, prev = g.state, t0 = performance.now(), n = secs * 30;
           for (let i = 0; i < n; i++) {
             if (wild && i % 20 === 0) { const r = Math.random(); key('keyup', 'ArrowLeft'); key('keyup', 'ArrowRight'); if (r < .3) key('keydown', 'ArrowLeft'); else if (r < .6) key('keydown', 'ArrowRight'); if (Math.random() < (i < n / 2 ? .5 : .12)) { key('keydown', 'Space'); key('keyup', 'Space'); } }
             g.step(1 / 30); const s = g.state; if (![s.x, s.y, s.z, s.yaw].every(Number.isFinite)) { fail = 'lost the bird'; break; }
-            low = Math.min(low, s.above); high = Math.max(high, s.above); if (s.bumped && !was) bumps++; was = s.bumped; const d = Math.hypot(s.x - prev.x, s.z - prev.z); if (d < 300) { far += d; } prev = s; if (i > 60 && s.stars) seen++;
+            low = Math.min(low, s.above); high = Math.max(high, s.over); up = s.over > 20 ? up + 1 / 30 : 0; aloft = Math.max(aloft, up); if (s.bumped && !was) bumps++; was = s.bumped; const d = Math.hypot(s.x - prev.x, s.z - prev.z); if (d < 300) { far += d; } prev = s; if (i > 60 && s.stars) seen++;
           }
-          return { low, high, bumps, far, stars: g.state.count, starry: seen / (n - 60), fail, msPerStep: (performance.now() - t0) / n };
-        }, [secs, wild]); console.log('   ', JSON.stringify(r)); assert(!r.fail, r.fail); assert(r.low > .9, 'never touches the ground'); assert(r.high < 30, 'never lost in the clouds'); assert(r.far > secs * 6, 'never stuck'); assert(r.starry > .98, 'always stars about'); return r; };
+          return { low, high, aloft, bumps, far, stars: g.state.count, starry: seen / (n - 60), fail, msPerStep: (performance.now() - t0) / n };
+        }, [secs, wild]); console.log('   ', JSON.stringify(r)); assert(!r.fail, r.fail); assert(r.low > .9, 'never touches the ground'); assert(r.high < 45 && r.aloft < 6, 'never lost in the clouds: past the edge of a wood she soon glides down'); assert(r.far > secs * 6, 'never stuck'); assert(r.starry > .98, 'always stars about'); return r; };
         await p.goto(`http://localhost:${server.address().port}/`); await p.ready(); return p;
       });
       assert.deepEqual(errors, []); console.log('ok  ', name, Date.now() - t, 'ms');

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Little Red Bird</title>
-<meta name="claude:search" content="Little Red Bird is a gentle 3D flying game. You guide a small red bird over green hills, ponds, flowers and trees, tapping to flap and collecting golden stars. No timers and no way to lose. Large buttons and text, made for someone who has never played a game. A cozy, relaxing bird flight game for phone, tablet or computer.">
+<meta name="claude:search" content="Little Red Bird is a gentle 3D flying game. You guide a small red bird over lifelike woods, meadows, ponds and wildflowers, through sunrise, sunset and passing showers, tapping to flap and collecting golden stars. No timers and no way to lose. Large buttons and text, made for someone who has never played a game. A cozy, relaxing bird flight game for phone, tablet or computer.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#7cc6f2">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 21l8-4z' stroke='%23a30d14' stroke-width='4'/%3E%3Ccircle cx='17' cy='17' r='10' fill='%23e3232a'/%3E%3Cpath d='M26 13l6 3-6 2z' fill='%23ff9a1f'/%3E%3Ccircle cx='21' cy='14' r='2.4' fill='%23160c0b'/%3E%3C/svg%3E">
@@ -12,7 +12,7 @@
 <body class="menu">
 <canvas id="view" aria-label="A little red bird flying over the countryside"></canvas>
 
-<div id="loading" role="status"><p>Waking the little red bird…</p></div>
+<div id="loading" role="status"><div><p>Waking the little red bird…</p><div class="track"><i id="bar"></i></div></div></div>
 
 <main id="menu" class="screen" hidden>
   <h1>Little<br>Red Bird</h1>
@@ -51,6 +51,7 @@
     <button class="row" role="switch" data-set="sound"><span>Sounds</span><i></i></button>
     <button class="row" role="switch" data-set="obstacles"><span>Trees to fly around<small>Turn off for open skies with nothing in the way</small></span><i></i></button>
     <button class="row" role="switch" data-set="help"><span>Flying help<small>The bird gently finds the stars for you</small></span><i></i></button>
+    <button class="row" role="switch" data-set="weather"><span>Changing weather<small>Sunsets and passing showers</small></span><i></i></button>
     <button class="row" role="switch" data-set="slow"><span>Slower flying</span><i></i></button>
     <button id="close-settings" class="big red">Done</button>
   </div>

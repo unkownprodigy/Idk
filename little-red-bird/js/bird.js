@@ -1,16 +1,13 @@
 // The little red bird. She faces +Z, and every feather is a real piece of geometry.
 import * as THREE from '../vendor/three.module.min.js';
-import { C, rng, tint, merge, taperTube, feather, SOFT_NORMAL } from './geo.js';
+import { C, rng, tint, merge, taperTube, feather } from './geo.js';
+import { nature, LEAF_NORMAL } from './nature.js';
 
 const r = rng(42), UP = new THREE.Vector3(0, 1, 0);
 
 function plumage() {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, side: THREE.DoubleSide });
-  // A warm glow at the edges, as light catches soft down.
-  m.onBeforeCompile = s => {
-    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', SOFT_NORMAL)
-      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(1.15, .75, .6) * pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.6) * .75;\n#include <opaque_fragment>');
-  };
+  // Feathers are soft: no shine, a little down catching the light at the edges.
+  const m = nature(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .86, side: THREE.DoubleSide }), { key: 'plumage', swap: [['#include <normal_fragment_begin>', LEAF_NORMAL]], end: 'reflectedLight.indirectDiffuse *= 1. + .7 * pow(1. - saturate(dot(normal, geometryViewDir)), 3.);' });
   return m;
 }
 
@@ -26,7 +23,7 @@ function bodyMesh() {
   for (let i = 0; i <= T; i++) for (let j = 0; j <= A; j++) { body(i / T, j / A * 6.28318, P); pos.push(P.x, P.y, P.z); if (i < T && j < A) { const q = i * (A + 1) + j, w = q + A + 1; idx.push(q, q + 1, w, w, q + 1, w + 1); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
-const DARK = C('#b3161c'), RED = C('#e02a28'), BRIGHT = C('#f4583c');
+const DARK = C('#8f1216'), RED = C('#bd1f1e'), BRIGHT = C('#d2442c');
 /** Deep red on the back, bright on the breast. */
 const coat = (ny, k = 1) => new THREE.Color().copy(RED).lerp(ny > 0 ? DARK : BRIGHT, Math.min(1, Math.abs(ny) * (ny > 0 ? .8 : .85))).multiplyScalar(k);
 
@@ -116,9 +113,12 @@ function build() {
   return { root, head, jaw, eyes, tail, wings, folded, legs };
 }
 
+/** Her size in the world. */
+export const SIZE = .6;
+
 export class Bird {
   constructor(scene) {
-    this.p = build(); this.group = new THREE.Group(); this.group.rotation.order = 'YXZ'; this.group.add(this.p.root); scene.add(this.group);
+    this.p = build(); this.group = new THREE.Group(); this.group.rotation.order = 'YXZ'; this.group.add(this.p.root); this.group.scale.setScalar(SIZE); scene.add(this.group);
     this.open = 0; this.phase = 0; this.energy = 0; this.t = 0; this.blink = 2; this.chirping = 0; this.look = { x: 0, y: 0, next: 1, tx: 0, ty: 0 }; this.spin = 0;
   }
   chirp() { this.chirping = .7; }

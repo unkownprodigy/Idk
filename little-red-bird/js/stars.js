@@ -1,7 +1,7 @@
 // Golden stars, laid out so that there is always another one ahead, whichever way Nana turns. Also the sparkles.
 import * as THREE from '../vendor/three.module.min.js';
 import { C } from './geo.js';
-import { near, surfaceAt } from './terrain.js';
+import { near, surfaceAt, floorAt } from './terrain.js';
 
 const MAX = 24, GAP = 8.5;
 
@@ -26,7 +26,7 @@ export class Stars {
   }
   clear() { this.list.length = 0; this.end = null; }
   /** How much room a point has from the nearest tree. */
-  room(x, z) { let m = 99; if (this.obstacles) for (const t of this.trees) { const d = Math.hypot(near(t.x, x) - x, near(t.z, z) - z) - t.r; if (d < m) m = d; } return m; }
+  room(x, z) { let m = 99; if (this.obstacles) for (const t of this.trees) { if (Math.abs(near(t.x, x) - x) > 20) continue; const d = Math.hypot(near(t.x, x) - x, near(t.z, z) - z) - t.r; if (d < m) m = d; } return m; }
   lay(x, z, yaw, first) {
     let best = null;
     for (let k = 0; k < 9; k++) {
@@ -36,7 +36,7 @@ export class Stars {
     }
     // Near the height she is flying at, so nobody has to climb or dive for them.
     const h = Math.min(13, Math.max(4, this.height - 2.5)) + Math.random() * 2.5, w = Math.random() * 1.6;
-    best.pts.forEach(([X, Z], i) => { let g = surfaceAt(X, Z); g = Math.max(g, surfaceAt(X + 4, Z), surfaceAt(X, Z + 4)); if (this.list.length < MAX) this.list.push({ x: X, z: Z, y: g + h + Math.sin(i / 5 * Math.PI) * w, born: -i * .12, pull: 0 }); });
+    best.pts.forEach(([X, Z], i) => { let g = -1e9; for (const [a, b] of [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7]]) g = Math.max(g, floorAt(X + a, Z + b)); if (this.list.length < MAX) this.list.push({ x: X, z: Z, y: g + h + Math.sin(i / 5 * Math.PI) * w, born: -i * .12, pull: 0 }); });
     this.end = { x: best.px, z: best.pz, yaw: best.a };
   }
   /** The star the bird should head for next, if one is in front of her. */
@@ -44,13 +44,13 @@ export class Stars {
     let best = null, bd = 75; for (const s of this.list) { const dx = s.x - b.x, dz = s.z - b.z, d = Math.hypot(dx, dz), f = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / d; if (d < bd && d > 1.5 && f > .25) { bd = d; best = s; } } return best;
   }
   burst(p, colour, n, speed) {
-    const c = C(colour); for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, u = Math.random() * 2 - 1, q = Math.sqrt(1 - u * u), v = speed * (.4 + Math.random()); this.bits[this.nextBit++ % 220] = { x: p.x + Math.cos(a) * q, y: p.y + u, z: p.z + Math.sin(a) * q, vx: Math.cos(a) * q * v, vy: u * v + .8, vz: Math.sin(a) * q * v, life: 1, fade: .7 + Math.random() * .6, size: .14 + Math.random() * .24, c }; }
+    const c = C(colour); for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, u = Math.random() * 2 - 1, q = Math.sqrt(1 - u * u), v = speed * (.4 + Math.random()); this.bits[this.nextBit++ % 220] = { x: p.x + Math.cos(a) * q * .7, y: p.y + u * .7, z: p.z + Math.sin(a) * q * .7, vx: Math.cos(a) * q * v, vy: u * v + .8, vz: Math.sin(a) * q * v, life: 1, fade: .7 + Math.random() * .6, size: .08 + Math.random() * .16, c }; }
   }
   shift(x, z) { for (const s of this.list) { s.x += x; s.z += z; } for (const s of this.bits) { s.x += x; s.z += z; } if (this.end) { this.end.x += x; this.end.z += z; } }
   update(dt, t, b, yaw, vel, playing, reach, onCollect) {
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
     if (playing) {
-      this.height = b.y - surfaceAt(b.x, b.z);
+      this.height = b.y - floorAt(b.x, b.z);
       this.list = this.list.filter(s => { const dx = s.x - b.x, dz = s.z - b.z; return s.pull || (dx * fx + dz * fz > -22 && dx * dx + dz * dz < 150 * 150); });
       const ahead = this.list.filter(s => (s.x - b.x) * fx + (s.z - b.z) * fz > Math.hypot(s.x - b.x, s.z - b.z) * .35).length;
       if (!ahead) { if (this.list.length > 12) this.list.length = 6; this.lay(b.x, b.z, yaw, 27); }
@@ -63,8 +63,8 @@ export class Stars {
       if (playing && (d < reach || s.pull)) { s.pull += dt * 2.6; const k = Math.min(1, s.pull * s.pull + dt * 7); s.x += dx * k; s.y += dy * k; s.z += dz * k; }
       if (playing && (d < .95 || s.pull > 1)) { this.list.splice(i, 1); this.burst(b, '#ffb52a', 20, 3.6); onCollect(); continue; }
       const k = Math.min(1, Math.max(0, s.born * 2)) * (1 - Math.min(.6, s.pull * .6)), o = this.o; if (!k) continue;
-      o.position.set(s.x, s.y + Math.sin(t * 1.7 + i) * .14, s.z); o.rotation.set(0, yaw + Math.sin(t * 1.5 + s.born) * .6, Math.sin(t + s.z) * .12); o.scale.setScalar(k * 1.15); o.updateMatrix(); this.mesh.setMatrixAt(n, o.matrix);
-      o.position.toArray(H.p, n * 3); H.c.set([1, .55, .1], n * 3); H.s[n * 2] = 3.9 * k * (1 + .1 * Math.sin(t * 3 + i * 2)); H.s[n * 2 + 1] = .5 * Math.min(1, .35 + d / 30); n++;
+      o.position.set(s.x, s.y + Math.sin(t * 1.7 + i) * .14, s.z); o.rotation.set(0, yaw + Math.sin(t * 1.5 + s.born) * .6, Math.sin(t + s.z) * .12); o.scale.setScalar(k * .82); o.updateMatrix(); this.mesh.setMatrixAt(n, o.matrix);
+      o.position.toArray(H.p, n * 3); H.c.set([1, .55, .1], n * 3); H.s[n * 2] = 2.7 * k * (1 + .1 * Math.sin(t * 3 + i * 2)); H.s[n * 2 + 1] = .5 * Math.min(1, .35 + d / 30); n++;
     }
     this.mesh.count = n; this.mesh.instanceMatrix.needsUpdate = true; H.done();
     const S = this.spark; this.bits.forEach((q, i) => {

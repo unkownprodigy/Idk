@@ -1,6 +1,7 @@
 // The land. It is a 768 m square that joins up with itself on every side, so Nana can fly for ever and never meet an edge.
 import * as THREE from '../vendor/three.module.min.js';
 import { rng, C } from './geo.js';
+import { nature, stack } from './nature.js';
 
 export const W = 768;            // size of the repeating world
 const N = 256, STEP = W / N;     // height samples
@@ -72,72 +73,87 @@ export function surfaceAt(x, z) {
   return d < 1.1 ? Math.max(h, p.y) : h;
 }
 
-// Where each kind of flower grows: 0 to 1 for daisies, pinks, blues.
-export function meadow(x, z) {
-  return [0, 1, 2].map(k => smooth(-.02, .34, noise(x, z, 13 + k * 2, 5 + k)));
-}
+// Where each kind of flower grows: 0 to 1, in drifts.
+export function meadow(x, z) { return [0, 1, 2].map(k => smooth(.1, .5, noise(x, z, 11 + k * 2, 5 + k) + noise(x, z, 47, 8 + k) * .45)); }
 
-const G = { mid: C('#86bb55'), deep: C('#5fa248'), sun: C('#b9d268'), shore: C('#c9b27a'), bed: C('#5d7f5a'), daisy: C('#e9efc0'), pink: C('#e7a3b4'), blue: C('#98a8dc') };
+/** How deep into woodland a place is. The home knoll, its pond and the way out are left open. */
+export function wood(x, z) {
+  const hx = near(x, 0), hz = near(z, 0), open = Math.min(smooth(34, 62, Math.hypot(hx - 30, hz + 6)), hz > 0 && hz < 120 ? smooth(16, 34, Math.abs(hx)) : 1);
+  return smooth(.1, .3, noise(x, z, 6, 7) + noise(x, z, 17, 9) * .35) * smooth(1.35, 2, pondAt(x, z)[0]) * open;
+}
+/** A worn footpath that wanders through the country. */
+export const path = (x, z) => 1 - smooth(.006, .032, Math.abs(noise(x, z, 5, 12) + noise(x, z, 19, 3) * .12));
+
+// Gentle differences in the colour of the turf: lush, dry and ordinary. Half brightness stands for "no change".
+const G = { mid: C('#b9bda0'), lush: C('#93ad7e'), dry: C('#d6c795') };
 function ground(x, z, out) {
-  const a = noise(x, z, 9, 3), b = noise(x, z, 31, 4), [d] = pondAt(x, z), m = meadow(x, z);
-  out.copy(G.mid).lerp(G.deep, smooth(0, .7, a + b * .5)).lerp(G.sun, smooth(.02, .7, -a + b * .45));
-  out.lerp(G.daisy, m[0] * .2).lerp(G.pink, m[1] * .2).lerp(G.blue, m[2] * .18);
-  if (d < 1.5) out.lerp(G.shore, 1 - smooth(1.02, 1.32, d + b * .15));
-  if (d < 1) out.lerp(G.bed, smooth(1, .7, d));
+  const a = noise(x, z, 9, 3), b = noise(x, z, 31, 4), [d] = pondAt(x, z);
+  out.copy(G.mid).lerp(G.lush, smooth(0, .6, a + b * .6)).lerp(G.dry, smooth(.05, .7, -a + b * .5) * .85); if (d < 2) out.lerp(G.lush, .7 * (1 - smooth(1.2, 2, d)));
   return d;
 }
 
 /** Textures the grass and flowers read on the graphics card, so thousands can follow the ground for free. */
 export const maps = (() => {
-  const h = new Uint16Array(N * N * 4), g = new Uint8Array(N * N * 4), f = new Uint8Array(N * N * 4), c = new THREE.Color();
+  const h = new Uint16Array(N * N * 4), g = new Uint8Array(N * N * 4), f = new Uint8Array(N * N * 4), w = new Uint8Array(N * N * 4), c = new THREE.Color();
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const k = (j * N + i) * 4, x = i * STEP, z = j * STEP, d = ground(x, z, c), m = meadow(x, z), dry = smooth(1.15, 1.35, d);
-    h[k] = THREE.DataUtils.toHalfFloat(H(i, j));
-    c.convertLinearToSRGB(); g[k] = c.r * 255; g[k + 1] = c.g * 255; g[k + 2] = c.b * 255; g[k + 3] = dry * 255;
-    for (let q = 0; q < 3; q++) f[k + q] = m[q] * dry * 255;
-    f[k + 3] = 255;
+    const k = (j * N + i) * 4, x = i * STEP, z = j * STEP, [d, p] = pondAt(x, z), n = noise(x, z, 64, 2) * .2, q = path(x, z), shore = 1 - smooth(1.04, 1.34, d + n), steep = Math.hypot(H(i + 1, j) - H(i - 1, j), H(i, j + 1) - H(i, j - 1)) / (2 * STEP);
+    ground(x, z, c); const grow = (1 - q) * smooth(1.06, 1.3, d + n * .7), m = meadow(x, z), trees = wood(x, z);
+    h[k] = THREE.DataUtils.toHalfFloat(H(i, j)); h[k + 1] = THREE.DataUtils.toHalfFloat(d < 1.6 ? p.y : -99); h[k + 2] = THREE.DataUtils.toHalfFloat(H(i + 1, j) - H(i - 1, j)); h[k + 3] = THREE.DataUtils.toHalfFloat(H(i, j + 1) - H(i, j - 1));
+    g[k] = c.r * 255; g[k + 1] = c.g * 255; g[k + 2] = c.b * 255; g[k + 3] = grow * 255;
+    for (let r = 0; r < 3; r++) f[k + r] = m[r] * grow * (1 - trees) * 255; f[k + 3] = trees * grow * 255;
+    w[k] = trees * 255; w[k + 1] = shore * 255; w[k + 2] = Math.max(q * .95, smooth(.55, .9, steep)) * 255; w[k + 3] = 255;
   }
-  const tex = (data, type, srgb) => {
-    const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, type);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter;
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    t.needsUpdate = true; return t;
-  };
-  return { height: tex(h, THREE.HalfFloatType), ground: tex(g, THREE.UnsignedByteType, true), flowers: tex(f, THREE.UnsignedByteType), texel: N };
+  const tex = (data, type) => { const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, type); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+  return { height: tex(h, THREE.HalfFloatType), ground: tex(g, THREE.UnsignedByteType), flowers: tex(f, THREE.UnsignedByteType), surface: tex(w, THREE.UnsignedByteType), texel: N };
 })();
 
-function grassTexture() {
-  const s = 512, cv = document.createElement('canvas'); cv.width = cv.height = s;
-  const g = cv.getContext('2d'), r = rng(3);
-  g.fillStyle = '#e4e4e4'; g.fillRect(0, 0, s, s); g.lineCap = 'round';
-  for (let i = 0; i < 5200; i++) {
-    const x = r() * s, y = r() * s, l = 7 + r() * 15, a = -Math.PI / 2 + (r() - .5) * 1.5, v = 185 + r() * 70 | 0;
-    g.strokeStyle = `rgba(${v},${v},${v * .95 | 0},.6)`; g.lineWidth = 1.5 + r() * 2;
-    for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) {
-      if (x + ox < -20 || x + ox > s + 20 || y + oy < -20 || y + oy > s + 20) continue;
-      g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + Math.cos(a) * l, y + oy + Math.sin(a) * l); g.stroke();
-    }
-  }
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return t;
+/** Darken the ground beneath trees and rocks, where the open sky cannot reach. */
+export function shadeGround(list) {
+  const a = maps.surface.image.data, k = new Float32Array(N * N).fill(1);
+  for (const t of list) { const R = t.r * 1.15, n = Math.ceil(R / STEP); for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const gi = Math.round(t.x / STEP) + i, gj = Math.round(t.z / STEP) + j, d = Math.hypot(gi * STEP - t.x, gj * STEP - t.z) / R; if (d < 1) { const q = (gj & (N - 1)) * N + (gi & (N - 1)); k[q] *= 1 - .5 * (1 - d * d); } } }
+  for (let i = 0; i < N * N; i++) a[i * 4 + 3] = Math.max(.3, k[i]) * 255; maps.surface.needsUpdate = true;
 }
 
+/** A lid over the woods: she flies over the treetops rather than through them. */
+const roof = new Float32Array(N * N).fill(-99);
+export function raiseRoof(trees) {
+  for (const t of trees) { const n = 5, gi = Math.round(t.x / STEP), gj = Math.round(t.z / STEP), top = t.y + t.top + 1.6; for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) if (i * i + j * j <= n * n) { const q = ((gj + j) & (N - 1)) * N + ((gi + i) & (N - 1)); roof[q] = Math.max(roof[q], top); } }
+}
+export function floorAt(x, z) { return Math.max(surfaceAt(x, z), roof[(Math.round(z / STEP) & (N - 1)) * N + (Math.round(x / STEP) & (N - 1))]); }
+
+const LAYERS = ['g_grass', 'g_forest', 'g_leaves', 'g_shore', 'g_dirt'];
 /** Ground tiles. Each has x/z and is moved every frame to its copy nearest the bird. */
-export function buildTerrain(scene) {
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: grassTexture() }), tiles = [], c = new THREE.Color(), n = new THREE.Vector3();
+export function buildTerrain(scene, mobile) {
+  const mat = nature(new THREE.MeshStandardMaterial({ roughness: 1 }), {
+    key: 'land', uniforms: { uA: { value: stack(LAYERS, 1024, true) }, uN: { value: stack(LAYERS.map(n => n + '_n'), mobile ? 512 : 1024, false) }, uG: { value: maps.ground }, uS: { value: maps.surface } },
+    vHead: 'varying vec3 vAt;', after: 'vAt = (modelMatrix * vec4(transformed, 1.)).xyz;',
+    fHead: `varying vec3 vAt; uniform mediump sampler2DArray uA, uN; uniform sampler2D uG, uS; vec3 landN; float landAO, landWet; uniform sampler2D uShadeMap;
+      vec4 pick(sampler2DArray t, float l, vec2 p, vec2 x, vec2 y){ return textureGrad(t, vec3(p, l), x, y); }`,
+    swap: [['#include <map_fragment>', `{
+      vec2 w = vAt.xz, m = w / ${W}. + ${(.5 / N).toFixed(8)}; vec4 s = texture2D(uS, m); float d = length(vViewPosition), rough1 = texture2D(uShadeMap, w / 24.).r, rough2 = texture2D(uShadeMap, w / 96.).r;
+      // Each surface is laid twice, at two sizes and turned, so the eye never finds the repeat.
+      vec2 p = w / 3.2, q = vec2(w.y, -w.x) / 12., px = dFdx(p), py = dFdy(p), qx = dFdx(q), qy = dFdy(q); float far = clamp(smoothstep(12., 70., d) * .75 + smoothstep(.45, .62, rough1) * .35, 0., .9);
+      float leafy = s.r * smoothstep(.38, .56, rough1 * .6 + rough2 * .45), k[5]; k[1] = smoothstep(.15, .6, s.r + rough1 - .5) * (1. - leafy) + .55 * smoothstep(.6, .72, rough2) * (1. - s.r); k[2] = leafy; k[3] = smoothstep(.2, .7, s.g + (rough1 - .5) * .7); k[4] = smoothstep(.25, .75, s.b + (rough1 - .5) * .8) * (1. - k[3]); k[0] = max(0., 1. - k[1] - k[2]);
+      float over = max(k[3], k[4]); k[0] *= 1. - over; k[1] *= 1. - over; k[2] *= 1. - over;
+      // Blend by height: pebbles and leaves sit on top, grass fills the gaps.
+      vec3 c = vec3(0.), n = vec3(0.); float t = 0.; for (int i = 0; i < 5; i++) if (k[i] > .02) { float l = float(i); vec3 a = mix(pick(uA, l, p, px, py).rgb, pick(uA, l, q, qx, qy).rgb, far); float h = k[i] * (.35 + dot(a, vec3(2.2))); h *= h; c += a * h; n += (mix(pick(uN, l, p, px, py).xyz, pick(uN, l, q, qx, qy).xyz, far) * 2. - 1.) * h; t += h; }
+      c /= t; n /= t; vec3 tintv = texture2D(uG, m).rgb * 2.; c *= mix(vec3(1.), tintv * vec3(.80, .92, .62), clamp(k[0] + k[1] * .5, 0., 1.)) * (.78 + .44 * rough2); { float f1 = texture2D(uShadeMap, w / 410.).r, f2 = texture2D(uShadeMap, w.yx / 41.).r, f = smoothstep(.40, .60, f1 * .45 + f2 * .55); c *= mix(vec3(1.), mix(vec3(.74, .84, .74), vec3(1.30, 1.16, .86), f), .8 * (1. - over) * (1. - leafy)) * (.86 + .5 * (texture2D(uShadeMap, w / 5.3).r - .22)); }
+      float soak = max(uCloud.w * .8, smoothstep(.35, .95, s.g)); landWet = soak; c *= 1. - .48 * soak; landAO = s.a; landN = normalize(vec3(n.x, n.z * 1.1 + .15, -n.y)); diffuseColor.rgb = c; }`],
+    ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(1., .42, landWet * smoothstep(.0, .4, landN.y));'],
+    ['#include <normal_fragment_maps>', '{ vec3 g = normalize(transpose(mat3(viewMatrix)) * normal); normal = normalize(mat3(viewMatrix) * normalize(vec3(g.x + landN.x * 1.1, g.y * landN.y, g.z + landN.z * 1.1))); }']],
+    end: 'reflectedLight.indirectDiffuse *= landAO; reflectedLight.directDiffuse *= mix(1., landAO, .45 * smoothstep(38., 62., length(vViewPosition)));',
+  }), tiles = [], n = new THREE.Vector3();
   for (let cj = 0; cj < CELLS; cj++) for (let ci = 0; ci < CELLS; ci++) {
-    const pos = [], nor = [], col = [], uv = [], idx = [];
+    const pos = [], nor = [], idx = [];
     for (let j = 0; j <= SEG; j++) for (let i = 0; i <= SEG; i++) {
       const gi = ci * SEG + i, gj = cj * SEG + j;
       pos.push((i - SEG / 2) * STEP, H(gi, gj), (j - SEG / 2) * STEP);
       n.set(H(gi - 1, gj) - H(gi + 1, gj), STEP * 2, H(gi, gj - 1) - H(gi, gj + 1)).normalize(); nor.push(n.x, n.y, n.z);
-      ground(gi * STEP, gj * STEP, c); col.push(c.r, c.g, c.b);
-      uv.push(i / SEG * 12, j / SEG * 12);
       if (i < SEG && j < SEG) { const q = j * (SEG + 1) + i, w = q + SEG + 1; idx.push(q, w, q + 1, q + 1, w, w + 1); }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    g.setIndex(idx);
     const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; scene.add(mesh);
     tiles.push({ mesh, x: (ci + .5) * CELL, z: (cj + .5) * CELL });
   }

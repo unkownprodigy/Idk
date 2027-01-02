@@ -51,9 +51,9 @@ export function merge(list) {
 }
 
 /** A tube that narrows along its length: trunks, branches, legs. */
-export function taperTube(points, r0, r1, seg = 10, radial = 8, lump = 0) {
+export function taperTube(points, r0, r1, seg = 10, radial = 8, lump = 0, grain = [1, .5]) {
   const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
-  const f = curve.computeFrenetFrames(seg), pos = [], idx = [], P = new THREE.Vector3();
+  const f = curve.computeFrenetFrames(seg), pos = [], uv = [], idx = [], P = new THREE.Vector3(), long = curve.getLength();
   for (let i = 0; i <= seg; i++) {
     const t = i / seg; curve.getPointAt(t, P);
     const r = r0 + (r1 - r0) * t;
@@ -61,10 +61,11 @@ export function taperTube(points, r0, r1, seg = 10, radial = 8, lump = 0) {
       const a = j / radial * Math.PI * 2, k = r * (1 + lump * Math.sin(a * 3 + i * 1.3) + lump * .6 * Math.sin(a * 5 - i * 2.1));
       const c = Math.cos(a) * k, s = Math.sin(a) * k, n = f.normals[i], b = f.binormals[i];
       pos.push(P.x + n.x * c + b.x * s, P.y + n.y * c + b.y * s, P.z + n.z * c + b.z * s);
+      uv.push(j / radial * grain[0], t * long * grain[1]);
       if (i < seg && j < radial) { const q = i * (radial + 1) + j, w = q + radial + 1; idx.push(q, q + 1, w, w, q + 1, w + 1); }
     }
   }
-  const g = new THREE.BufferGeometry();
+  const g = new THREE.BufferGeometry(); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
@@ -86,8 +87,3 @@ export function feather(len, width, root, tip, camber = .12) {
   g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
-
-export const time = { value: 0 };
-
-/** Two-sided leaves and feathers should be lit as one soft shape, so do not flip normals on their backs. */
-export const SOFT_NORMAL = 'vec3 normal = normalize( vNormal );\nvec3 nonPerturbedNormal = normal;';
