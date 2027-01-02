@@ -43,7 +43,7 @@ h1 { font-weight: 900; font-size: clamp(54px, min(9.5vw, 20vh), 138px); line-hei
 .turn.down { background: var(--gold); transform: scale(.95); }
 #left { left: calc(22px + var(--l)); } #right { right: calc(22px + var(--r)); }
 
-.sheet { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: calc(14px + var(--t)) 14px calc(14px + var(--b)); background: #17402a66; overflow-y: auto; touch-action: pan-y; }
+.sheet { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: calc(10px + var(--t)) calc(12px + var(--r)) calc(10px + var(--b)) calc(12px + var(--l)); background: #17402a66; overflow-y: auto; touch-action: pan-y; }
 .card { width: min(560px, 100%); display: grid; gap: 15px; padding: 28px 24px; border-radius: 36px; background: #ffefcf; box-shadow: 0 18px 50px #17402a66; }
 h2 { font-size: 40px; line-height: 1.1; font-weight: 800; text-align: center; margin-bottom: 4px; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; text-align: left; min-height: 72px; padding: 12px 18px 9px; border-radius: 22px; background: #fffdf6; font-size: 25px; touch-action: pan-y; }
@@ -69,4 +69,20 @@ h2 { font-size: 40px; line-height: 1.1; font-weight: 800; text-align: center; ma
   .card { width: min(720px, 100%); padding: 18px; gap: 10px; } h2 { font-size: 30px; }
   #settings .card { grid-template-columns: 1fr 1fr; width: min(800px, 100%); gap: 10px 12px; } #settings h2 { grid-column: 1 / -1; margin: 0; } .row { min-height: 62px; font-size: 21px; padding: 8px 14px 6px; } .row small { font-size: 16px; }
 }
+/* Phones: everything in Settings fits on one screen, with Done always in sight. */
+@media (max-width: 600px), (max-height: 500px) {
+  #settings .card { padding: 14px 14px 18px; gap: 8px; border-radius: 28px; } #settings h2 { font-size: 30px; margin: 0; } #settings small { display: none; }
+  #settings .row { min-height: 60px; padding: 5px 12px 3px 16px; font-size: 21px; line-height: 1.15; border-radius: 18px; gap: 8px; } #settings .big { min-height: 58px; padding-block: 10px 6px; }
+}
+@media (orientation: landscape) and (max-height: 500px) { #settings .row { min-height: 54px; } #settings #close-settings { grid-column: 1 / -1; min-height: 50px; } #settings h2 { font-size: 26px; } }
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 680px) { .gift { font-size: 16px; padding: 7px 14px 4px; right: calc(12px + var(--r)); bottom: calc(10px + var(--b)); } }
+@media (orientation: portrait) and (max-height: 620px) { #play { min-height: 78px; font-size: 40px; } .stack { gap: 14px; } .pair .big { min-height: 58px; } h1 { font-size: 46px; } }
+/* iPad: bigger buttons and words to suit the bigger screen. */
+@media (pointer: coarse) and (min-width: 700px) and (min-height: 600px) {
+  .big { min-height: 84px; font-size: 32px; } .stack { width: min(560px, 46vw); gap: 24px; } #play { min-height: 132px; font-size: 62px; } .pair .big { font-size: 30px; } #total, .gift { font-size: 26px; }
+  .card { width: min(700px, 100%); padding: 34px; gap: 18px; } h2 { font-size: 50px; } .row { min-height: 88px; font-size: 31px; padding-inline: 24px; } .row small { font-size: 23px; }
+  #score { min-height: 84px; font-size: 50px; } #score svg { width: 56px; height: 56px; } #say { font-size: 36px; max-width: min(760px, 92vw); } .turn { width: 156px; height: 156px; } .turn svg { width: 92px; height: 92px; }
+}
+@media (pointer: coarse) and (orientation: portrait) and (min-width: 700px) { .stack { width: min(600px, 80vw); } #say { top: calc(128px + var(--t)); } }
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 900px) and (min-height: 600px) { #say { max-width: 50vw; } .row { min-height: 76px; } .card { gap: 12px; padding: 24px 30px; } #settings .card { grid-template-columns: 1fr 1fr; width: min(1000px, 100%); gap: 16px; } #settings h2, #close-settings { grid-column: 1 / -1; } #settings .row { min-height: 116px; } }
 @media (prefers-reduced-motion: reduce) { #score.pop svg { animation: none; } #say, #loading, .big { transition: none; } }

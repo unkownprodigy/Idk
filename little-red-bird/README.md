@@ -39,7 +39,7 @@ The trees are grown by code, twig by twig. The bird and every sound are made by 
 | `js/plants.js` | grass, flowers, ferns, fallen leaves, mossy rocks, logs, sticks, reeds, lily pads |
 | `js/scenery.js` | water and reflections, fences, title-screen branch, drifting leaves, butterflies, distant birds |
 | `js/stars.js` | golden stars, always laid ahead of the bird, and sparkles |
-| `js/audio.js` | the music-box waltz, birdsong, breeze, wing beats, chimes |
+| `js/audio.js` | a slow piano lullaby, birdsong, breeze, rain, wing beats, chimes |
 | `js/geo.js` | model-building helpers |
 
 Phones get less grass and smaller shadows from the start, and a device that still struggles has detail lowered by itself.

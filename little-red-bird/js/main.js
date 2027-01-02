@@ -102,6 +102,8 @@ async function boot(models) {
     else if (k === 'ArrowRight' || k === 'KeyD') { e.preventDefault(); input.keyR = true; if (hint === 1) nextHint(); }
   });
   addEventListener('keyup', e => { const k = e.code; if (['Space', 'ArrowUp', 'KeyW'].includes(k)) input.held = false; if (k === 'ArrowLeft' || k === 'KeyA') input.keyL = false; if (k === 'ArrowRight' || k === 'KeyD') input.keyR = false; });
+  // iPhones and iPads only allow sound once a finger lifts.
+  for (const e of ['touchend', 'pointerup', 'click']) document.addEventListener(e, () => { if (sound.ctx?.state !== 'running') sound.start(); }, { passive: true });
   addEventListener('blur', release);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); sound.sleep(document.hidden); });
 
@@ -172,7 +174,7 @@ async function boot(models) {
   /* ---------- Size and picture quality: eased down by itself on slower devices ---------- */
   let stale = true, ratio = Math.min(devicePixelRatio || 1, mobile ? 1.6 : 2), slowFor = 0, level = 0;
   function resize() { const w = innerWidth, h = innerHeight; tall = h > w; camera.aspect = w / h; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); stale = true; for (const d of [stars.halo, stars.spark]) d.mat.uniforms.px.value = h * ratio * .9; }
-  addEventListener('resize', resize); canvas.addEventListener('webglcontextrestored', () => { stale = true; });
+  addEventListener('resize', resize); addEventListener('orientationchange', () => { for (const t of [100, 400, 900]) setTimeout(resize, t); }); canvas.addEventListener('webglcontextrestored', () => { stale = true; });
   function watchSpeed(raw) { if (raw > .2) return; slowFor = raw > 1 / 28 ? slowFor + raw : Math.max(0, slowFor - raw * 2); if (slowFor > 2 && level < 4) { level++; slowFor = 0; ratio = Math.max(.75, ratio * .82); { const f = [1, .75, .55, .4, .28][level]; plants.setDetail(f); trees.setDetail(Math.max(.5, f)); } if (level === 4) renderer.shadowMap.autoUpdate = false, renderer.shadowMap.needsUpdate = true; resize(); } }
 
   const dir = new THREE.Vector3(); let last = performance.now();
