@@ -44,6 +44,9 @@ export const TROPHIES = [
   ['sweet', 'Spirit level', 'Hold the perfect balance for 11 seconds', stat('sweet'), 11, 2000],
   ['tape', 'Finisher', 'Break the tape 5 times', stat('tapes'), 5, 1000],
   ['kit', 'Fully loaded', 'Fit 6 parts to one bike', stat('parts'), 6, 1200],
+  ['peak', 'Top of the world', 'Ride to the summit', s => +!!s.spots?.includes('summit'), 1, 500],
+  ['map', 'Been everywhere', 'Find all 12 places round Coast City', s => s.spots?.length || 0, 12, 3000],
+  ['moto', 'Holeshot', 'Win gold at the motocross park', s => s.mx?.medal || 0, 3, 2000],
 ].map(([id, name, about, has, need, cash]) => ({ id, name, about, has, need, cash }));
 // Those he has just earned. Marks them as his.
 export function earned(save) {

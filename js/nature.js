@@ -95,6 +95,7 @@ export class Field {
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${THROUGH('1.1,1.,.45', '.5*vUp')}`);
     };
+    m.customProgramCacheKey = () => `field${x0},${z0},${side}`;
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;

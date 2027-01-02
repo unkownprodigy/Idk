@@ -78,6 +78,9 @@ The garage also has a BMX with no motor, a quad, a mini bike, and a rusty barn f
 
 ## On foot
 
+Round the city (`js/outlands.js` for the ground, `js/outlook.js` for how it looks) there is a mountain with a trail over the top, woods, a motocross
+park with timed laps, an island behind a line of floating ramps, and a sea with a swell. `js/explore.js` has the 12 places to find and the map.
+
 He can get off anywhere (not in a mission or with the police behind him) and walk: through the city, to the beach and
 the pier, up on the roofs. Everybody can be talked to. There are 52 written characters, each with their own recorded lines; the rest of the
 crowd says the same lines under other names, higher or lower and quicker or slower. Many have an errand: fetch, deliver, hold a wheelie, land a flip.

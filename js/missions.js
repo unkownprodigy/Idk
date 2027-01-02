@@ -2,6 +2,7 @@
 // free of all this. No graphics in here, so tests/ can run it.
 import { AVENUES, CROSS } from './town.js';
 import { TRAIL } from './land.js';
+import { CLIMB, TRACK, ROUND } from './outlands.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const [WEST, EAST] = AVENUES, LANE = 7; // riders keep to the right, as everybody does
@@ -95,6 +96,9 @@ export const JOBS = [
   { id: 'j28', title: 'Drag night: Rico', hour: 2, drag: true, goal: ['race', 1], text: 'Quarter mile. Burn the tire warm before the green light', gates: [[1207, 0]], rival: 'Rico', pace: 0.9, cash: 900 },
   { id: 'j29', title: 'Drag night: Roxy', hour: 0, drag: true, goal: ['race', 1], text: 'Quarter mile. A hot tire pulls away harder', gates: [[1207, 0]], rival: 'Roxy', pace: 0.96, cash: 1400 },
   { id: 'j30', title: 'Drag night: Kane', hour: 4, drag: true, goal: ['race', 1], text: 'Quarter mile in the storm. Make the start count', gates: [[1207, 0]], rival: 'Kane', pace: 1.01, cash: 2500 },
+  { id: 'j31', title: 'To the top', hour: 1, open: true, from: [...CLIMB[2], facing(CLIMB[2], CLIMB[6])], goal: ['gates', 9], text: 'Up the mountain trail to the summit', gates: Array.from({ length: 9 }, (_, i) => CLIMB[16 + i * 19]), time: 75, par: 50, cash: 1200 },
+  { id: 'j32', title: 'Moto', hour: 0, open: true, from: [...TRACK[4], facing(TRACK[4], TRACK[8])], goal: ['gates', 15], text: 'One lap of the motocross park', gates: Array.from({ length: 15 }, (_, i) => TRACK[(28 + i * 27) % TRACK.length]), time: 110, par: Math.ceil(ROUND / 40), cash: 1200 },
+  { id: 'j33', title: 'Island hopping', hour: 0, open: true, from: [420, 600, -Math.PI / 2], goal: ['gates', 5], text: 'Out to the lighthouse island, over the sea', gates: [[640, 600], [840, 650], [1180, 650], [1390, 640], [1540, 640]], time: 50, par: 32, cash: 1500 },
 ];
 const TALE = STORY.flatMap(c => c.jobs);
 export const find = id => TALE.find(j => j.id === id) || JOBS.find(j => j.id === id);

@@ -54,6 +54,7 @@ import { Thrills, WORD } from './thrills.js';
 import { Finery } from './finery.js';
 import { rain, storm, snow, veil, flash as bolt, grime, soak, scuff as scars, Shower, Snowfall } from './nature.js';
 import { Round, clockOf, gift, claim, GIFTS, has as step_, improve } from './extras.js';
+import { Explore, PLACES_, FIND, ALL_, drawMap, tapped } from './explore.js';
 import { Verge, Ghost, underLight } from './verge.js';
 import { Tape, CAMERAS } from './tape.js';
 import { Phone } from './phone.js';
@@ -2308,6 +2309,7 @@ function bind(id) {
 padMenus({ page: () => page, map: () => save.pad.map, turn: (x, y, near) => { if (!orbit) return; orbit.turn -= x * 0.04; orbit.tilt = clamp(orbit.tilt + y * 0.025, -0.25, 1.4); orbit.far = clamp(orbit.far * (1 - near * 0.025), 5, 40); placeCamera(0); paint(); }, view: () => look((view + 1) % (EYES + 1)), eyes: () => look(),
   back: () => { if (page !== home()) back(); else if (page === 'pause') pause(false); },
   pause: () => { if (mode !== 'menu') pause(!paused); else if (page === 'title' && ready) begin(); } });
+$('near_').addEventListener('click', e => { const r = $('near_').getBoundingClientRect(), p = tapped((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); if (p) { click(0.5); goNear(p.id); } });
 if (desktop) { document.body.classList.add('desktop'); $('filled').hidden = false; $('filled').setAttribute('aria-checked', desktop.filled); desktop.onfill(on => $('filled').setAttribute('aria-checked', on)); }
 // Keeps the light and its shadows on him.
 const follow = dt => world.follow(mode === 'crash' ? doll.now.pelvis : axle(floor()), free ? here.yaw : road.place(d).yaw, free ? dt : undefined, view === 2 ? Math.PI / 2 + 0.09 : cine * 0.55); // seen from the side, it moves round behind him
@@ -2320,7 +2322,7 @@ function aside() {
   else if (paused) { placeCamera(0); paint(); }
 }
 function drawPage() {
-  if (page === 'maps') drawMaps();
+  if (page === 'maps') drawMaps(); else if (page === 'nearmap') drawNear();
   const n = save.stats;
   $('rydpill').hidden = $('ryds').hidden = !shop.open;
   { const n = wallet(save).have.toLocaleString('en-US'); for (const id of ['rydpill', 'ryds', 'ryds2']) $(id).querySelector('b').textContent = n; for (const id of ['rydpill', 'ryds']) $(id).setAttribute('aria-label', `${n} Ryder Tokens. Open the shop`); }
@@ -2484,6 +2486,7 @@ $('menus').addEventListener('click', e => {
   if (b.dataset.job) { asked = b.dataset.job; if (page !== 'result') trail.push(page); return show('brief'); }
   if (b.dataset.power) { if (DEMO) { trail.push(page); return show('full'); } save.powers[b.dataset.power] = !save.powers[b.dataset.power]; store(); drawPage(); $('powers').querySelector(`[data-power=${b.dataset.power}]`).focus({ preventScroll: true }); if (paused) { empower(0); paint(); } return; }
   if (b.dataset.fun) { save.fun[b.dataset.fun] = !save.fun[b.dataset.fun]; modes(); store(); return drawPage(); }
+  if (b.dataset.near) return goNear(b.dataset.near);
   if (b.id === 'start') return begin();
   if (b.id === 'roam' && DEMO) { trail.push(page); return show('full'); }
   if (b.id === 'roam') { trail.push(page); return show('maps'); }
@@ -3087,7 +3090,8 @@ function trophies() {
   celebrate(2, !DEMO);
 }
 function watch(dt) {
-  trophies(); street_(); { const on = abroad.on && mode !== 'menu'; write('street', on ? abroad.trouble && abroad.edge(here.x, here.z) ? 'Loading the road ahead' : streetNow : ''); }
+  trophies(); street_(); { const on = abroad.on && mode !== 'menu'; write('street', on ? abroad.trouble && abroad.edge(here.x, here.z) ? 'Loading the road ahead' : streetNow : mode === 'ride' ? explore.line : ''); }
+  if (!abroad.on && mode === 'ride' && !job && !game) exploring(dt); else explore.lap = null;
   along_(dt); thrill(dt); nature_(dt);
   const spot = rearSpot(0.9);
   if (mode === 'ride' && !ride.air) spot.y = floor() + 0.95; else spot.copy(bike.rear.getWorldPosition(V(0, 0, 0)));
@@ -3143,6 +3147,29 @@ function settled() {
   store();
   pause(true);
   show('result');
+}
+// Places to find round the city, and laps of the motocross park.
+const explore = new Explore(save);
+function exploring(dt) {
+  const [px, pz] = free ? [here.x, here.z] : spotAt(d, x), p = explore.look(dt, px, pz);
+  if (p) {
+    const all = !explore.left; save.cash += FIND + (all ? ALL_ : 0); store();
+    toast(all ? `${p.name}. You found every place!  +$${(ALL_ + FIND).toLocaleString('en-US')}` : `Found: ${p.name}  +$${FIND}`, 'good', all ? 5000 : 2800); if (all) celebrate(6, true); chime([523, 659, 784, 1047]); kaching(0.5); buzz([20, 30, 20]);
+  }
+  const r = free && explore.race(dt, px, pz); if (!r) return;
+  if (r.medal) { save.cash += r.medal.cash; celebrate(4, true); kaching(0.8); } store();
+  toast(r.medal ? `${r.medal.name}! ${clockOf(r.lap)}  +$${r.medal.cash.toLocaleString('en-US')}` : r.best ? `New best lap ${clockOf(r.lap)}` : `Lap ${clockOf(r.lap)}`, 'good', 3600); chime(r.best ? [659, 784, 988, 1319] : [784, 988]);
+}
+function drawNear() {
+  const c = $('near_'), w = innerWidth * Math.min(2, devicePixelRatio) < 900 ? 600 : 760; if (c.width !== w) { c.width = w; c.height = Math.round(w * 4800 / 3800); }
+  const [px, pz, yaw] = free ? [here.x, here.z, here.yaw] : [...spotAt(d, x), wrapAngle(place(d).yaw - heading)];
+  drawMap(c, save, abroad.on ? null : { x: px, z: pz, yaw });
+  $('nearsaid').textContent = `${save.spots.length} of ${PLACES_.length} places found. $${FIND} each for riding there${save.mx.best ? `. Best lap of the park ${clockOf(save.mx.best)}` : ''}`;
+  $('nearby').innerHTML = PLACES_.map(p => `<button data-near="${p.id}"${save.spots.includes(p.id) ? ' class="on"' : ''}>${p.name}</button>`).join('');
+}
+function goNear(id) {
+  const p = PLACES_.find(p => p.id === id); if (!p) return; if (DEMO) { trail.push(page); return show('full'); }
+  elsewhere(() => { begin(true); const [gx, gz, yaw] = p.go; Object.assign(here, { x: gx, z: gz, yaw, bend: 0 }); Object.assign(safe, here, { level: 0 }); settle(); gang.send(); explore.send(id); toast(p.name, '', 1800); });
 }
 function found(i) {
   save.coins.push(i);
@@ -3382,7 +3409,7 @@ setTimeout(function next() {
 }, 1500);
 
 // Used by tests/browser.js
-window.game = { get sky() { return sky; }, blast, crash, hat: n => { give(save, 'head', n); putOn(save, 'head', SHOP.head.findIndex(o => o.name === n)); dressAll(); }, wild, treats, phone, show, stick, play, get playing() { return game; }, G, abroad, fly, get chart() { return chart; }, dressAll, kit, thrills, finery, begin, round, kerbside, ghost, pool, suit, hour, get gold() { return goldCar; }, set goldAt(v) { goldAt = v; }, set film(n) { film_ = n; }, act, honk, flames, fireworks, puffs, trophies, get heading() { return heading; }, set heading(v) { heading = v; }, get kickoff() { return kickoff; }, rewind, remembered, launch, echoes, twister, meteors, get powers() { return { neon, past, charge }; }, paint, walker, rooms, walls, talk, people, furnish, getOff, getOn, dismount, saddle, lift, greet, knocked, FRONTS, get near() { return near; }, get hop() { return hop; }, get fallen() { return fallen; }, get park() { return park; }, fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt, back) { world.tick(dt, camera); tick(dt, back); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
+window.game = { world, get sky() { return sky; }, blast, crash, hat: n => { give(save, 'head', n); putOn(save, 'head', SHOP.head.findIndex(o => o.name === n)); dressAll(); }, wild, treats, phone, show, stick, play, get playing() { return game; }, G, abroad, fly, get chart() { return chart; }, dressAll, kit, thrills, finery, begin, round, kerbside, ghost, pool, suit, hour, get gold() { return goldCar; }, set goldAt(v) { goldAt = v; }, set film(n) { film_ = n; }, act, honk, flames, fireworks, puffs, trophies, get heading() { return heading; }, set heading(v) { heading = v; }, get kickoff() { return kickoff; }, rewind, remembered, launch, echoes, twister, meteors, get powers() { return { neon, past, charge }; }, paint, walker, rooms, walls, talk, people, furnish, getOff, getOn, dismount, saddle, lift, greet, knocked, FRONTS, get near() { return near; }, get hop() { return hop; }, get fallen() { return fallen; }, get park() { return park; }, fleet, streets, tape, lens, scene, remember, again, rider, gang, friends, take: take_, drop, get job() { return job; }, get flow() { return { flow, nitro, moment, bullet }; }, set flow(n) { flow = n; }, beacons, get state() { return { mode, d, x, heading, ride, score, save, cars, ratio, free, here, safe, bike }; }, land, input, world, camera, tick(dt, back) { world.tick(dt, camera); tick(dt, back); }, set(o) { if ('d' in o) d = o.d; if ('x' in o) x = camX = o.x; if ('view' in o) view = o.view; }, render: paint, get page() { return page; }, get body() { return body; }, get doll() { return doll; }, legs, tricks, pause(p) { paused = p; }, halt() { if (mode !== 'menu' && !paused) pause(true); }, info: renderer.info };
 
 // Installable, and playable offline, when hosted on its own site.
 if (self === window.top && 'serviceWorker' in navigator && location.protocol === 'https:') {

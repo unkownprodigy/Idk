@@ -3,6 +3,7 @@
 import { KINDS, RAMPS, RAMP_HALF, EDGE, TUNNEL, profile, gap, locate, place } from './ramps.js';
 import * as town from './town.js';
 import * as out from './beyond.js';
+import * as lands from './outlands.js';
 
 // In a real place far away (globe.js) all of these ask the ground there instead.
 let there = null;
@@ -33,7 +34,8 @@ export const JUMPS = [
     const i = Math.round(at * 28);
     return { x: TRAIL[i][0], z: TRAIL[i][1], yaw: heading(TRAIL[i], TRAIL[(i + 5) % TRAIL.length]), name: kind, kind: KINDS[kind] };
   }),
-  ...[[-53, 924, 0, 'mega'], [42, 212, 0, 'big'], [-49, -232, Math.PI, 'big'], [59, 321, Math.PI, 'mega'], [-25, 1329, 0, 'table'], ...town.STREET_JUMPS].map(([x, z, yaw, kind]) => ({ x, z, yaw, name: kind, kind: KINDS[kind] })),
+  ...[[-53, 924, 0, 'mega'], [42, 212, 0, 'big'], [-49, -232, Math.PI, 'big'], [59, 321, Math.PI, 'mega'], [-25, 1329, 0, 'table'], ...town.STREET_JUMPS, [lands.DROP.x, lands.DROP.z, lands.DROP.yaw, 'mega']].map(([x, z, yaw, kind]) => ({ x, z, yaw, name: kind, kind: KINDS[kind] })),
+  ...lands.FLOATS, // base: how high up it stands, if not on the grass
 ].map(r => ({ ...r, sin: Math.sin(r.yaw), cos: Math.cos(r.yaw) }));
 const FLIGHT = k => k.whole * 3 + 470 + k.tall * 25; // from the foot of a ramp to where the fastest bike comes down, and a bit more
 // Where a point is in a ramp's own terms: u along it, w to its right.
@@ -55,6 +57,7 @@ const o1 = {};
 export function survey() {
   if (there) return there.survey();
   if (grid) return { grid, dirt };
+  lands.survey(JUMPS);
   grid = new Float32Array(NX * NZ); dirt = new Float32Array(NX * NZ);
   // Bare earth along the trail and up to the ramps.
   const mark = (x, z, reach) => {
@@ -121,7 +124,7 @@ export function rampAt(x, z, o) {
     if (Math.abs(o2.w) > RAMP_HALF || o2.u <= 0 || o2.u >= r.kind.whole * 3) continue;
     profile(r.kind, o2.u / 3, o);
     o.yaw = r.road ? place(r.road.d + o2.u).yaw : r.yaw;
-    if (!r.road) o.h -= DROP / 3;
+    if (!r.road) o.h += (r.base ?? -DROP) / 3;
     return r;
   }
   return null;
@@ -135,7 +138,7 @@ export function blocked(ax, az, bx, bz, foot, o) {
     if (Math.abs(bx - r.x) > 60 || Math.abs(bz - r.z) > 60) continue;
     part(r, bx, bz, o4);
     if (Math.abs(o4.w) > RAMP_HALF + BARS || o4.u <= 0 || o4.u >= r.kind.whole * 3) continue;
-    const high = profile(r.kind, o4.u / 3, o5).h - (r.road ? 0 : DROP / 3), yaw = r.road ? place(r.road.d + o4.u).yaw : r.yaw;
+    const high = profile(r.kind, o4.u / 3, o5).h + (r.road ? 0 : (r.base ?? -DROP) / 3), yaw = r.road ? place(r.road.d + o4.u).yaw : r.yaw;
     if (high < foot + 0.4) continue;
     if (rampAt(ax, az, o5) === r && o5.h > high - 0.3) return false; // already up on it
     part(r, ax, az, o5);
@@ -166,7 +169,7 @@ export function ground(x, z, yaw, o) {
   o.b = (up + down - 2 * h) / (E * E) * 3;
   o.soft = 1;
   const at = locate(x, z);
-  if (at.x > EDGE) { const k = out.kind(x, z, at); if (k !== 'paved' && at.x > 33) { o.grip = { grass: 0.62, rock: 0.78, sand: 0.58, sea: 0.5 }[k]; o.rough = { grass: 2.2, rock: 2, sand: 1.8, sea: 1 }[k]; } }
+  if (at.x > EDGE) { const k = out.kind(x, z, at); if (k !== 'paved' && at.x > 33) { o.grip = { grass: 0.62, dirt: 0.8, rock: 0.78, sand: 0.58, sea: 0.5 }[k]; o.rough = { grass: 2.2, dirt: 1.6, rock: 2, sand: 1.8, sea: 1 }[k]; } }
   else if (at.x < -EDGE && outside(z) > 2) {
     const worn = dirt[Math.round((z - Z0) / CELL) * NX + Math.round((x - X0) / CELL)] || 0;
     o.grip = 0.62 + 0.14 * worn; o.rough = 2.6 - 0.8 * worn;
@@ -199,11 +202,18 @@ for (let tries = 0; ROCKS.length < 34 && tries < 4000; tries++) {
   const x = random(-250, 250), z = random(-1720, 1720), size = random(1.5, 4.2);
   if (clear(x, z, 12) && PALMS.every(p => Math.hypot(p.x - x, p.z - z) > 9)) ROCKS.push({ x, z, r: size * 0.92, tall: size * 1.1, turn: random(0, 6.28), size, what: 'Hit a rock' });
 }
-const solid = [...PALMS, ...ROCKS, ...town.POSTS];
+// Everything round and solid, sorted into squares so that there can be a lot of it.
+const PLOT = 64, plots = new Map(), plot = (x, z) => Math.floor(x / PLOT) * 4096 + Math.floor(z / PLOT), put = s => { const k = plot(s.x, s.z), l = plots.get(k); if (l) l.push(s); else plots.set(k, [s]); };
+for (const s of [...PALMS, ...ROCKS, ...town.POSTS, ...lands.TREES, ...lands.STONES, { ...lands.LIGHTHOUSE, r: 7, tall: 1e9, what: 'Into the lighthouse' }]) put(s);
+const solidAt = (x, z, reach, high) => {
+  const r = reach + 8; for (let i = Math.floor((x - r) / PLOT); i <= Math.floor((x + r) / PLOT); i++) for (let j = Math.floor((z - r) / PLOT); j <= Math.floor((z + r) / PLOT); j++) {
+    const l = plots.get(i * 4096 + j); if (l) for (const s of l) if (high < s.tall && Math.abs(s.x - x) < s.r + reach && Math.abs(s.z - z) < s.r + reach && Math.hypot(s.x - x, s.z - z) < s.r + reach) return s;
+  }
+};
 // Whatever solid thing is within `reach` of a point; `high` is how far above the ground it is.
-export const bump = (x, z, reach, high = 0) => there ? there.bump(x, z, reach, high) : solid.find(s => high < s.tall && Math.abs(s.x - x) < s.r + reach && Math.abs(s.z - z) < s.r + reach && Math.hypot(s.x - x, s.z - z) < s.r + reach);
+export const bump = (x, z, reach, high = 0) => there ? there.bump(x, z, reach, high) : solidAt(x, z, reach, high);
 // Something round that was put up in the world: m is where.
-export const plant = ({ elements: e }, r, tall, what) => { solid.push({ x: e[12], z: e[14], r, tall, what }); };
+export const plant = ({ elements: e }, r, tall, what) => { put({ x: e[12], z: e[14], r, tall, what }); };
 const { inTunnel } = out;
 // Whether he would run into something on the way from a to b, and what: sets o.x, o.z to the way out of it.
 // foot: how high his wheels are, in metres. above: how far off the ground he is, in units.

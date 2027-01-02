@@ -11,6 +11,7 @@ import { CROSS } from './town.js';
 import { plant } from './land.js';
 import { KIOSKS } from './units.js';
 import { SEA, WALL, CAPE, shore, sand, cliffs, cover } from './beyond.js';
+import { swell, tide } from './outlands.js';
 export { SEA, WALL, shore, sand };
 
 const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -66,9 +67,12 @@ export function buildCoast({ scene, sandMap, sandN, rock, green, asphalt, square
   }), strand);
 
   // The sea: it runs up the beach and back, breaks in two lines of foam, and mirrors the sky.
-  const water = patch(new THREE.MeshStandardMaterial({ roughness: 0.14, metalness: 0 }), { night, clock, ripple }, 'varying float vDirt; uniform float clock, night; uniform sampler2D ripple; float foam=0.;', {
+  const around = { value: new THREE.Vector4(0, 0, 0, 0) }, sea = own => patch(new THREE.MeshStandardMaterial({ roughness: 0.14, metalness: 0 }), { night, clock, ripple, around }, (own ? '#define OWN\n' : '') + 'uniform vec4 around; varying float vDirt; uniform float clock, night; uniform sampler2D ripple; float foam=0.;', {
     map_fragment: `{
       vec2 p=vSpot.xz;
+      #ifndef OWN
+      if(around.w>0.&&abs(p.x-around.x)<around.z&&abs(p.y-around.y)<around.z) discard; // the swell is drawn there instead
+      #endif
       float h=texture2D(ripple,p/41.+clock*vec2(-.016,.005)).a, h2=texture2D(ripple,p.yx/26.+clock*vec2(.012,-.02)).a, lace=h*.55+h2*.55;
       float run=-9.+7.*sin(clock*.55+p.y*.012+sin(p.y*.05)*.8)+(lace-.5)*5.;
       if(vDirt<run)discard;
@@ -87,10 +91,26 @@ export function buildCoast({ scene, sandMap, sandN, rock, green, asphalt, square
     normal_fragment_maps: `{
       vec2 p=vSpot.xz; float far=length(vViewPosition), k=.5/(1.+far*.0018)*smoothstep(-12.,20.,vDirt);
       vec2 s=(texture2D(ripple,p/41.+clock*vec2(-.016,.005)).xy-.502)+(texture2D(ripple,p.yx/19.+clock*vec2(.016,-.026)).yx-.502)*.8+(texture2D(ripple,p/190.+clock*vec2(-.005,.003)).xy-.502)*1.5;
-      normal=normalize((viewMatrix*vec4(normalize(vec3(-s.x*k*1.6,1.,-s.y*k)),0.)).xyz);
+      normal=normalize((viewMatrix*vec4(normalize(vec3(-s.x*k*1.6,1.,-s.y*k)
+      #ifdef OWN
+      +vec3(vTip.x,0.,vTip.y)
+      #endif
+      ),0.)).xyz);
     }`,
-  }, true);
+  }, true), water = sea(false);
   add(sheet([...WASH, 14, 34, 64, 110, 190, 340, 700, 1500, 2900], zs, (s, z) => [shore(z) + s, s < 0 ? sand(shore(z) + s, z) + 0.09 : SEA + 0.09, s]), water);
+
+  const ROLL = 12, SIDE = phone ? 44 : 72, WIDE = ROLL * SIDE, swellWater = sea(true), compile = swellWater.onBeforeCompile; // squares of ROLL units, that stay put as he moves on
+  swellWater.onBeforeCompile = s => { compile(s); s.vertexShader = 'attribute vec2 tip; varying vec2 vTip;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTip=tip;'); s.fragmentShader = 'varying vec2 vTip;\n' + s.fragmentShader; };
+  const top = sheet(Array.from({ length: SIDE + 1 }, (_, i) => i), Array.from({ length: SIDE + 1 }, (_, i) => i), (x, z) => [x, 0, 0]), waves = new THREE.Mesh(top, swellWater), lift = top.attributes.position, off = top.attributes.dirt, tips = new THREE.BufferAttribute(new Float32Array(lift.count * 2), 2);
+  top.setAttribute('tip', tips); waves.frustumCulled = false; waves.receiveShadow = true; waves.visible = false; group.add(waves);
+  const roll = eye => { // the same swell he rides on, and level at the edge of the sheet
+    const on = eye.x > 380; waves.visible = on; around.value.w = on ? 1 : 0; if (!on) return;
+    const X = Math.round(eye.x / ROLL) * ROLL, Z = Math.round(eye.z / ROLL) * ROLL, H = WIDE / 2; around.value.set(X, Z, H - 0.5, 1);
+    for (let j = 0, k = 0; j <= SIDE; j++) { const z = Z - H + j * ROLL, s = shore(z); for (let i = 0; i <= SIDE; i++, k++) { const x = X - H + i * ROLL, e = Math.min(1, (H - Math.max(Math.abs(x - X), Math.abs(z - Z))) / 90), away = x - s; lift.setXYZ(k, x, away < 0 ? Math.max(sand(Math.max(x, WALL), z) - (x < WALL ? 1 : 0), SEA - 0.5) + 0.09 : SEA + 0.09 + e * swell(x, z), z); off.setX(k, away); } }
+    for (let j = 1, n = SIDE + 1; j < SIDE; j++) for (let i = 1; i < SIDE; i++) { const k = j * n + i; tips.setXY(k, (lift.getY(k - 1) - lift.getY(k + 1)) / (2 * ROLL), (lift.getY(k - n) - lift.getY(k + n)) / (2 * ROLL)); }
+    lift.needsUpdate = off.needsUpdate = tips.needsUpdate = true;
+  };
 
   // The promenade: paving, palms, benches and stalls.
   const walk = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), strips = [[333, 335.4, 0], [335.4, 355.4, 1], [355.4, 357.6, 0]], paveds = [];
@@ -170,7 +190,7 @@ export function buildCoast({ scene, sandMap, sandN, rock, green, asphalt, square
   return {
     group,
     update(dt, camera) {
-      clock.value = (clock.value + dt) % 2000;
+      clock.value = (clock.value + dt) % 2000; tide.t = clock.value; roll(camera.position);
       const near = camera.position.x > -200; // nobody sees it from downtown
       wheel.visible = cabins.visible = near;
       if (!near) return;

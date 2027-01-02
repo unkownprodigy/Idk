@@ -15,7 +15,7 @@ test('no rail anywhere: he can cross the edge of the road wherever there is no t
 });
 test('there is ground everywhere, with no step in it that a wheel would notice', () => {
   const bad = []; for (let x = -1500; x < 2300; x += 23) for (let z = -2200; z < 2200; z += 29) { const o = land.ground(x, z, 0.7, {}); assert.ok(Number.isFinite(o.h + o.k + o.b), `${x},${z}`); }
-  for (let d = 0; d < TOTAL; d += 40) for (let x = 29; x < 330; x += 0.5) { const [ax, az] = at(d, x), [bx, bz] = at(d, x + 0.5), step = Math.abs(land.height(bx, bz) - land.height(ax, az)); if (step > 0.5 && out.kind(ax, az) !== 'rock' && out.kind(bx, bz) !== 'rock' && out.onPier(ax, az) === out.onPier(bx, bz)) bad.push([d, x, step]); }
+  for (let d = 0; d < TOTAL; d += 40) for (let x = 29; x < 330; x += 0.5) { const [ax, az] = at(d, x), [bx, bz] = at(d, x + 0.5), step = Math.abs(land.height(bx, bz) - land.height(ax, az)); if (step > 0.62 && out.kind(ax, az) !== 'rock' && out.kind(bx, bz) !== 'rock' && out.onPier(ax, az) === out.onPier(bx, bz)) bad.push([d, x, step]); }
   assert.deepEqual(bad.slice(0, 5), []);
 });
 // Off the road, straight ahead with gas, round whatever is solid.

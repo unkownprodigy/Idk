@@ -57,7 +57,7 @@ for (const r of land.JUMPS) for (const speed of [45, 60, 75, 90]) {
     const above = (p.s.height - 0.93) * 3 - land.height(p.x, p.z);
     if (land.bump(...at, 0.5, above)) far ||= 'into a palm or a rock';
     far ||= town.box(...at, 0.8, above, {})?.what || '';
-    if (locate(...at).x > 31) far ||= 'off the far side of the road';
+    if (Math.abs(r.x) < 300 && locate(...at).x > 31) far ||= 'off the far side of the road';
     if (down && land.rampAt(...at, {})) far ||= 'on to another ramp';
   }
   assert.equal(far, '', `${r.name} at ${r.x.toFixed(0)}, ${r.z.toFixed(0)}: ${far} at ${speed}`);

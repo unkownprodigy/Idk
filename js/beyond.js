@@ -4,6 +4,7 @@
 import { HALF, TUNNEL, locate, place } from './ramps.js';
 import * as town from './town.js';
 import { KIOSKS } from './units.js';
+import * as lands from './outlands.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const SEA = -7, WALL = 357; // sea level, and x of the promenade's edge
@@ -44,15 +45,16 @@ const DROP = 0.35;
 export function kind(x, z, at = locate(x, z)) {
   if (onPier(x, z) || x > 331 && x <= WALL + 0.6 && Math.abs(z) < HALF + 30) return 'paved';
   if (at.x > 38 && at.x < CAPE.wide && at.d > CAPE.from && at.d < CAPE.to && cliffs(at.d, at.x) > (x > WALL ? Math.max(SEA, sand(x, z)) : -DROP) + 0.1) return 'rock';
-  if (x > WALL) return x > shore(z) ? 'sea' : 'sand';
-  return x < -331 && x > -582 && z < TOP && z > TOP - town.OUT_ROWS * town.PITCH ? 'paved' : 'grass';
+  if (x > WALL) { if (x < shore(z)) return 'sand'; const i = lands.isle(x, z); return i < SEA + 0.1 ? 'sea' : i < SEA + 6 ? 'sand' : 'grass'; }
+  return x < -331 && x > -582 && z < TOP && z > TOP - town.OUT_ROWS * town.PITCH ? 'paved' : lands.worn(x, z) > 0.5 ? 'dirt' : 'grass';
 }
 export function height(x, z, at = locate(x, z)) {
   let h = -DROP * smooth(32, 38, at.x);
   if (onPier(x, z)) return 0.1;
-  if (x > WALL + 0.6) h = Math.max(SEA + 0.1, sand(x, z)); // he rides on top of the sea
+  if (x > WALL + 0.6) h = Math.max(SEA + 0.1 + (x > 500 ? lands.swell(x, z) : 0), sand(x, z), x > 1300 ? lands.isle(x, z) : -99); // he rides on top of the sea
   else if (x > 331 && Math.abs(z) < HALF + 30) h = 0.02;
   else if (x < -331 && x > -582 && z < TOP + 2 && z > TOP - town.OUT_ROWS * town.PITCH) h = paving(x, z);
+  else if (x < -1000 || z > 1790) h += lands.wild(x, z);
   if (at.d > CAPE.from && at.d < CAPE.to && at.x > 38 && at.x < CAPE.wide) h = Math.max(h, cliffs(at.d, at.x));
   return h;
 }

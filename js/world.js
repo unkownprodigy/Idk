@@ -10,6 +10,7 @@ import { night, dusk, dash, lit, LAMP, LAMPLIGHT, CAVE, DEEP, Glows } from './ni
 import { buildCity, facades, Walls, roof } from './city.js';
 import { buildCoast, WALL } from './coast.js';
 import { tower } from './beyond.js';
+import { buildOutlands } from './outlook.js';
 import { buildRoadside } from './roadside.js';
 import { rain, storm, snow, veil, flash, gust, POOL, leafy, dense, Field } from './nature.js';
 import { LOOKS, CROSS, PITCH, SOUTH, NORTH } from './town.js';
@@ -306,14 +307,25 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   const straws = lit(dense(new THREE.MeshStandardMaterial({ map: foliage, color: '#d9d3b4', alphaTest: 0.3, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 1 })), 1, 0, 0.3);
   clump.forEach((g, i) => { const all = scatter(g, straws, tufts[i], false, 40, { until: 420 }); all.children.forEach(m => { m.receiveShadow = true; }); scene.add(all); });
 
-  // Hazy hills beyond the city
-  const ridge = [];
-  for (let i = 0; i <= 64; i++) {
-    const a = Math.PI * (0.44 + 1.12 * i / 64), ends = Math.min(1, i / 9, (64 - i) / 9), tall = ends * (120 + 70 * (Math.sin(a * 3 + 1) + 1) * 0.5 + 46 * Math.abs(Math.sin(a * 11)) + 16 * Math.sin(a * 29)) - 60;
-    ridge.push([[2150, -260], [2230, tall * 0.55], [2330, tall], [2500, -260]].map(([r, y]) => [Math.cos(a) * r * 0.8, y, Math.sin(a) * r * 1.12]));
-  }
-  const hills = loft(ridge);
-  scene.add(new THREE.Mesh(hills, lit(new THREE.MeshStandardMaterial({ color: '#77705a', roughness: 1, side: THREE.DoubleSide }), 0.8)));
+  // The hills beyond the city: spurs and gullies, grass below and bare rock where it is steep
+  { const ROUND = 260, UPWARD = 14, pos = [], idx = [], uv = [], fold = (a, k, p) => 1 - Math.abs(Math.sin(a * k + p));
+    for (let i = 0; i <= ROUND; i++) {
+      const a = Math.PI * (0.44 + 1.12 * i / ROUND), ends = Math.min(1, i / 36, (ROUND - i) / 36), tall = ends * (130 + 70 * (Math.sin(a * 3 + 1) + 1) * 0.5 + 62 * fold(a, 5.5, 0.4) + 34 * fold(a, 13, 1.1) + 15 * fold(a, 31, 2)) - 55 * (1 - ends);
+      for (let j = 0; j <= UPWARD; j++) {
+        const t = j / UPWARD, up = t < 0.8 ? (t / 0.8) ** 1.15 : 1 - (t - 0.8) * 1.4, gully = (26 * fold(a + t * 0.02, 23, 0) + 14 * fold(a - t * 0.03, 61, 1)) * Math.sin(Math.PI * Math.min(1, t * 1.1)), r = 2118 + t * 330 + gully;
+        pos.push(Math.cos(a) * r * 0.8, j ? Math.max(-20, tall * up - gully * 0.5) : -40, Math.sin(a) * r * 1.12); uv.push(i / 8, t * 3);
+        if (i < ROUND && j < UPWARD) { const k = i * (UPWARD + 1) + j; idx.push(k, k + 1, k + UPWARD + 1, k + 1, k + UPWARD + 2, k + UPWARD + 1); }
+      }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    scene.add(new THREE.Mesh(g, patch(new THREE.MeshStandardMaterial({ map: straw, roughness: 1, side: THREE.DoubleSide, envMapIntensity: 0.8 }), { green: { value: green }, night }, 'uniform sampler2D green; uniform float night;', { map_fragment: `{
+      vec3 n=normalize(cross(dFdx(vSpot),dFdy(vSpot))); float slope=1.-abs(n.y);
+      vec2 p=vSpot.xz+vSpot.y*.6; float big=texture2D(map,p/330.).r+texture2D(map,p.yx/97.).r-.95;
+      vec3 c=mix(texture2D(map,p/37.).rgb*vec3(.55,.56,.36),texture2D(green,p/29.).rgb*vec3(.42,.6,.33),smoothstep(-.25,.1,big-.1));
+      vec3 rock=texture2D(map,vec2(p.x+p.y,vSpot.y*3.)/61.).rgb*vec3(.5,.46,.41);
+      c=mix(c,rock,smoothstep(.42,.72,slope+big*.3)); c*=.5+texture2D(map,p/143.).r*.75;
+      diffuseColor.rgb=mix(c,vec3(dot(c,vec3(.3,.59,.11)))*.5,night*.9);
+    }` }))); }
 
   const X = ROAD / 2 + 5;
   const lamps = [], palms = [], { from: T0, to: T1 } = TUNNEL;
@@ -376,6 +388,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       const d = 3900 + (part * 26 + i) / 78 * 3300, away = random(), look = random(0, 6) | 0, [, , bay, floor] = LOOKS[look], near = d > FAR[0] - 100 && d < FAR[1] + 60;
       const w = Math.round(random(40, 84) / bay) * bay, l = Math.round(random(40, 84) / bay) * bay, high = (near ? random(24, 58) : random() < 0.25 ? random(14, 30) : random(4, 11)) * (0.75 + away * 0.5) | 0;
       const m = frame(d + random(-20, 20), X + (near ? 330 : 190) + away * 520, -1, random(-0.25, 0.25));
+      if (m.elements[14] > 1780) continue; // the motocross park is there
       { const e = m.elements; tower(e[12], e[14], Math.atan2(e[8], e[10]), w, l); }
       far.block(m, w, 0, high * floor, l, look, '#ffffff', i * 7 + part);
       if (high > 20) far.block(m, w * 0.7, high * floor, high * 0.2 * floor, l * 0.7, look, '#ffffff', i + 3);
@@ -385,7 +398,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   }
 
   // Inside the loop: the hills, which can be seen from the highway too, and what only the open world needs.
-  let wild = null, extras = null, field = null, boulder = null;
+  let wild = null, extras = null, outer = null, field = null, boulder = null;
   const fields = [];
   function build() {
     wild = new THREE.Group(); extras = new THREE.Group();
@@ -430,7 +443,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       field = new Field({ heights, x0: X0 - CELL / 2, z0: Z0 - CELL / 2, wide: NX * CELL, long: NZ * CELL, straw, phone, night });
       wild.add(field.mesh);
     }
-    extras.add(buildRamps(country.JUMPS, (r, u, x, y, m) => m.makeRotationY(r.yaw).setPosition(r.x + x * r.cos - u * 3 * r.sin, y - DROP, r.z - x * r.sin - u * 3 * r.cos)));
+    extras.add(buildRamps(country.JUMPS, (r, u, x, y, m) => m.makeRotationY(r.yaw).setPosition(r.x + x * r.cos - u * 3 * r.sin, y + (r.base ?? -DROP), r.z - x * r.sin - u * 3 * r.cos)));
     const ordered = list => [...list].sort((a, b) => a.z - b.z); // so each batch covers one area, and can be left out when it is out of sight
     const stand = (o, y, k) => new THREE.Matrix4().makeRotationY(o.turn).scale(new THREE.Vector3(k, k, k)).setPosition(o.x, country.height(o.x, o.z) + y, o.z);
     for (const [g, m, far] of palm) wild.add(scatter(g, m, ordered(country.PALMS).map(o => stand(o, -0.25, o.size)), true, 12, { far }));
@@ -459,6 +472,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     boulder = [rock, grain];
     const stone = scatter(rock, grain, ordered(country.ROCKS).map((o, i) => stand(o, 0, o.size).scale(new THREE.Vector3(1, 0.78 + (i * 7 % 5) * 0.09, 1))), true, 6);
     wild.add(stone);
+    outer = buildOutlands({ scene: wild, phone, soil, straw, green, palm, trims: town.trims, bright: town.bright, bulb, sandMap, sandN, boulder });
     scene.add(wild, extras);
   }
   const prepare = () => { if (!wild) build(); return extras; };
@@ -490,7 +504,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       if (storm.value) light.intensity = now.power + flash.value * 9;
       gust.value += dt; field?.follow(camera, bike);
       if (!scene.visible) return;
-      coast.update(dt, camera); town.update(dt, camera);
+      coast.update(dt, camera, bike); outer?.update(dt, camera, bike); town.update(dt, camera);
       if ((since += dt) > 0.2) { since = 0; thin(camera.position); }
     },
     // Draws everything in the open world once, wherever it is, so the graphics chip has it all ready.
