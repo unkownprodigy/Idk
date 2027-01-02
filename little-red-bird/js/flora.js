@@ -84,7 +84,9 @@ function leafTexture(petal) {
     else { g.moveTo(-l * .5, 0); g.quadraticCurveTo(0, -l * .48, l, 0); g.quadraticCurveTo(0, l * .48, -l * .5, 0); }
     g.fill(); g.restore();
   }
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  // The gaps between leaves must be pale, not black, or the black bleeds in and turns far trees muddy.
+  const px = g.getImageData(0, 0, s, s).data; for (let i = 0; i < px.length; i += 4) if (px[i + 3] < 128) px[i] = px[i + 1] = px[i + 2] = 215;
+  const t = new THREE.DataTexture(new Uint8Array(px.buffer), s, s, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 
 const V = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4();
@@ -96,7 +98,7 @@ function foliage(puffs, cards, size, low, high, seed) {
   const mid = (y0 + y1) / 2, shade = (y, c, k = 1) => c.copy(a).lerp(b, Math.pow(Math.min(1, Math.max(0, (y - y0) / (y1 - y0))), 1.1)).multiplyScalar(k);
   for (const [x, y, z, s, sy = 1] of puffs) {
     const core = new THREE.IcosahedronGeometry(s * .8, 2); core.scale(1, sy, 1); core.translate(x, y, z); core.userData.solid = true;
-    parts.push(tint(core, (X, Y, Z, c) => shade(Y, c, .72)));
+    parts.push(tint(core, (X, Y, Z, c) => shade(Y, c, .8)));
     const n = Math.round(cards * s * s);
     for (let i = 0; i < n; i++) {
       const u = 1 - 2 * (i + .5) / n, t = i * 2.39996, q = Math.sqrt(1 - u * u); V.set(q * Math.cos(t), u, q * Math.sin(t));
@@ -106,7 +108,7 @@ function foliage(puffs, cards, size, low, high, seed) {
       M.makeRotationFromQuaternion(Q); card.applyMatrix4(new THREE.Matrix4().makeRotationZ(r() * 6)); card.applyMatrix4(M); card.translate(px, py, pz);
       const nn = card.attributes.normal; const w = new THREE.Vector3(V.x + (px - 0) * .12, V.y + (py - mid) * .12 + .15, V.z + pz * .12).normalize();
       for (let k = 0; k < 4; k++) nn.setXYZ(k, w.x, w.y, w.z);
-      const k = .9 + r() * .25; parts.push(tint(card, (X, Y, Z, c) => shade(Y, c, k)));
+      const k = .95 + r() * .25; parts.push(tint(card, (X, Y, Z, c) => shade(Y, c, k)));
     }
   }
   return merge(parts);
@@ -136,7 +138,7 @@ class Scatter {
   constructor(scene, parts, items, range, back = 40) {
     this.items = items; this.range = range; this.back = back; this.shown = () => true;
     this.meshes = parts.map(([geo, mat, cast]) => {
-      const m = new THREE.InstancedMesh(geo, mat, items.length); m.frustumCulled = false; m.castShadow = cast; m.receiveShadow = true;
+      const m = new THREE.InstancedMesh(geo, mat, items.length); m.frustumCulled = false; m.castShadow = cast; m.receiveShadow = !mat.alphaTest;
       m.setColorAt(0, C('#fff')); scene.add(m); return m;
     });
     const e = new THREE.Euler(), q = new THREE.Quaternion();
@@ -173,13 +175,13 @@ export function buildFlora(scene, mobile) {
     taperTube([[0, 3.1, 0], [-1.3, 4.3, -.4], [-2.4, 5.8, -.6]], .32, .12, 5, 6), taperTube([[0, 3.3, 0], [.2, 4.6, -1.4], [.2, 6, -2.2]], .28, .1, 5, 6),
     ...[0, 1, 2, 3, 4].map(i => taperTube([[0, .5, 0], [Math.cos(i * 1.26) * .7, .05, Math.sin(i * 1.26) * .7], [Math.cos(i * 1.26) * 1.4, -.5, Math.sin(i * 1.26) * 1.4]], .32, .1, 4, 5)),
   ].map(g => tint(g, bark('#6b4a33', '#8d6748'))));
-  const oakLeaf = foliage([[0, 8.3, 0, 2.9], [2.5, 6.6, .9, 2.1], [-2.5, 6.9, -.5, 2.2], [.3, 6.5, -2.4, 2.1], [-.4, 6.3, 2.4, 2], [1.4, 8.6, -1.2, 1.9], [-1.5, 8.9, 1.1, 1.9]], density, 1.5, '#5c9d48', '#cfe884', 31);
+  const oakLeaf = foliage([[0, 8.3, 0, 2.9], [2.5, 6.6, .9, 2.1], [-2.5, 6.9, -.5, 2.2], [.3, 6.5, -2.4, 2.1], [-.4, 6.3, 2.4, 2], [1.4, 8.6, -1.2, 1.9], [-1.5, 8.9, 1.1, 1.9]], density, 1.5, '#62a84c', '#d3ee86', 31);
   const bloWood = merge([
     taperTube([[0, -.5, 0], [.25, 1.3, .1], [-.1, 2.6, 0], [.1, 4.6, .1]], .5, .22, 8, 8, .08), taperTube([[0, 2, 0], [1.2, 3.2, .3], [2, 4.5, .5]], .24, .09, 5, 6), taperTube([[0, 2.2, 0], [-1.1, 3.4, -.5], [-1.8, 4.6, -.7]], .24, .09, 5, 6),
   ].map(g => tint(g, bark('#5b3f39', '#7d5a50'))));
-  const bloLeaf = foliage([[0, 6.3, 0, 2.2], [1.9, 5, .6, 1.7], [-1.9, 5.1, -.5, 1.8], [.1, 4.8, -1.8, 1.6], [-.2, 4.7, 1.8, 1.6]], density * 1.1, 1.25, '#f19ab6', '#fff0f4', 32);
+  const bloLeaf = foliage([[0, 6.3, 0, 2.2], [1.9, 5, .6, 1.7], [-1.9, 5.1, -.5, 1.8], [.1, 4.8, -1.8, 1.6], [-.2, 4.7, 1.8, 1.6]], density * 1.1, 1.25, '#ff9dbd', '#fff3f7', 32);
   const birWood = merge([taperTube([[0, -.5, 0], [.12, 3, 0], [-.1, 6, .1], [0, 10, 0]], .3, .1, 14, 8)].map(g => tint(g, (x, y, z, c) => c.set(Math.sin(y * 6.3 + Math.sin(x * 20) * 1.4) > .86 ? '#5b5650' : '#f1ece0'))));
-  const birLeaf = foliage([[0, 5, 0, 1.75, 1.2], [.3, 7.2, .2, 1.75, 1.2], [-.1, 9.4, -.1, 1.35, 1.35]], density * 1.3, 1.15, '#8dbb52', '#e9f08c', 33);
+  const birLeaf = foliage([[0, 5, 0, 1.75, 1.2], [.3, 7.2, .2, 1.75, 1.2], [-.1, 9.4, -.1, 1.35, 1.35]], density * 1.3, 1.15, '#7fc25c', '#dcf291', 33);
   const pineParts = []; for (let i = 0; i < 6; i++) {
     const g = new THREE.ConeGeometry(2.8 - i * .42, 3, 18, 3, true), p = g.attributes.position;
     for (let k = 0; k < p.count; k++) { const y = p.getY(k), a = Math.atan2(p.getZ(k), p.getX(k)), lo = (1.5 - y) / 3, w = 1 + lo * .13 * Math.sin(a * 9 + i); p.setXYZ(k, p.getX(k) * w, y - lo * lo * .5 + lo * .2 * Math.cos(a * 9 + i), p.getZ(k) * w); }
@@ -188,7 +190,7 @@ export function buildFlora(scene, mobile) {
   const pineLeaf = merge(pineParts), pineWood = tint(taperTube([[0, -.5, 0], [0, 2, 0], [0, 4, 0]], .42, .3, 4, 8, .05), '#6d4b36');
 
   const tintOf = (a, b) => C(a).lerp(C(b), r());
-  const tints = { oak: () => tintOf('#ffffff', '#d5e6a0'), blossom: () => tintOf('#ffffff', '#ffd3ea'), birch: () => tintOf('#ffffff', '#ffe39c'), pine: () => tintOf('#ffffff', '#cfe7c0') };
+  const tints = { oak: () => tintOf('#ffffff', '#d5e6a0'), blossom: () => tintOf('#ffffff', '#ffd3ea'), birch: () => tintOf('#ffffff', '#f4f6bd'), pine: () => tintOf('#ffffff', '#cfe7c0') };
   const trees = [], place = (kind, x, z, s) => {
     const k = KINDS[kind];
     trees.push({ kind, x, z, y: heightAt(x, z) - .1, s, turn: r() * 6.28, tall: .93 + r() * .18, colour: tints[kind](), trunk: k.trunk * s, r: k.r * s, low: k.low * s, top: k.top * s });

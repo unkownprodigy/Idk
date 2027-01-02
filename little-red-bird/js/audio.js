@@ -13,16 +13,16 @@ export class Sound {
     const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
     const c = this.ctx = new A(), out = c.createDynamicsCompressor(); out.connect(c.destination);
     const gain = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; };
-    this.mus = gain(this.music ? .5 : 0, out); this.sfx = gain(this.fx ? .8 : 0, out);
+    this.mus = gain(this.music ? .85 : 0, out); this.sfx = gain(this.fx ? .8 : 0, out);
     const len = c.sampleRate * 2.4 | 0, ir = c.createBuffer(2, len, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3.2; }
     const wet = (v, to) => { const r = c.createConvolver(); r.buffer = ir; r.connect(gain(v, to)); return r; };
     this.musRoom = wet(.35, this.mus); this.fxRoom = wet(.3, this.sfx);
     const nb = this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), nd = nb.getChannelData(0); let b = 0; for (let i = 0; i < nd.length; i++) { b = b * .97 + (Math.random() * 2 - 1) * .2; nd[i] = b; }
     // Breeze: soft noise whose loudness drifts.
-    const w = c.createBufferSource(), f = c.createBiquadFilter(), g = gain(.16, this.sfx), lfo = c.createOscillator(); w.buffer = nb; w.loop = true; f.type = 'lowpass'; f.frequency.value = 520; w.connect(f).connect(g); lfo.frequency.value = .09; lfo.connect(gain(.07, g.gain)); lfo.start(); w.start();
+    const w = c.createBufferSource(), f = c.createBiquadFilter(), g = gain(.035, this.sfx), lfo = c.createOscillator(); w.buffer = nb; w.loop = true; f.type = 'lowpass'; f.frequency.value = 520; w.connect(f).connect(g); lfo.frequency.value = .09; lfo.connect(gain(.018, g.gain)); lfo.start(); w.start();
     this.bar = 0; this.at = c.currentTime + .25; this.nextSong = c.currentTime + 3; this.timer = setInterval(() => this.plan(), 120);
   }
-  set(music, fx) { this.music = music; this.fx = fx; if (this.ctx) { const t = this.ctx.currentTime; this.mus.gain.setTargetAtTime(music ? .5 : 0, t, .15); this.sfx.gain.setTargetAtTime(fx ? .8 : 0, t, .1); } }
+  set(music, fx) { this.music = music; this.fx = fx; if (this.ctx) { const t = this.ctx.currentTime; this.mus.gain.setTargetAtTime(music ? .85 : 0, t, .15); this.sfx.gain.setTargetAtTime(fx ? .8 : 0, t, .1); } }
   sleep(yes) { if (this.ctx) (yes ? this.ctx.suspend() : this.ctx.resume()).catch(() => {}); }
   tone(f, t, len, vol, type, to, room, attack = .006) {
     const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(.0004, t + len);

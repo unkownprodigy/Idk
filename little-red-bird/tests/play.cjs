@@ -6,7 +6,7 @@ const server = http.createServer((q, r) => { const f = path.join(root, q.url ===
 
 const parts = {
   async keyboard(open) {
-    const p = await open(480, 420); await p.click('#play'); await p.run(1.5);
+    const p = await open(480, 420); await p.keyboard.press('Space'); assert(await p.isVisible('#hud'), 'SPACE starts the game'); await p.run(1.5);
     const a = await p.state(); await p.keyboard.press('Space'); await p.run(.5); assert((await p.state()).y > a.y + .3, 'SPACE lifts the bird');
     const y0 = (await p.state()).yaw; await p.keyboard.down('ArrowLeft'); await p.run(1); await p.keyboard.up('ArrowLeft'); const y1 = (await p.state()).yaw; assert(y1 > y0 + .3, 'left arrow turns left');
     await p.keyboard.down('ArrowRight'); await p.run(2); await p.keyboard.up('ArrowRight'); assert((await p.state()).yaw < y1 - .5, 'right arrow turns right');
@@ -28,11 +28,11 @@ const parts = {
   // Straight at the middle of 60 trees, low and high: she must always slide round and carry on.
   async trees(open) {
     const p = await open(480, 300, false, { help: false }); await p.click('#play'); await p.run(1);
-    const r = await p.evaluate(() => { const g = littleRedBird; let met = 0, past = 0, tried = 0, jump = 0; for (const t of g.trees.slice(1, 61)) for (const h of [3, 7]) {
+    const r = await p.evaluate(() => { const g = littleRedBird; let met = 0, past = 0, tried = 0, jump = 0, leafy = 0; for (const t of g.trees.slice(1, 61)) for (const h of [3, 7]) {
       tried++; const a = tried * 1.7, sx = Math.sin(a), sz = Math.cos(a); g.put(t.x - sx * 20, t.y + h, t.z - sz * 20, a); let hit = 0, prev = g.state;
-      for (let i = 0; i < 180; i++) { g.step(1 / 30); const s = g.state, d = Math.hypot(s.x - prev.x, s.z - prev.z); if (s.bumped) hit = 1; if (d < 300) jump = Math.max(jump, d); prev = s; }
-      met += hit; let ex = prev.x - t.x, ez = prev.z - t.z; ex -= 768 * Math.round(ex / 768); ez -= 768 * Math.round(ez / 768); if (Math.hypot(ex, ez) > t.r + 4) past++; } return { tried, met, past, jump }; });
-    console.log('   ', JSON.stringify(r)); assert(r.met > r.tried * .5, 'trees are really there'); assert.equal(r.past, r.tried, 'she always gets past'); assert(r.jump < .8, 'no sudden jerks');
+      for (let i = 0; i < 180; i++) { g.step(1 / 30); const s = g.state, d = Math.hypot(s.x - prev.x, s.z - prev.z); if (s.bumped) hit = 1; if (i > 20 && s.leafy) leafy++; if (d < 300) jump = Math.max(jump, d); prev = s; }
+      met += hit; let ex = prev.x - t.x, ez = prev.z - t.z; ex -= 768 * Math.round(ex / 768); ez -= 768 * Math.round(ez / 768); if (Math.hypot(ex, ez) > t.r + 4) past++; } return { tried, met, past, jump, leafy: leafy / tried / 160 }; });
+    console.log('   ', JSON.stringify(r)); assert(r.met > r.tried * .5, 'trees are really there'); assert.equal(r.past, r.tried, 'she always gets past'); assert(r.jump < .8, 'no sudden jerks'); assert(r.leafy < .01, 'the camera stays out of the trees');
   },
   async open_skies(open) { const p = await open(480, 300, false, { obstacles: false }); await p.click('#play'); const r = await p.journey(150, 1); assert.equal(r.bumps, 0, 'nothing to bump into'); },
 };

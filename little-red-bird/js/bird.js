@@ -28,7 +28,7 @@ function bodyMesh() {
 }
 const DARK = C('#b3161c'), RED = C('#e02a28'), BRIGHT = C('#f4583c');
 /** Deep red on the back, bright on the breast. */
-const coat = (ny, k = 1) => new THREE.Color().copy(RED).lerp(ny > 0 ? DARK : BRIGHT, Math.min(1, Math.abs(ny) * (ny > 0 ? .55 : .8))).multiplyScalar(k);
+const coat = (ny, k = 1) => new THREE.Color().copy(RED).lerp(ny > 0 ? DARK : BRIGHT, Math.min(1, Math.abs(ny) * (ny > 0 ? .8 : .85))).multiplyScalar(k);
 
 /** Lay small feathers over a surface like roof tiles, pointing back towards the tail. */
 function shingle(n, sample, len, wide, lift, list) {

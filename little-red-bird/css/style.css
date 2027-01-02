@@ -36,6 +36,7 @@ h1 { font-weight: 900; font-size: clamp(54px, min(9.5vw, 20vh), 138px); line-hei
 #pause { position: absolute; right: calc(18px + var(--r)); top: calc(18px + var(--t)); pointer-events: auto; }
 #say { position: absolute; left: 50%; top: calc(108px + var(--t)); transform: translate(-50%, -12px); width: max-content; max-width: min(620px, 92vw); padding: 16px 28px 11px; border-radius: 28px; background: var(--cream); text-align: center; font-size: 29px; line-height: 1.2; opacity: 0; transition: opacity .45s, transform .45s; box-shadow: 0 6px 18px #2a402044; }
 #say.on { opacity: 1; transform: translate(-50%, 0); }
+@media (min-width: 900px) { #say { top: calc(20px + var(--t)); } }
 .turn { position: absolute; bottom: calc(26px + var(--b)); width: 118px; height: 118px; border-radius: 50%; background: #fff8e8d9; pointer-events: auto; touch-action: none; display: grid; place-items: center; box-shadow: 0 5px 18px #2a402044; }
 .turn svg { width: 70px; height: 70px; fill: none; stroke: var(--red); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .turn.down { background: var(--gold); transform: scale(.95); }

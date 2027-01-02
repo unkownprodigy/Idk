@@ -54,7 +54,7 @@ function boot() {
   /* ---------- Screens ---------- */
   const show = (id, on) => { $(id).hidden = !on; };
   let sheetFrom = null;
-  function sheet(id) { for (const s of ['paused', 'settings']) show(s, s === id); if (id) $(id).querySelector('button').focus({ preventScroll: true }); }
+  function sheet(id) { for (const s of ['paused', 'settings']) show(s, s === id); $('menu').inert = $('hud').inert = !!id; if (id) $(id).querySelector('button').focus({ preventScroll: true }); }
   function release() { Object.assign(input, { left: false, right: false, keyL: false, keyR: false, drag: 0, held: false }); $('left').classList.remove('down'); $('right').classList.remove('down'); pointers.clear(); }
   function toMenu() {
     mode = 'menu'; document.body.className = 'menu'; sheet(null); show('hud', false); show('menu', true); hush(); release(); stars.clear();
@@ -92,6 +92,7 @@ function boot() {
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; sound.start(); const k = e.code;
     if (k === 'Escape') { if (!$('settings').hidden) sheet(sheetFrom); else if (mode === 'play') pause(); else if (mode === 'paused') resume(); return; }
+    if (mode === 'menu' && k === 'Space' && $('settings').hidden && document.activeElement === document.body) { e.preventDefault(); if (!e.repeat) play(); return; }
     if (mode !== 'play') return;
     if (k === 'KeyP') pause();
     else if (['Space', 'ArrowUp', 'KeyW'].includes(k)) { e.preventDefault(); if (!e.repeat) { input.held = true; flap(); } }
@@ -145,15 +146,22 @@ function boot() {
   }
 
   /* ---------- Camera ---------- */
+  let reach = 1;
+  /** Is this point among the leaves of a tree? */
+  const leafy = (x, y, z, gap = .7) => save.obstacles && flora.trees.find(t => !t.home && y > t.y + t.low - 1 && y < t.y + t.top + .5 && Math.hypot(near(t.x, x) - x, near(t.z, z) - z) < t.r + gap);
   let tall = false, baseFov = 50;
   function placeMenuCamera() { const k = tall ? 1.28 : 1, sway = calm ? 0 : Math.sin(time.value * .25) * .18; cam.set(PERCH.x - 3.55 * k, PERCH.y + .72 * k + sway * .3, PERCH.z + 2.15 * k + sway); aim.set(PERCH.x, PERCH.y + .5, PERCH.z); }
   function moveCamera(dt) {
     if (mode === 'menu') { placeMenuCamera(); baseFov = tall ? 52 : 42; }
     else {
       settle = Math.min(1, settle + dt * .55); const k = settle * settle * (3 - 2 * settle), back = tall ? 8.2 : 6.7, up = 3;
-      camYaw = lerp(camYaw, yaw, 1 - Math.exp(-2.6 * dt)); const cx = Math.sin(camYaw), cz = Math.cos(camYaw), x = pos.x - cx * back, z = pos.z - cz * back;
-      const y = Math.max(pos.y + up - vy * .12, surfaceAt(x, z) + 1.3), e = 1 - Math.exp(-lerp(1.6, 9, k) * dt), e2 = 1 - Math.exp(-lerp(2.5, 11, k) * dt);
-      cam.x = lerp(cam.x, x, e); cam.z = lerp(cam.z, z, e); cam.y = lerp(cam.y, y, 1 - Math.exp(-lerp(1.6, 4.5, k) * dt)); cam.y = Math.max(cam.y, surfaceAt(cam.x, cam.z) + .9);
+      camYaw = lerp(camYaw, yaw, 1 - Math.exp(-2.6 * dt)); const cx = Math.sin(camYaw), cz = Math.cos(camYaw);
+      // Come in closer, rather than look out from inside a tree.
+      const clear = [1, .8, .62, .46, .34].find(f => !leafy(pos.x - cx * back * f, pos.y + up * f, pos.z - cz * back * f)) || .34; reach = lerp(reach, clear, 1 - Math.exp(-(clear < reach ? 14 : 2) * dt));
+      const x = pos.x - cx * back * reach, z = pos.z - cz * back * reach, y = Math.max(pos.y + up * reach - vy * .12 + (1 - k) * 1.6, surfaceAt(x, z) + 1.3), e = 1 - Math.exp(-lerp(1.6, 9, k) * dt), e2 = 1 - Math.exp(-lerp(2.5, 11, k) * dt);
+      cam.x = lerp(cam.x, x, e); cam.z = lerp(cam.z, z, e); cam.y = lerp(cam.y, y, 1 - Math.exp(-lerp(4, 4.5, k) * dt)); cam.y = Math.max(cam.y, surfaceAt(cam.x, cam.z) + .9);
+      const tree = leafy(cam.x, cam.y, cam.z, .5);
+      if (tree) { const dx = cam.x - near(tree.x, cam.x), dz = cam.z - near(tree.z, cam.z), d = Math.hypot(dx, dz) || 1, out = (tree.r + .5 - d) * (1 - Math.exp(-14 * dt)); cam.x += dx / d * out; cam.z += dz / d * out; }
       aim.x = lerp(aim.x, pos.x + cx * 4 * k, e2); aim.z = lerp(aim.z, pos.z + cz * 4 * k, e2); aim.y = lerp(aim.y, pos.y + .75 * k, e2); baseFov = lerp(baseFov, tall ? 68 : 56, 1 - Math.exp(-1.5 * dt)); shift = lerp(shift, 0, 1 - Math.exp(-2 * dt));
     }
     camera.position.copy(cam); camera.lookAt(aim); if (!calm) camera.rotateZ(-bank * .1); camera.fov = baseFov;
@@ -161,9 +169,9 @@ function boot() {
   }
 
   /* ---------- Size and picture quality: eased down by itself on slower devices ---------- */
-  let ratio = Math.min(devicePixelRatio || 1, mobile ? 1.6 : 2), slowFor = 0, level = 0;
-  function resize() { const w = innerWidth, h = innerHeight; tall = h > w; camera.aspect = w / h; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); for (const d of [stars.halo, stars.spark]) d.mat.uniforms.px.value = h * ratio * .9; }
-  addEventListener('resize', resize);
+  let stale = true, ratio = Math.min(devicePixelRatio || 1, mobile ? 1.6 : 2), slowFor = 0, level = 0;
+  function resize() { const w = innerWidth, h = innerHeight; tall = h > w; camera.aspect = w / h; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); stale = true; for (const d of [stars.halo, stars.spark]) d.mat.uniforms.px.value = h * ratio * .9; }
+  addEventListener('resize', resize); canvas.addEventListener('webglcontextrestored', () => { stale = true; });
   function watchSpeed(raw) { if (raw > .2) return; slowFor = raw > 1 / 28 ? slowFor + raw : Math.max(0, slowFor - raw * 2); if (slowFor > 2 && level < 4) { level++; slowFor = 0; ratio = Math.max(.75, ratio * .82); flora.setDetail([1, .75, .55, .4, .3][level]); if (level === 4) renderer.shadowMap.autoUpdate = false, renderer.shadowMap.needsUpdate = true; resize(); } }
 
   const dir = new THREE.Vector3(); let last = performance.now();
@@ -183,12 +191,14 @@ function boot() {
     }
     frame++;
   }
-  function loop(now) { const raw = (now - last) / 1000; last = now; step(Math.min(raw, .05)); renderer.render(scene, camera); if (mode !== 'paused') watchSpeed(raw); requestAnimationFrame(loop); }
+  function loop(now) { const raw = (now - last) / 1000; last = now; step(Math.min(raw, .05));
+    // A resting game is a still picture, so leave the battery alone.
+    if (mode !== 'paused' || stale) { if (mode === 'paused') moveCamera(0); renderer.render(scene, camera); stale = mode !== 'paused'; } if (mode !== 'paused') watchSpeed(raw); requestAnimationFrame(loop); }
 
   resize(); applySettings(); toMenu(); step(.016); renderer.render(scene, camera);
   $('loading').classList.add('gone'); setTimeout(() => $('loading').remove(), 1000); requestAnimationFrame(t => { last = t; loop(t); });
   // Used by the automatic test, and harmless to players.
-  window.littleRedBird = { get state() { return { mode, count, x: pos.x, y: pos.y, z: pos.z, yaw, above: pos.y - surfaceAt(pos.x, pos.z), stars: stars.list.length, bumped, level, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; }, step, trees: flora.trees, put(x, y, z, a) { pos.set(x, y, z); yaw = camYaw = a; vy = turn = 0; speed = 9; stars.clear(); } };
+  window.littleRedBird = { get state() { return { mode, count, x: pos.x, y: pos.y, z: pos.z, yaw, above: pos.y - surfaceAt(pos.x, pos.z), stars: stars.list.length, bumped, level, leafy: !!leafy(cam.x, cam.y, cam.z, 0), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; }, step, trees: flora.trees, put(x, y, z, a) { pos.set(x, y, z); yaw = camYaw = a; vy = turn = 0; speed = 9; stars.clear(); } };
 }
 
 // Let the loading message appear before the countryside is built.
