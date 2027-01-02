@@ -8,6 +8,7 @@ import { wrapAngle as wrapTurn } from './physics.js';
 import { TUNNEL, EDGE, locate, place } from './ramps.js';
 import { CROSS, KERB, SHOP, LOOKS, BUILDINGS, BOXES, NORTH, SOUTH } from './town.js';
 import { sand, shore, SEA, WALL } from './coast.js';
+import { box, steep, onPier, ends } from './beyond.js';
 import { KIOSKS } from './units.js';
 import { DOOR } from './frame.js';
 import { Rooms, DEEP } from './rooms.js';
@@ -15,7 +16,7 @@ import { Rooms, DEEP } from './rooms.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, ease = t => { t = clamp(t); return t * t * (3 - 2 * t); };
 const G = 29.4, WIDE = 0.72; // gravity in units, and how much room he takes up
 export const WALK = 5.6, RUN = 17;
-const PIER = CROSS[0], DOWNTOWN = [NORTH - 14, 470], BEACH = [-1440, 1440];
+const PIER = CROSS[0];
 
 // ---------------------------------------------------------------- what he stands on and runs into
 const roofs = b => { const base = KERB + SHOP, floor = LOOKS[b.look][3], split = b.floors > 12, low = Math.round(b.floors * (split ? 0.66 : 1)) * floor; return { low: base + low, top: base + b.floors * floor, split }; };
@@ -38,8 +39,8 @@ export class Ground {
     if (far_) { const was = far_.level; far_.level = y; let h = far_.height(x, z); far_.level = was; if (far_.rampAt(x, z, slope) && slope.h * 3 > h) h = slope.h * 3; return h; }
     if (r.unit) { const q = Rooms.local(r.unit, x, z, out); if (q.z < 0.6 && q.z > -DEEP && Math.abs(q.x) < r.unit.w / 2 && y < 12) return KERB + 0.02; }
     for (const b of look(x, z).towers) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) { const h = roofOf(b, x, z) + 0.2; if (y > h - 1.4) return h; if (b.split && y > b.low - 1.2) return b.low + 0.2; }
-    if (x > 333 && z > BEACH[0] - 60 && z < BEACH[1] + 60) return Math.abs(z - PIER) < 12 && x > 356 && x < 641 || Math.abs(z - PIER) < 62 && x > 640 && x < 760 ? 0.1 : x < WALL + 0.6 ? 0.03 : sand(x, z);
-    if (x < -333) { const row = ((CROSS[0] - z) % town.PITCH + town.PITCH) % town.PITCH, half = Math.abs(row - town.PITCH / 2); return half < town.PITCH / 2 - town.HALF_STREET && x < -336 && x > -580 && z > CROSS[0] + (4 - town.OUT_ROWS + 1) * town.PITCH - town.PITCH ? KERB : 0; }
+    land.level(y);
+    if (x > WALL + 0.6 && !onPier(x, z)) return Math.max(land.height(x, z) > SEA + 0.2 ? land.height(x, z) : -99, sand(x, z)); // he wades, a bike skims
     let h = land.height(x, z);
     if (land.rampAt(x, z, slope) && slope.h * 3 > h) h = slope.h * 3;
     return h;
@@ -73,19 +74,13 @@ export class Ground {
     if (!within) for (const b of near.things) hits(b, b.tall);
     const post = land.bump(p.x, p.z, WIDE * 0.7, Math.max(0, y - floor));
     if (post) { const dx = p.x - post.x, dz = p.z - post.z, far = Math.hypot(dx, dz) || 1; p.x = post.x + dx / far * (post.r + WIDE * 0.7); p.z = post.z + dz / far * (post.r + WIDE * 0.7); if (post.tall < 4) over = Math.max(over, floor + post.tall); }
-    // The barrier along the outside of the highway. By the beach and downtown there is somewhere to go behind it.
-    const at = locate(p.x, p.z), wall = EDGE + 1.7, tunnel = at.d > TUNNEL.from && at.d < TUNNEL.to, yaw = place(at.d).yaw, side = x => { p.x += (x - at.x) * Math.cos(yaw); p.z -= (x - at.x) * Math.sin(yaw); };
-    const open = !tunnel && (p.x > 250 && p.z > BEACH[0] && p.z < BEACH[1] || p.x < -250 && p.z > DOWNTOWN[0] && p.z < DOWNTOWN[1]);
-    if (tunnel && Math.abs(at.x) < 60 && at.x < -EDGE && at.x > TUNNEL.inward - 3) side(at.x < -34 ? TUNNEL.inward - 3 : -EDGE);
-    if (Math.abs(at.x - wall) < WIDE + 0.5 && (!open || y < 2.2)) { side(wall + (at.x < wall || !open ? -1 : 1) * (WIDE + 0.5)); if (open) over = Math.max(over, 2.5); }
-    else if (at.x > wall && !open && Math.abs(at.x - wall) < 30) side(wall - WIDE - 0.5);
-    if (p.x > 333) { // the rail along the promenade, and as far as he can wade
-      const pier = Math.abs(p.z - PIER) < 11 && p.x > 350, end = Math.abs(p.z - PIER) < 61 && p.x > 640;
-      if (!pier && !end) { hits({ x0: 356.45, x1: 356.75, z0: -1600, z1: 1600 }, 3.5, 0.45); const deep = shore(p.z) + 26; if (y < 0 && p.x > deep) p.x = deep; }
-      else if (!end && y > -1) p.z = clamp(p.z, PIER - 10.6, PIER + 10.6); else if (y > -1) { p.x = Math.min(p.x, 758); p.z = clamp(p.z, PIER - 60, PIER + 60); }
-      p.z = clamp(p.z, BEACH[0], BEACH[1]);
-    }
-    if (p.x < -333) { p.z = clamp(p.z, ...DOWNTOWN); p.x = Math.max(p.x, -640); }
+    // Everything else out there, the walls of the tunnel, rock too steep to climb, and as far as he can wade.
+    const at = locate(p.x, p.z), yaw = place(at.d).yaw, side = x => { p.x += (x - at.x) * Math.cos(yaw); p.z -= (x - at.x) * Math.sin(yaw); };
+    if (at.x > EDGE) { const b = box(p.x, p.z, WIDE, y - floor, slope); if (b && b.what !== 'Into a building' || b && !near.towers.some(t => t.out && p.x > t.x0 - 1 && p.x < t.x1 + 1 && p.z > t.z0 - 1 && p.z < t.z1 + 1)) { p.x += slope.x * slope.deep; p.z += slope.z * slope.deep; } }
+    if (at.d > TUNNEL.from && at.d < TUNNEL.to && y < 26) { if (at.x < -EDGE && at.x > TUNNEL.inward - 3) side(at.x < -34 ? TUNNEL.inward - 3 : -EDGE); else if (at.x > EDGE && at.x < 62) side(at.x < 46 ? EDGE : 62); }
+    if (steep(p.x, p.z, y, slope, 1.5)) { p.x += slope.x * 0.3; p.z += slope.z * 0.3; }
+    if (p.x > WALL && y < -1) p.x = Math.min(p.x, shore(p.z) + 26);
+    if (ends(p.x, p.z)) { p.x *= 0.999; p.z *= 0.999; }
     return over;
   }
   wet(x, z, y) { return x > WALL && y < SEA + 0.1 && Math.abs(z - PIER) > 0 && x > shore(z) - 4; }

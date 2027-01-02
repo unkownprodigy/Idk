@@ -1,9 +1,7 @@
 // What he can stick to besides the ground: rails and ledges to grind, walls to ride along, and the hop that gets him up there.
 // Also the two tricks that turn a part of the bike: the bars in a bar spin, and the whole bike in a tail whip.
 import { MathUtils, Matrix4, Vector3 } from 'three';
-import { EDGE } from './ramps.js';
 const TAU = Math.PI * 2, { clamp } = MathUtils, WALLS = /wall|building|fence|house|shop|container|shed|board|book/i;
-export const BARRIER = 2.15, BEYOND = EDGE + 0.9; // the top of the highway's barrier, and how far out it stands
 const M = new Matrix4(), N = new Matrix4(), axis = new Vector3();
 
 export class Stick {
@@ -37,7 +35,7 @@ export class Stick {
   // Is there something under his wheels to come down on?
   find(ride) {
     const y = this.wheel, coming = ride.air > 0.05 && ride.rise < 1.5; if (!coming) return;
-    if (!this.free()) { const x = this.x(); if (Math.abs(x) > EDGE - 3.2 && y > 0.4 && y < BARRIER + 1.4) this.take({ x: Math.sign(x) * BEYOND, y: BARRIER, dir: 1, at: 0 }, ride); return; }
+    if (!this.free()) return;
     const a = this.abroad().arena; if (!a) return;
     const o = {}, r = a.railAt(this.here.x, y, this.here.z, 2.1, o); if (!r) return;
     const dx = (r.b[0] - r.a[0]) / o.long, dz = (r.b[2] - r.a[2]) / o.long, along = -Math.sin(this.here.yaw) * dx - Math.cos(this.here.yaw) * dz;

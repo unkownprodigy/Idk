@@ -2,6 +2,7 @@
 // No graphics in here, so tests/ can run it. World units; slopes are per unit.
 import { KINDS, RAMPS, RAMP_HALF, EDGE, TUNNEL, profile, gap, locate, place } from './ramps.js';
 import * as town from './town.js';
+import * as out from './beyond.js';
 
 // In a real place far away (globe.js) all of these ask the ground there instead.
 let there = null;
@@ -44,7 +45,12 @@ const outside = z => Math.max(z - town.SOUTH, town.NORTH - z); // how far off th
 export const CELL = 5, NX = 107, NZ = 707, X0 = -(NX - 1) / 2 * CELL, Z0 = -(NZ - 1) / 2 * CELL;
 let grid = null, dirt = null;
 // Whether it is loose underfoot there, off the streets.
-export const loose = (x, z) => there ? there.firm(x, z) < 0.6 : Math.abs(locate(x, z).x) > EDGE && height(x, z) < -0.05;
+export const loose = (x, z) => { if (there) return there.firm(x, z) < 0.6; const at = locate(x, z); return at.x > EDGE ? at.x > 33 && out.kind(x, z, at) !== 'paved' : at.x < -EDGE && height(x, z) < -0.05; };
+// Is he out on the sea?
+export const sea = (x, z) => !there && x > out.WALL && out.kind(x, z) === 'sea';
+// How high he is: over the tunnel the ground is its roof to somebody up there, and the road to somebody in it.
+let up_ = 0;
+export const level = y => { up_ = y; };
 const o1 = {};
 export function survey() {
   if (there) return there.survey();
@@ -91,7 +97,9 @@ function hills(x, z) {
 // Height of the bare land, in units: the road, the small step down from it, then the hills. Or the city's paving.
 export function height(x, z) {
   if (there) return there.height(x, z);
-  const r = locate(x, z).x, off = outside(z);
+  const at = locate(x, z), r = at.x, off = outside(z);
+  if (up_ > 26 && out.inTunnel(at.d) && r > TUNNEL.inward && r < 62) return out.cover(at.d, r);
+  if (r > EDGE) return out.height(x, z, at);
   if (off < 11 && r < -32) { const t = smooth(1, 10, off); return town.level(x, z) * (1 - t) - DROP * t * smooth(32, 38, -r); }
   return hills(x, z) - DROP * smooth(32, 38, Math.abs(r));
 }
@@ -157,7 +165,9 @@ export function ground(x, z, yaw, o) {
   o.k = (up - down) / (2 * E);
   o.b = (up + down - 2 * h) / (E * E) * 3;
   o.soft = 1;
-  if (Math.abs(locate(x, z).x) > EDGE && outside(z) > 2) {
+  const at = locate(x, z);
+  if (at.x > EDGE) { const k = out.kind(x, z, at); if (k !== 'paved' && at.x > 33) { o.grip = { grass: 0.62, rock: 0.78, sand: 0.58, sea: 0.5 }[k]; o.rough = { grass: 2.2, rock: 2, sand: 1.8, sea: 1 }[k]; } }
+  else if (at.x < -EDGE && outside(z) > 2) {
     const worn = dirt[Math.round((z - Z0) / CELL) * NX + Math.round((x - X0) / CELL)] || 0;
     o.grip = 0.62 + 0.14 * worn; o.rough = 2.6 - 0.8 * worn;
   }
@@ -192,7 +202,9 @@ for (let tries = 0; ROCKS.length < 34 && tries < 4000; tries++) {
 const solid = [...PALMS, ...ROCKS, ...town.POSTS];
 // Whatever solid thing is within `reach` of a point; `high` is how far above the ground it is.
 export const bump = (x, z, reach, high = 0) => there ? there.bump(x, z, reach, high) : solid.find(s => high < s.tall && Math.abs(s.x - x) < s.r + reach && Math.abs(s.z - z) < s.r + reach && Math.hypot(s.x - x, s.z - z) < s.r + reach);
-const inTunnel = d => d > TUNNEL.from && d < TUNNEL.to;
+// Something round that was put up in the world: m is where.
+export const plant = ({ elements: e }, r, tall, what) => { solid.push({ x: e[12], z: e[14], r, tall, what }); };
+const { inTunnel } = out;
 // Whether he would run into something on the way from a to b, and what: sets o.x, o.z to the way out of it.
 // foot: how high his wheels are, in metres. above: how far off the ground he is, in units.
 export function meets(ax, az, bx, bz, foot, above, o) {
@@ -202,14 +214,21 @@ export function meets(ax, az, bx, bz, foot, above, o) {
   if (s) { const l = Math.hypot(bx - s.x, bz - s.z) || 1; o.x = (bx - s.x) / l; o.z = (bz - s.z) / l; return s.what; }
   const b = town.box(bx, bz, 0.8, above, o);
   if (b) return b.what;
-  const at = locate(bx, bz), wall = inTunnel(at.d) && at.x < -EDGE && at.x > TUNNEL.inward - 3 ? (at.x < -34 ? -1 : 1) : 0;
-  if (at.x <= EDGE && !wall) return '';
-  const yaw = place(at.d).yaw, side = wall || -1;
+  const at = locate(bx, bz);
+  if (at.x > EDGE) {
+    const s = out.box(bx, bz, 0.8, above, o); if (s) return s.what;
+    if (out.onPier(bx, bz) && !out.onPier(ax, az) && foot * 3 < -1) { o.x = ax < bx && ax < 358 ? -1 : 0; o.z = o.x ? 0 : Math.sign(az - bz) || 1; if (ax > 760) { o.x = 1; o.z = 0; } return 'Into the pier'; }
+    if (out.steep(bx, bz, foot * 3, o)) return 'Into the rocks';
+  }
+  const wall = !inTunnel(at.d) || up_ > 26 ? 0 : at.x < -EDGE && at.x > TUNNEL.inward - 3 ? (at.x < -34 ? -1 : 1) : at.x > EDGE && at.x < 62 ? (at.x < 46 ? -1 : 1) : 0;
+  if (!wall) return '';
+  const yaw = place(at.d).yaw, side = wall;
   o.x = side * Math.cos(yaw); o.z = -side * Math.sin(yaw);
-  return wall ? 'Into the wall' : 'Into the barrier';
+  return 'Into the wall';
 }
-// Too far for a flight to end: past the highway's barrier, or on top of the tunnel.
-export const beyond = (x, z) => { if (there) return there.beyond(x, z); const at = locate(x, z); return at.x > EDGE - 6 || at.x > -48 && inTunnel(at.d); };
+// No place for a flight to end: past the end of the world, or on top of the tunnel.
+export const beyond = (x, z) => { if (there) return there.beyond(x, z); if (out.ends(x, z)) return true; const at = locate(x, z); return at.x > -48 && at.x < 64 && inTunnel(at.d); };
+export const { ends } = out;
 const spare = {};
 // Whether there is room to set off here.
-export const roomy = (x, z) => there ? there.roomy(x, z) : !bump(x, z, 3) && !rampAt(x, z, spare) && !town.box(x, z, 3, 0, spare) && !beyond(x, z);
+export const roomy = (x, z) => there ? there.roomy(x, z) : !bump(x, z, 3) && !rampAt(x, z, spare) && !town.box(x, z, 3, 0, spare) && !beyond(x, z) && !out.box(x, z, 3, 0, spare) && !out.steep(x, z, -99, spare, 0.55);

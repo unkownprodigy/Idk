@@ -14,7 +14,7 @@ for (const h of grid) { assert(h >= 0 && h < 40); tall = Math.max(tall, h); }
 for (let x = -250; x <= 250; x += 10) for (let z = -1750; z <= 1750; z += 10) for (const yaw of [0, 0.8, 1.57, 2.4]) {
   const o = land.ground(x, z, yaw, {});
   assert(Number.isFinite(o.h + o.k + o.b), 'the ground is there');
-  if (o.soft) steep = Math.max(steep, Math.abs(o.k));
+  if (o.soft && locate(x, z).x < 31) steep = Math.max(steep, Math.abs(o.k));
 }
 console.log(`Highest hill ${(tall / 3).toFixed(0)} m, steepest ${(Math.atan(steep) * 57.3).toFixed(0)} degrees`);
 assert(steep < 0.65, 'no slope is a wall');
@@ -57,7 +57,7 @@ for (const r of land.JUMPS) for (const speed of [45, 60, 75, 90]) {
     const above = (p.s.height - 0.93) * 3 - land.height(p.x, p.z);
     if (land.bump(...at, 0.5, above)) far ||= 'into a palm or a rock';
     far ||= town.box(...at, 0.8, above, {})?.what || '';
-    if (locate(...at).x > 31) far ||= 'into the barrier';
+    if (locate(...at).x > 31) far ||= 'off the far side of the road';
     if (down && land.rampAt(...at, {})) far ||= 'on to another ramp';
   }
   assert.equal(far, '', `${r.name} at ${r.x.toFixed(0)}, ${r.z.toFixed(0)}: ${far} at ${speed}`);
@@ -84,7 +84,7 @@ for (const map of MAPS) for (const wheelie of [false, true]) {
     top = Math.max(top, s.air);
     far += s.speed * DT;
     if (!s.front && !s.air) up += DT;
-    if (locate(p.x, p.z).x > 20) p.yaw += 2 * DT; // the barrier turns him back
+    if (locate(p.x, p.z).x > 20) p.yaw += 2 * DT; // he turns back at the road
     if (land.meets(p.x - Math.sin(p.yaw) * 4, p.z - Math.cos(p.yaw) * 4, p.x - Math.sin(p.yaw) * 5, p.z - Math.cos(p.yaw) * 5, s.height - 1.05, (s.height - 0.93) * 3 - land.height(p.x, p.z), wall)) p.yaw = Math.atan2(-wall.x, -wall.z);
     if (end) { falls++; p = rider(safe.x, safe.z, safe.yaw, 0); } else if (!s.air && s.speed > 12 && Math.floor(t * 2.5) > Math.floor((t - DT) * 2.5) && clear(p)) safe = { x: p.x, z: p.z, yaw: p.yaw };
   }

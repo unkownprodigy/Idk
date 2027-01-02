@@ -1,4 +1,4 @@
-// Sky, sun, road, barriers, palms, street lights, hills and the skyline. The city is in city.js, the seaside in coast.js.
+// Sky, sun, road, palms, street lights, hills and the skyline. The city is in city.js, the seaside in coast.js.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Mesher, at, box, tube, loft } from './mesher.js';
@@ -9,6 +9,7 @@ import { photo, greens, LEAF, cutout, random, canvasTexture, patch, sweep, scatt
 import { night, dusk, dash, lit, LAMP, LAMPLIGHT, CAVE, DEEP, Glows } from './night.js';
 import { buildCity, facades, Walls, roof } from './city.js';
 import { buildCoast, WALL } from './coast.js';
+import { tower } from './beyond.js';
 import { buildRoadside } from './roadside.js';
 import { rain, storm, snow, veil, flash, gust, POOL, leafy, dense, Field } from './nature.js';
 import { LOOKS, CROSS, PITCH, SOUTH, NORTH } from './town.js';
@@ -314,43 +315,19 @@ export async function buildWorld(renderer, scene, phone, mirror) {
   const hills = loft(ridge);
   scene.add(new THREE.Mesh(hills, lit(new THREE.MeshStandardMaterial({ color: '#77705a', roughness: 1, side: THREE.DoubleSide }), 0.8)));
 
-  // Guardrails
-  const steel = lit(new THREE.MeshStandardMaterial({ color: '#9da0a2', metalness: 0.85, roughness: 0.46, side: THREE.DoubleSide }));
-  const beam = [[0, 1.5], [0.22, 1.68], [0.22, 1.86], [0, 2.05], [0.22, 2.24], [0.22, 2.42], [0, 2.6]];
   const X = ROAD / 2 + 5;
-  const lamps = [], palms = [], inner = []; // the rail on the inside goes away in the open world
-  const post = [box(0.3, 3, 0.45), lit(new THREE.MeshStandardMaterial({ color: '#6d6468', roughness: 0.8 }), 0.8)];
-  // Steel out in the country, a low concrete wall along the beach and through town, and nothing in the tunnel.
-  const block = [[-0.95, 0], [-0.8, 0.32], [-0.36, 1.05], [-0.24, 2.5], [0.24, 2.5], [0.36, 1.05], [0.8, 0.32], [0.95, 0]];
-  const cast = lit(new THREE.MeshStandardMaterial({ roughness: 0.82, side: THREE.DoubleSide, map: canvasTexture(64, 512, (g, w, h) => {
-    g.fillStyle = '#c9c3b8'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${random() < 0.7 ? '40,34,28' : '255,250,240'},${random(0, 0.08)})`; g.fillRect(random(0, w), random(0, h), random(2, 20), random(4, 60)); }
-    for (let i = 0; i < 9; i++) { g.fillStyle = `rgba(20,18,17,${random(0.08, 0.28)})`; g.fillRect(random(14, 24), random(0, h), random(1, 4), random(30, 160)); } // where somebody leaned on it
-    g.fillStyle = 'rgba(30,26,22,.75)'; for (let y = 0; y < h; y += 128) g.fillRect(0, y, w, 4);
-  }) }), 0.8);
-  const { from: T0, to: T1 } = TUNNEL, runs = { '1': [[steel, FAR[1], TOTAL], [cast, 0, T0], [cast, T1, FAR[1]]], '-1': [[steel, 0, TOWN[0] - 6], [steel, FAR[0] + SOUTH - NORTH + 6, TOTAL], [cast, TOWN[0] - 6, T0], [cast, T1, FAR[0] + SOUTH - NORTH + 6]] };
-  for (const s of [1, -1]) for (const [material, from, to] of runs[s]) {
-    const rail = sweep(material === steel ? beam.map(([x, y]) => [s * (X - x), y]) : block.map(([x, y]) => [s * X + x, y]), 12, material, material === steel ? 20 : 48, Math.ceil((to - from) / 490), from, to), all = [rail];
-    rail.children.forEach(m => { m.castShadow = true; });
-    if (material === steel) {
-      const posts = [];
-      for (let d = from + 3; d < to; d += 14) posts.push(frame(d, s * (X + 0.25), 1.1));
-      all.push(scatter(...post, posts, false, Math.ceil((to - from) / 560)));
-    }
-    scene.add(...all);
-    if (s < 0) inner.push(...all);
-  }
+  const lamps = [], palms = [], { from: T0, to: T1 } = TUNNEL;
 
   scene.add(buildRamps(RAMPS, (r, u, x, y, m) => frame(r.d + u * 3, r.x + x, y, 0, m)));
 
   const beside = buildRoadside({ X, paved, place, frame, phone });
-  scene.add(beside.group); inner.push(beside.inside);
+  scene.add(beside.group);
 
   // Street lights
   const glows = new Glows(scene, Math.ceil(TOTAL / LAMP.every) + 1), bulb = new THREE.MeshBasicMaterial();
   for (let d = LAMP.first; d < TOTAL + LAMP.first - 1; d += LAMP.every) {
     if (d > T0 - 20 && d < T1 + 20) continue;
-    lamps.push(frame(d, X + 2.5));
+    lamps.push(frame(d, X + 2.5)); country.plant(lamps.at(-1), 0.4, 25, 'Hit a lamp post');
     glows.add(...new THREE.Vector3().setFromMatrixPosition(frame(d, LAMP.x, LAMP.y)).toArray(), 0, 0, 0, 0.5, 0.52, 0.56, 19);
   }
   const pole = new Mesher();
@@ -363,7 +340,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     const s = Math.round(d / 62) % 2 ? 1 : -1, scale = random(0.85, 1.3);
     if (paved(d, s) || s > 0 && (d < 3120 || d > TOTAL - 130)) continue;
     const m = frame(d + random(-9, 9), s * (X + random(9, 15)), -0.6, random(0, 6));
-    palms.push(m.multiply(new THREE.Matrix4().makeScale(scale, scale, scale)));
+    palms.push(m.multiply(new THREE.Matrix4().makeScale(scale, scale, scale))); if (s > 0) country.plant(m, 0.9, 30, 'Hit a palm');
   }
   for (const t of [bark, barkN]) t.repeat.set(1, 1);
   const bend = t => new THREE.Vector3(2.6 * t * t, 31 * t, 0);
@@ -399,6 +376,7 @@ export async function buildWorld(renderer, scene, phone, mirror) {
       const d = 3900 + (part * 26 + i) / 78 * 3300, away = random(), look = random(0, 6) | 0, [, , bay, floor] = LOOKS[look], near = d > FAR[0] - 100 && d < FAR[1] + 60;
       const w = Math.round(random(40, 84) / bay) * bay, l = Math.round(random(40, 84) / bay) * bay, high = (near ? random(24, 58) : random() < 0.25 ? random(14, 30) : random(4, 11)) * (0.75 + away * 0.5) | 0;
       const m = frame(d + random(-20, 20), X + (near ? 330 : 190) + away * 520, -1, random(-0.25, 0.25));
+      { const e = m.elements; tower(e[12], e[14], Math.atan2(e[8], e[10]), w, l); }
       far.block(m, w, 0, high * floor, l, look, '#ffffff', i * 7 + part);
       if (high > 20) far.block(m, w * 0.7, high * floor, high * 0.2 * floor, l * 0.7, look, '#ffffff', i + 3);
       roof(tops, m, high > 20 ? w * 0.7 : w, high * floor * (high > 20 ? 1.2 : 1), high > 20 ? l * 0.7 : l, '#8f8a82');
@@ -483,11 +461,8 @@ export async function buildWorld(renderer, scene, phone, mirror) {
     wild.add(stone);
     scene.add(wild, extras);
   }
-  const prepare = () => { if (!wild) { build(); extras.visible = false; } return extras; };
-  const open = on => {
-    prepare().visible = on;
-    inner.forEach(g => { g.visible = !on; });
-  };
+  const prepare = () => { if (!wild) build(); return extras; };
+  const open = () => prepare(); // it is all one world: nothing comes or goes as he leaves the road
   prepare(); // the hills can be seen from the highway
   let bearing = 0, since = 1, wide_ = 1;
   return {

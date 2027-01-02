@@ -58,7 +58,7 @@ The next one in the same line is always further off than the fastest bike can fl
 
 The land lies inside the highway's loop, and the highway and its traffic stay part of it. Here the lean steers the
 bike for real, so it goes wherever you point it. At the far end is the city. Its cars (`js/streets.js`) stop at red
-lights, give way on a left turn and brake for him. Trees, rocks, ramp sides, cars, buildings and the outer barrier are solid.
+lights, give way on a left turn and brake for him. Trees, rocks, ramp sides, cars, buildings and the tunnel walls are solid. There are no barriers: he can ride off the road anywhere (`js/beyond.js`), over the promenade, beach, sea, pier, headland and downtown.
 
 ## Real maps
 
@@ -78,7 +78,7 @@ The garage also has a BMX with no motor, a quad, a mini bike, and a rusty barn f
 
 ## On foot
 
-He can get off anywhere (not in a mission or with the police behind him) and walk: through the city, over the barrier to the beach and
+He can get off anywhere (not in a mission or with the police behind him) and walk: through the city, to the beach and
 the pier, up on the roofs. Everybody can be talked to. There are 52 written characters, each with their own recorded lines; the rest of the
 crowd says the same lines under other names, higher or lower and quicker or slower. Many have an errand: fetch, deliver, hold a wheelie, land a flip.
 Every building has shops that open: twelve kinds of rooms with a keeper behind the counter. Only one room exists at a time, for the front he is near.

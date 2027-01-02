@@ -8,15 +8,11 @@ import { frame, place, HALF } from './track.js';
 import { TUNNEL } from './ramps.js';
 import { cell, bench, broadleaf } from './city.js';
 import { CROSS } from './town.js';
+import { plant } from './land.js';
 import { KIOSKS } from './units.js';
+import { SEA, WALL, CAPE, shore, sand, cliffs, cover } from './beyond.js';
+export { SEA, WALL, shore, sand };
 
-export const SEA = -7, WALL = 357; // sea level, and x of the promenade's edge
-export const shore = z => 455 + 12 * Math.sin(z * 0.007) + 6 * Math.sin(z * 0.021 + 1) + 150 * Math.exp(-(((z + 1730) / 150) ** 2)); // x of the waterline: it bulges out round the headland
-export function sand(x, z) {
-  const s = x - shore(z);
-  if (s > 0) return SEA - s * 0.06;
-  return Math.min(-3.4, SEA - s * 0.036) + 0.28 * Math.sin(x * 0.11 + z * 0.05) * Math.sin(z * 0.037) * Math.min(1, -s / 30);
-}
 const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // Small waves that repeat: their slopes, and their height in the alpha.
@@ -63,10 +59,10 @@ export function buildCoast({ scene, sandMap, sandN, rock, green, asphalt, square
     roughnessmap_fragment: 'roughnessFactor=mix(roughnessFactor,.16,damp*.95);',
     normal_fragment_maps: 'normal=normalize(mix(normal,nonPerturbedNormal,damp*.85));',
   }, true);
-  const WASH = [-30, -22, -15, -8, 0], inland = [0, 0.012, 0.13, 0.31, 0.52, 0.75]; // columns of points: above the wash they spread out between the wall and the waterline
+  const WASH = [-30, -22, -15, -8, 0], inland = [0, 0.06, 0.13, 0.2, 0.28, 0.36, 0.52, 0.75]; // columns of points: above the wash they spread out between the wall and the waterline
   add(sheet([-2, -1, ...inland.map((_, i) => i), ...WASH.map((_, i) => i + 10), 20, 21, 22, 23], zs, (c, z) => {
     const s = shore(z), x = c < 0 ? (c < -1 ? 351 : 356.5) : c < 10 ? WALL + 1 + inland[c] * (s - 30 - WALL) : c < 20 ? s + WASH[c - 10] : s + [14, 40, 90, 190][c - 20];
-    return [x, c === -2 ? -0.7 : c === -1 ? -2 : sand(x, z), x - s];
+    return [x, c === -2 ? -0.7 : c === -1 ? -0.5 : sand(x, z), x - s];
   }), strand);
 
   // The sea: it runs up the beach and back, breaks in two lines of foam, and mirrors the sky.
@@ -96,19 +92,10 @@ export function buildCoast({ scene, sandMap, sandN, rock, green, asphalt, square
   }, true);
   add(sheet([...WASH, 14, 34, 64, 110, 190, 340, 700, 1500, 2900], zs, (s, z) => [shore(z) + s, s < 0 ? sand(shore(z) + s, z) + 0.09 : SEA + 0.09, s]), water);
 
-  // The promenade: paving, a white rail, palms, benches and stalls.
+  // The promenade: paving, palms, benches and stalls.
   const walk = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), strips = [[333, 335.4, 0], [335.4, 355.4, 1], [355.4, 357.6, 0]], paveds = [];
   for (const [x0, x1, e] of strips) { const g = walk.clone().scale(x1 - x0, 1, 2 * HALF + 60).translate((x0 + x1) / 2, 0.02, 0); g.setAttribute('dirt', new THREE.Float32BufferAttribute([e, e, e, e], 1)); paveds.push(g); }
   for (const g of paveds) add(g, square);
-  const post = [box(0.26, 3.4, 0.26).translate(0, 1.7, 0), new THREE.MeshStandardMaterial({ color: '#efece4', roughness: 0.5 })], posts = [];
-  lit(post[1], 0.6);
-  for (let z = -HALF; z <= HALF; z += 7.5) posts.push(at(356.6, 0, z));
-  group.add(scatter(...post, posts, !phone, 10, { until: 500 }));
-  // Its bars in short lengths: one a kilometre long and as thin as this shows through whatever is in front of it.
-  const bars = new Mesher(), LONG = 50, along = [];
-  for (const y of [3.4, 1.9, 0.7]) bars.add('bar', box(0.3, y > 3 ? 0.3 : 0.16, LONG), '#fff', at(0, y, 0));
-  for (let z = -HALF + LONG / 2; z < HALF; z += LONG) along.push(at(356.6, 0, z));
-  group.add(scatter(bars.geometry('bar'), post[1], along, false, 6));
   const seats = new Mesher(), kiosks = new Mesher(), stall = new Mesher();
   for (let z = -1440; z < 1460; z += 58) if (Math.abs(z - CROSS[0]) > 24) bench(seats, 353.4, z, -Math.PI / 2);
   add(seats.geometry('trim'), trims);
@@ -120,7 +107,7 @@ export function buildCoast({ scene, sandMap, sandN, rock, green, asphalt, square
   });
   add(stall.geometry('trim'), trims, true); add(kiosks.geometry('shop'), shopfronts);
   const palms = [];
-  for (let z = -1470, i = 0; z < 1700; z += 41, i++) { const k = random(0.86, 1.18); palms.push(at(347.5 + random(-0.6, 0.6), -0.3, z, 0, random(0, 6.28)).multiply(new THREE.Matrix4().makeScale(k, k, k))); }
+  for (let z = -1470, i = 0; z < 1700; z += 41, i++) { const k = random(0.86, 1.18); palms.push(at(347.5 + random(-0.6, 0.6), -0.3, z, 0, random(0, 6.28)).multiply(new THREE.Matrix4().makeScale(k, k, k))); plant(palms.at(-1), 0.9, 30, 'Hit a palm'); }
   for (const [g, m, far] of palm) group.add(scatter(g, m, palms, true, 14, { far }));
 
   // On the sand: parasols and loungers, boards, nets and lifeguards.
@@ -149,7 +136,6 @@ export function buildCoast({ scene, sandMap, sandN, rock, green, asphalt, square
   const board = (x0, x1, z0, z1) => { const g = box(x1 - x0, 0.8, z1 - z0), uv = g.attributes.uv, p = g.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, (p.getZ(i) + (z0 + z1) / 2) / 12, (p.getX(i) + (x0 + x1) / 2) / 12); deck.add('deck', g, '#fff', at((x0 + x1) / 2, -0.3, (z0 + z1) / 2)); };
   board(357, 640, Z - 12, Z + 12); board(640, END, Z - 62, Z + 62);
   for (let x = 372; x < END; x += 24) for (const z of x < 640 ? [Z - 10, Z + 10] : [Z - 58, Z - 20, Z + 20, Z + 58]) pier.add('trim', tube([x, -26, z], [x, -0.6, z], 0.9, 0.9, 7), '#5d4a3a');
-  for (const z of [Z - 11.6, Z + 11.6]) { for (const y of [3.2, 1.8]) pier.add('trim', box(283, 0.26, 0.26), '#efe9dc', at(498.5, y, z)); for (let x = 360; x < 640; x += 10) pier.add('trim', box(0.3, 3.2, 0.3), '#efe9dc', at(x, 1.6, z)); }
   for (let x = 380; x < 640; x += 40) for (const s of [1, -1]) { pier.add('trim', tube([x, 0, Z + s * 11], [x, 15, Z + s * 11], 0.24, 0.16, 6), '#33363b'); bulbs.add('glow', new THREE.SphereGeometry(0.85, 8, 6), '#ffd9a0', at(x, 15.6, Z + s * 11)); }
   [['#c9352a', 662, Z + 44, 26, 13, 22], ['#2f8fa8', 664, Z - 44, 28, 11, 24], ['#e0a81c', 735, Z + 46, 22, 10, 18]].forEach(([c, x, z, w, h, l]) => { pier.add('trim', box(w, h, l), '#f1e8d6', at(x, h / 2, z)).add('trim', new THREE.ConeGeometry(Math.max(w, l) * 0.72, 8, 4).rotateY(Math.PI / 4), c, at(x, h + 4, z)); bulbs.add('glow', box(0.2, 3, l * 0.7), '#ffc46a', at(x - w / 2 - 0.12, h * 0.55, z)); });
   add(deck.geometry('deck'), lit(new THREE.MeshStandardMaterial({ map: planks, color: '#b59a7c', roughness: 0.9 }), 0.8)); add(pier.geometry('trim'), trims); add(bulbs.geometry('glow'), bright);
@@ -197,17 +183,7 @@ export function buildCoast({ scene, sandMap, sandN, rock, green, asphalt, square
 }
 
 // ---- The headland. Heights are worked out along the road (d) and away from it (x), and it drops into the sea in cliffs.
-const { from: T0, to: T1, high: HIGH, inward: IN } = TUNNEL, dome = t => t < 1 ? (1 - t * t) ** 2 : 0;
-function rise(d, x) {
-  const long = smooth(3070, 3360, d) * (1 - smooth(3760, 4050, d));
-  const rough = 5 * Math.sin(x * 0.07 + d * 0.031) * Math.sin(d * 0.043) + 2.5 * Math.sin(x * 0.19 - d * 0.11);
-  return long * ((20 + 66 * dome(Math.abs(x - 126) / 235)) * smooth(35, 58, x) + rough * smooth(44, 80, x));
-}
-function cliffs(d, x) {
-  const p = place(d), X = p.x + x * Math.cos(p.yaw), Z = p.z - x * Math.sin(p.yaw), jag = 13 * Math.sin(Z * 0.061 + 1) + 9 * Math.sin(Z * 0.143) + 7 * Math.sin(X * 0.11 + Z * 0.05);
-  const land = rise(d, x) - 0.45, out = smooth(-46, 6, X - shore(Z) + jag);
-  return land + (SEA - 9 - land) * out ** 1.6;
-}
+const { from: T0, to: T1, high: HIGH, inward: IN } = TUNNEL;
 function headland({ add, group, rock, green, trims, bright, shopfronts, palm }) {
   const crag = lit(patch(new THREE.MeshStandardMaterial({ map: rock, roughness: 0.95, side: THREE.DoubleSide }), { green: { value: green } }, 'uniform sampler2D green;', {
     map_fragment: `{
@@ -225,8 +201,7 @@ function headland({ add, group, rock, green, trims, bright, shopfronts, palm }) 
     return g;
   };
   const range = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
-  const cover = (d, x) => { const s = (d - (T0 + T1) / 2) / (T1 - T0) * 2, top = HIGH + 9 + 13 * (1 - s * s); return top + (Math.max(top, rise(d, 62)) - top) * smooth(IN, 62, x); };
-  add(surface(range(3040, 4070, 72), [38, 44, 51, 58, 66, 78, 94, 112, 130, 148, 166, 184, 202, 222, 244, 268, 296, 330, 380], cliffs), crag, true);
+  add(surface(range(CAPE.from, CAPE.to, 72), [38, 44, 51, 58, 66, 78, 94, 112, 130, 148, 166, 184, 202, 222, 244, 268, 296, 330, 364, 398, 432, 480], cliffs), crag, true);
   add(surface(range(T0, T1, 24), [IN, -26, -12, 4, 20, 36, 50, 62], cover), crag, true);
 
   // The tube: tiled walls, a concrete roof, and the light of the lamps painted on, since no sun gets in.

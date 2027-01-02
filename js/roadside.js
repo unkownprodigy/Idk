@@ -46,14 +46,6 @@ export function buildRoadside({ X, paved, place, frame, phone }) {
   const clear = d => d < TUNNEL.from - 25 || d > TUNNEL.to + 25;
   const turf = (d, s) => !(paved(d, s) || s > 0 && d < 3120);
 
-  // Reflectors along the top of both barriers: white on his side, amber on the other
-  for (const s of [1, -1]) {
-    const list = [];
-    for (let d = 12; d < TOTAL; d += 26) if (clear(d)) list.push(frame(d, s * (X - 0.32), 2.12));
-    const m = new THREE.MeshStandardMaterial({ color: s > 0 ? '#e9ecee' : '#f0a21c', roughness: 0.25, emissive: s > 0 ? '#e9ecee' : '#f08a10', emissiveIntensity: 0.55 });
-    put(s, box(0.1, 0.2, 0.3), m, list, false, 26, { until: 330 });
-  }
-
   // Signs on posts. Each shape is a post with its back, and a face from the sheet.
   const post = (wide, tall, high) => { const o = new Mesher(); o.add('s', tube([0, 0, -0.08], [0, high + tall * 0.4, -0.08], 0.13, 0.13, 7), '#8b9094').add('s', box(wide, tall, 0.07), '#7c8286', at(0, high, -0.05)); for (const y of [0.28, -0.28]) o.add('s', box(wide * 0.8, 0.12, 0.1), '#6d7276', at(0, high + y * tall, -0.12)); return o.geometry('s'); };
   const stand = (list, wide, tall, high, cells, diamond) => {
@@ -114,7 +106,7 @@ export function buildRoadside({ X, paved, place, frame, phone }) {
   { const o = new Mesher(); o.add('s', tube([0, 0, 0], [0, 6.4, 0], 0.16, 0.16, 8), '#8b9094').add('s', box(1.1, 1.7, 0.7), '#e0a81c', at(0, 4.4, 0.2)).add('s', box(0.8, 1.2, 0.04), '#17181a', at(0, 4.4, 0.56)).add('s', box(1.5, 1, 0.08), '#1f4f9a', at(0, 6.6, 0)).add('s', box(1.2, 0.24, 0.02), '#eef2ee', at(0, 6.6, 0.05));
     group.add(scatter(o.geometry('s'), things, run(1310, 960, 1, 1.8, -0.2), true, 5, { until: 480 })); }
 
-  // Rubbish the wind has left along the foot of the barriers
+  // Rubbish the wind has left along the edges of the road
   const litter = { cup: [new THREE.CylinderGeometry(0.17, 0.12, 0.46, 9).rotateZ(1.45).translate(0, 0.15, 0), '#e4ded2'], can: [new THREE.CylinderGeometry(0.12, 0.12, 0.4, 9).rotateZ(Math.PI / 2).translate(0, 0.12, 0), '#a82a22'], paper: [new THREE.PlaneGeometry(0.7, 0.5, 2, 2).rotateX(-Math.PI / 2).translate(0, 0.05, 0), '#d8d4c6'], leaf: [new THREE.CircleGeometry(0.2, 5).scale(1, 0.55, 1).rotateX(-Math.PI / 2).translate(0, 0.045, 0), '#7a5a2a'] };
   { const p = litter.paper[0].attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, 0.04 + 0.1 * Math.abs(Math.sin(i * 2.1))); litter.paper[0].computeVertexNormals(); }
   for (const [name, [g, color]] of Object.entries(litter)) {

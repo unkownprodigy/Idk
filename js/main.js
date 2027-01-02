@@ -456,7 +456,7 @@ function moveSparks(dt) {
     const v = sparkVel[k];
     v.y -= 40 * dt;
     sparkPos[k * 3] += v.x * dt;
-    sparkPos[k * 3 + 1] = sparkLife[k] <= 0 ? -99 : Math.max(0.05, sparkPos[k * 3 + 1] + v.y * dt);
+    sparkPos[k * 3 + 1] = sparkLife[k] <= 0 ? -99 : Math.max(Math.min(0, sparkPos[k * 3 + 1]) + 0.05 * +(sparkPos[k * 3 + 1] >= 0), sparkPos[k * 3 + 1] + v.y * dt);
     sparkPos[k * 3 + 2] += v.z * dt;
   }
   sparkGeo.attributes.position.needsUpdate = true;
@@ -499,11 +499,12 @@ function puff(at, velocity, amount, size = 1, tyre = false) {
     o.age = 0;
     o.life = tyre ? 1.1 + Math.random() * 1.1 : 0.7 + Math.random() * 0.7;
     o.thick = tyre ? 0.42 : 0.3;
-    if (tyre && smokeHex === 'miami') hue('miami', clock * 0.7, puffDye, 0); else if (tyre) puffDye.set(smokeHex === 'rainbow' ? `hsl(${Math.floor(clock * 150 % 360)},90%,62%)` : smokeHex || '#dcdad6');
+    if (tyre === 'wet') { puffDye.set('#eaf3f6'); o.life = 0.35 + Math.random() * 0.4; } else if (tyre && smokeHex === 'miami') hue('miami', clock * 0.7, puffDye, 0); else if (tyre) puffDye.set(smokeHex === 'rainbow' ? `hsl(${Math.floor(clock * 150 % 360)},90%,62%)` : smokeHex || '#dcdad6');
     puffGeo.attributes.dye.setXYZW(nextPuff, puffDye.r, puffDye.g, puffDye.b, tyre ? 1 : 0);
     puffGeo.attributes.dye.needsUpdate = true;
   }
 }
+const spray = (at, velocity, amount) => puff(at, velocity, amount, 0.8, 'wet');
 function movePuffs(dt) {
   puffs.forEach((o, i) => {
     o.age += dt;
@@ -913,7 +914,7 @@ function blast() {
 blast.next = 0;
 function empower(dt) {
   neon = power('neon') && mode !== 'menu' ? Math.min(2000, neon + dt * (90 + neon * 1.6)) : 0;
-  const riding_ = mode === 'ride', p = axle(), up_ = Math.max(floor(), 0), o = { ahead: way_, height: (px, pz) => free ? land.height(px, pz) : 0, from: p, eye: camera.position, neon: neon > 0, speed: riding_ ? ride.speed : 0, dark: night.value ? 1 : dusk.value * 0.4 + storm.value * 0.4, loose: riding_ && ride.height * UNITS - up_ < 26 };
+  const riding_ = mode === 'ride', p = axle(), up_ = floor(), o = { ahead: way_, height: (px, pz) => free ? land.height(px, pz) : 0, from: p, eye: camera.position, neon: neon > 0, speed: riding_ ? ride.speed : 0, dark: night.value ? 1 : dusk.value * 0.4 + storm.value * 0.4, loose: riding_ && ride.height * UNITS - up_ < 26 };
   if (power('echo') && riding_ && !rewind.on) { const yaw = place(d).yaw - heading; echoes.step(dt, { bike, figure: rider, look: outfit(save).look, floor: ground(d, x, under).h * UNITS, right: V(Math.cos(yaw), 0, -Math.sin(yaw)), on: V(-Math.sin(yaw), 0, -Math.cos(yaw)), clock }); } else if (echoes.all) echoes.hide();
   const deep = !free && d > TUNNEL.from - 200 && d < TUNNEL.to + 60, out = mode !== 'menu' && !(mode === 'foot' && rooms.inside) && !deep;
   if (power('twister') && out) {
@@ -1079,7 +1080,7 @@ const STEP = 1 / 120;
 const ramps = RAMPS, under = {}, under2 = {};
 // How far he will fly from here, and then ride in `more` seconds. A ramp's boost speeds him up on the way down.
 const reaching = more => { const fast = Math.max(ride.speed, ride.owed * UNITS); return (ride.speed + fast) / 2 * ride.left + fast * more; };
-// Where riding help would have him go: into line with a ramp just ahead, unless he steers away from it, and never into the barrier.
+// Where riding help would have him go: into line with a ramp just ahead, unless he steers away from it. Held to the road, never off it.
 const gaps = [0, 0], next = {};
 function guide() {
   const eager = save.help && save.learned && !ride.air && Math.abs(input.steer) < 0.2;
@@ -1090,21 +1091,43 @@ function guide() {
     if (eager && ride.speed > 10 && land.ahead(here.x, here.z, here.yaw, next)) input.pull = clamp((clamp(-next.w / 26, -0.4, 0.4) - next.a) * 3.4, -1, 1);
     return;
   }
-  if (save.help) {
+  if (save.help && held_()) {
     gaps[0] = room((EDGE - 0.6 + x) / UNITS); gaps[1] = room((EDGE - 0.6 - x) / UNITS); // a hard swerve ends beside it and not in it
     input.room = gaps;
   }
   const r = eager && ramps.find(r => { const a = gap(d, r.d); return a > -r.kind.whole * 3 && a < Math.max(130, ride.speed * 2) && Math.abs(x - r.x) < 6.8; });
   if (r) input.pull = clamp((r.x - x) / UNITS * 1.8, -4, 4);
 }
+// Races and missions on the highway stay on it, and the tunnel has walls. Otherwise he may ride off it wherever he likes.
+const deep_ = () => d > TUNNEL.from - 12 && d < TUNNEL.to + 12, held_ = () => !!job || !!game || deep_();
+let strayed = 0; // seconds off the highway since he left it, or 0 if he did not come from it
+function offRoad() {
+  const [px, pz] = spotAt(d, x), yaw = place(d).yaw, cam = wrapAngle(yaw - camHeading), rest = camX - x;
+  for (const m of gang.crew.mates) if (m.on && !m.free) { const [mx, mz] = spotAt(m.d, m.x); Object.assign(m, { free: true, px: mx, pz: mz, yaw: wrapAngle(place(m.d).yaw - m.heading), heading: 0 }); }
+  free = true; world.open(true); setOpen(true); strayed = STEP; been.length = 0;
+  Object.assign(here, { x: px, z: pz, yaw: wrapAngle(yaw - heading), bend: 0 }); Object.assign(safe, here, { level: 0 });
+  d = x = heading = 0; camX = rest; camYaw = cam;
+}
+// Back on it, and going its way for a moment: laps, zones and all the rest of it go on.
+let lined = 0;
+function backOn() {
+  const at = locate(here.x, here.z), yaw = road.place(at.d).yaw, off = wrapAngle(yaw - here.yaw);
+  lined = Math.abs(at.x) < EDGE - 4 && Math.abs(off) < 0.3 && !ride.air && ride.speed > 12 && land.height(here.x, here.z) > -0.1 ? lined + STEP : 0;
+  if (lined < 1.2) return;
+  const rest = camX, cam = wrapAngle(yaw - camYaw);
+  for (const m of gang.crew.mates) if (m.on && m.free) { const q = locate(m.px, m.pz); if (Math.abs(q.x) < EDGE - 1) Object.assign(m, { free: false, d: q.d, x: q.x, line: q.x, heading: wrapAngle(road.place(q.d).yaw - m.yaw) }); }
+  free = false; setOpen(false); strayed = lined = 0; d = at.d; x = at.x; heading = off; camX = x + rest; camHeading = cam;
+}
 // Along the highway. True if that ended in a crash.
 function followRoad() {
   if (!ride.air) heading += ride.yaw * STEP;
   else if (ride.air > 0.1) {
-    // He can't steer up there, so a long flight bends back to come down on the road, and riding help straightens it out.
+    // He can't steer up there, so a long flight bends back to come down on the road, and riding help straightens it out. Not if he jumps off it on purpose.
+    if (held_() || save.help && Math.abs(input.steer) < 0.25) {
     const out = Math.sign(heading), most = Math.asin(clamp(Math.max(0, EDGE - 5 - x * out) / Math.max(reaching(0), 1), 0, 1));
     heading -= out * Math.max(0, Math.abs(heading) - most) * STEP * 4;
     if (save.help) heading *= 1 - STEP * 3;
+    }
   }
   const bend = place(d).bend;
   d = wrap(d + ride.speed * Math.cos(heading) * STEP * (bend ? RADIUS / (RADIUS + x) : 1));
@@ -1119,17 +1142,24 @@ function followRoad() {
     }
   }
   if (Math.abs(x) > EDGE) {
+    if (!held_()) { offRoad(); return; }
     const into = ride.speed * Math.sin(heading) * Math.sign(x);
     x = Math.sign(x) * EDGE;
-    if (into > 24) { crash('Into the barrier', V(Math.sign(x), 0, 0).applyAxisAngle(V(0, 1, 0), place(d).yaw)); return true; }
+    if (!deep_()) { if (into > 0) heading *= 1 - Math.min(1, STEP * 14); return; } // he is only kept beside it
+    if (into > 24) { crash('Into the wall', V(Math.sign(x), 0, 0).applyAxisAngle(V(0, 1, 0), place(d).yaw)); return true; }
     if (into > 1) { heading *= -0.25; ride.speed *= 0.94; scuff(); }
   }
 }
 const scuff = () => { shake = Math.max(shake, 0.25); thud(0.35, 700, 0.18); emit(axle(1.2 + floor()), velocity().multiplyScalar(0.5), 14, 12); };
 // Across open country, wherever he points it.
 const safe = { x: 0, z: 0, yaw: 0 }, hit = {};
-let sinceSafe = 0;
+let sinceSafe = 0, turned = 0;
 function followLand() {
+  if (!abroad.on) { land.level((ride.height - STAND) * UNITS); if (strayed && !job && !game) { strayed += STEP; backOn(); if (!free) return; } }
+  if (!abroad.on && land.ends(here.x, here.z)) { // nothing further out: he comes round
+    const home = Math.atan2(here.x, here.z), off = wrapAngle(home - here.yaw); here.yaw = wrapAngle(here.yaw + clamp(off, -1, 1) * STEP * 2.4);
+    if (clock > turned) { turned = clock + 12; toast('End of the map. Turning back', '', 2200); }
+  }
   if (!ride.air || ride.hill) here.yaw = wrapAngle(here.yaw - ride.yaw * STEP);
   else {
     // In the air he can't steer, so if he would come down past the highway's far side, the air slows him in time.
@@ -1616,8 +1646,11 @@ function drawBike(dt) {
   }
   const sliding = burning ? 1 : mode === 'ride' && ride.speed > 3 ? Math.max(ride.slip, ride.skid * 0.8, ride.slide * 1.5) : 0;
   if (sliding > 0.12 && !burning) puff(rearSpot(), velocity().multiplyScalar(0.25), sliding * 60 * dt, ride.drift > 0.3 || kickoff ? 1.25 : 1, dry_());
-  if (free && mode === 'ride' && !ride.air && ride.speed > 14 && (abroad.on ? land.loose(here.x, here.z) : locate(here.x, here.z).x < -34)) puff(rearSpot(), velocity().multiplyScalar(0.12), ride.speed * 0.11 * dt);
-  mark(sliding > (lastMark ? 0.05 : 0.2) && !ride.air);
+  if (free && mode === 'ride' && !ride.air && ride.speed > 14 && land.loose(here.x, here.z)) {
+    if (land.sea(here.x, here.z)) { const v = velocity().multiplyScalar(0.35); for (const s of [1, -1]) spray(rearSpot(0.1), v.clone().add(V(Math.cos(here.yaw) * 9 * s, 4 + ride.speed * 0.09, -Math.sin(here.yaw) * 9 * s)), ride.speed * 0.55 * dt); }
+    else puff(rearSpot(), velocity().multiplyScalar(0.12), ride.speed * 0.11 * dt);
+  }
+  mark(sliding > (lastMark ? 0.05 : 0.2) && !ride.air && (abroad.on || dry_())); // rubber stays on tarmac, not on grass or water
   // Soft shadows: under the frame, fading as the front climbs, and under the rear tyre.
   underBike.visible = underWheel.visible = mode !== 'crash';
   if (underBike.visible) {
@@ -1657,7 +1690,7 @@ const talk = new Talk($, {
     else if (does === 'roof') lift(true);
   },
 });
-const canLeave = () => mode === 'ride' && save.learned && !job && !game && !traffic.cop.siren && !ride.air && (abroad.on || Math.abs(onRoad().x) < EDGE + 400);
+const canLeave = () => mode === 'ride' && save.learned && !job && !game && !traffic.cop.siren && !ride.air && (abroad.on || !(free && land.sea(here.x, here.z)));
 function getOff() {
   if (mode === 'foot') return getOn();
   if (DEMO) { if (canLeave()) { pause(true); trail = ['pause']; show('full'); } return; }
@@ -2020,7 +2053,7 @@ function placeCamera(dt) {
     beside += ((mode === 'ride' && view < 2 && !ride.air && hanging.on && hanging.t > 0.1 ? hanging.side : 0) - beside) * Math.min(1, dt * 3);
     camUp += ((ride.air ? 0 : ride.rel) - camUp) * Math.min(1, dt * 3);
     if (mode === 'ride') {
-      camLift += (Math.max(0, ride.height - UP + (ride.air ? ride.rise / 9 : 0)) * UNITS - camLift) * Math.min(1, dt * 9);
+      camLift += (Math.max(free ? -3 : 0, ride.height - UP + (ride.air ? ride.rise / 9 : 0)) * UNITS - camLift) * Math.min(1, dt * 9);
       cine += ((ride.air > 0.1 && ride.air + ride.left > 1.3 && ride.left > 0.8 && !calm && view < 2 ? 1 : 0) - cine) * Math.min(1, dt * 3.2);
     } else cine *= Math.exp(-3 * dt);
     const base = VIEWS[view] || VIEWS[0], mix = (a, b, w) => a.map((n, i) => n + (b[i] - n) * w), drag = Math.abs(beside), over = ([x, ...rest]) => [x * Math.sign(beside), ...rest];
@@ -2634,7 +2667,7 @@ function settle() {
 // Into the open world, or back on to the highway.
 function travel(open) {
   if (abroad.on) { goHome(); Object.assign(here, land.START, { bend: 0 }); }
-  free = open;
+  free = open; strayed = 0;
   world.open(open);
   setOpen(open);
   d = open ? 0 : START;
@@ -2678,7 +2711,7 @@ async function fly(where, to) {
     const sky = where.lat !== undefined && save.sky !== false && !DEMO ? weatherAt(where).catch(() => null) : null;
     at = await abroad.go(where); const now = await sky; if (now) { at.hour = now.hour; at.now = now.text; }
     land.abroad(abroad.globe); streets.net = abroad.dunes ? NOBODY : abroad.drive; if (at.hour !== undefined) hour(at.hour);
-    people.group.visible = false; free = true; world.open(true); setOpen(true); d = x = heading = 0;
+    people.group.visible = false; free = true; strayed = 0; world.open(true); setOpen(true); d = x = heading = 0;
     Object.assign(here, { x: at.x, z: at.z, yaw: at.yaw, bend: 0 }); Object.assign(safe, here, { level: at.y }); been.length = 0; nitro = 0; modes(); glide.forget(); tape.clear();
     settle(); fillTraffic(); abroad.tick(0.2, { x: here.x, y: floor(), z: here.z }, clock); world.tick(1 / 60, camera, axle(floor())); roadLevel.value = floor(); follow();
     if (!abroad.arena) wild.ready(abroad.dunes ? 'camel' : 'deer'); await abroad.warm(renderer, scene, camera);
