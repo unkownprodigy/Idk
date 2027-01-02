@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Little Red Bird</title>
+<meta name="claude:search" content="Little Red Bird is a gentle 3D flying game. You guide a small red bird over green hills, ponds, flowers and trees, tapping to flap and collecting golden stars. No timers and no way to lose. Large buttons and text, made for someone who has never played a game. A cozy, relaxing bird flight game for phone, tablet or computer.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#7cc6f2">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 21l8-4z' stroke='%23a30d14' stroke-width='4'/%3E%3Ccircle cx='17' cy='17' r='10' fill='%23e3232a'/%3E%3Cpath d='M26 13l6 3-6 2z' fill='%23ff9a1f'/%3E%3Ccircle cx='21' cy='14' r='2.4' fill='%23160c0b'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="menu">
+<canvas id="view" aria-label="A little red bird flying over the countryside"></canvas>
+
+<div id="loading" role="status"><p>Waking the little red bird…</p></div>
+
+<main id="menu" class="screen" hidden>
+  <h1>Little<br>Red Bird</h1>
+  <div class="stack">
+    <button id="play" class="big red">Play</button>
+    <div class="pair">
+      <button id="open-settings" class="big">Settings</button>
+      <button id="music" class="big" aria-pressed="true">Music: on</button>
+    </div>
+    <p id="total" hidden></p>
+  </div>
+  <p class="gift">Made with love for Nana</p>
+</main>
+
+<div id="hud" hidden>
+  <p id="score" aria-live="polite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.1 6.5 7.1.9-5.2 4.9 1.3 7.1L12 17.7l-6.3 3.5L7 14.1 1.800 9.200l7.100-.9z"/></svg><span id="count">0</span><span class="sr"> stars</span></p>
+  <button id="pause" class="big">Pause</button>
+  <p id="say" role="status"></p>
+  <button id="left" class="turn" aria-label="Turn left"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button>
+  <button id="right" class="turn" aria-label="Turn right"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button>
+</div>
+
+<section id="paused" class="sheet" role="dialog" aria-modal="true" aria-labelledby="paused-title" hidden>
+  <div class="card">
+    <h2 id="paused-title">Having a rest</h2>
+    <button id="resume" class="big red">Keep flying</button>
+    <button id="pause-settings" class="big">Settings</button>
+    <button id="home" class="big">Go home</button>
+  </div>
+</section>
+
+<section id="settings" class="sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="card">
+    <h2 id="settings-title">Settings</h2>
+    <button class="row" role="switch" data-set="music"><span>Music</span><i></i></button>
+    <button class="row" role="switch" data-set="sound"><span>Sounds</span><i></i></button>
+    <button class="row" role="switch" data-set="obstacles"><span>Trees to fly around<small>Turn off for open skies with nothing in the way</small></span><i></i></button>
+    <button class="row" role="switch" data-set="help"><span>Flying help<small>The bird gently finds the stars for you</small></span><i></i></button>
+    <button class="row" role="switch" data-set="slow"><span>Slower flying</span><i></i></button>
+    <button id="close-settings" class="big red">Done</button>
+  </div>
+</section>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
